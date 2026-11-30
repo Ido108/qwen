@@ -60,12 +60,12 @@ class ModelTests(unittest.TestCase):
             self.assertFalse(current.exists()); self.assertFalse(legacy.exists()); self.assertTrue(unrelated.exists())
 
     def test_companions_follow_image_format(self):
-        self.assertEqual(models.required('gguf-q8_0'),['gguf-q8_0','encoder-int8','vae-texture-fix'])  # VAE auto
-        self.assertEqual(models.required('gguf-q8_0',vae='vae'),['gguf-q8_0','encoder-int8','vae'])
-        self.assertEqual(models.required('gguf-q4_k_m'),['gguf-q4_k_m','encoder-int8','vae-texture-fix'])
+        self.assertEqual(models.required('gguf-q8_0'),['gguf-q8_0','encoder-int8','vae'])  # VAE auto: the standard VAE
+        self.assertEqual(models.required('gguf-q8_0',vae='vae-texture-fix'),['gguf-q8_0','encoder-int8','vae-texture-fix'])
+        self.assertEqual(models.required('gguf-q4_k_m'),['gguf-q4_k_m','encoder-int8','vae'])
         # Every Qwen-Image-2.1 model uses the INT8 encoder by default, as the official ComfyUI workflows do; BF16 only by choice.
         for model_id in ('official-bf16','turbo-bf16','int8-convrot','turbo-int8-convrot'):
-            self.assertEqual(models.required(model_id),[model_id,'encoder-int8','vae-texture-fix'])
+            self.assertEqual(models.required(model_id),[model_id,'encoder-int8','vae'])
         self.assertEqual(models.required('official-bf16','encoder-bf16')[1],'encoder-bf16')
         self.assertEqual(models.required('gguf-q4_k_m','encoder-bf16')[1],'encoder-bf16')
         with self.assertRaises(ValueError): models.required('gguf-q8_0','unknown')

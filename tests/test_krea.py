@@ -102,12 +102,12 @@ class KreaCatalogTests(unittest.TestCase):
             models.required('krea2-turbo-fp8', loras=['lora-restore'])
 
     def test_qwen_behavior_is_unchanged(self):
-        self.assertEqual(models.required('gguf-q8_0'), ['gguf-q8_0', 'encoder-int8', 'vae-texture-fix'])
-        self.assertEqual(models.required('turbo-bf16', 'encoder-int8', vae='vae'), ['turbo-bf16', 'encoder-int8', 'vae'])
-        self.assertEqual(models.required('gguf-q8_0', 'krea2-encoder-bf16'), ['gguf-q8_0', 'encoder-int8', 'vae-texture-fix'])
-        self.assertEqual(models.required_image({'model_id': 'gguf-q8_0', 'images': ['a', 'b', 'c', 'd']}), ['gguf-q8_0', 'encoder-int8', 'vae-texture-fix'])
+        self.assertEqual(models.required('gguf-q8_0'), ['gguf-q8_0', 'encoder-int8', 'vae'])
+        self.assertEqual(models.required('turbo-bf16', 'encoder-int8', vae='vae-texture-fix'), ['turbo-bf16', 'encoder-int8', 'vae-texture-fix'])
+        self.assertEqual(models.required('gguf-q8_0', 'krea2-encoder-bf16'), ['gguf-q8_0', 'encoder-int8', 'vae'])
+        self.assertEqual(models.required_image({'model_id': 'gguf-q8_0', 'images': ['a', 'b', 'c', 'd']}), ['gguf-q8_0', 'encoder-int8', 'vae'])
         # The VAE list shows every VAE; a Krea 2 VAE chosen for a Qwen model changes to the automatic VAE.
-        self.assertEqual(models.required('gguf-q8_0', vae='krea2-vae'), ['gguf-q8_0', 'encoder-int8', 'vae-texture-fix'])
+        self.assertEqual(models.required('gguf-q8_0', vae='krea2-vae'), ['gguf-q8_0', 'encoder-int8', 'vae'])
         with self.assertRaises(ValueError):
             models.required('gguf-q8_0', vae='encoder-int8')
         with self.assertRaises(ValueError):

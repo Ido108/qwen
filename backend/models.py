@@ -191,14 +191,14 @@ def tool_speed_lora(tool,item):
     return sampling.get('speed_lora') if families is None or item.get('family','qwen-image-2.1') in families else None
 
 def resolve_vae(item,vae='auto'):
-    """'auto' is the model's own VAE when its page names one, else the texture-fix VAE: the same
-    Qwen-Image-2.1 latent space with cleaner textures and no checkerboard artifacts.
+    """'auto' is the model's own VAE when its page names one, else the standard Qwen-Image-2.1 VAE. The texture-fix
+    VAE (the same latent space, smoother textures) is used when it is chosen or when the model's page names it.
     Krea 2 and Z-Image have their own latent spaces: a VAE made for another architecture changes to the model's automatic VAE."""
     family=item.get('family','qwen-image-2.1')
     if vae!='auto' and family not in entry(vae).get('families',[] if own_architecture(item) else [family]):
         vae='auto'
     if vae=='auto':
-        vae=item.get('recommended_vae') or ('krea2-vae' if is_krea(item) else 'zimage-vae' if is_zimage(item) else 'moss-vae-small' if is_moss(item) else 'vae-texture-fix')
+        vae=item.get('recommended_vae') or ('krea2-vae' if is_krea(item) else 'zimage-vae' if is_zimage(item) else 'moss-vae-small' if is_moss(item) else 'vae')
     if entry(vae)['kind']!='vae':
         raise ValueError('Unknown VAE.')
     return vae
