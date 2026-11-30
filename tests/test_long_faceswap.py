@@ -371,6 +371,9 @@ class FaceGuardTests(unittest.TestCase):
         self.assertEqual(made, [(124, 100, 'positive-1', False), (124, 100, 'positive-2', False),
                                 (124, 100, 'positive-4', True), (175, 100, 'positive-3', False)])
         self.assertEqual([u['part_retries'] for u in updates if 'part_retries' in u], [1])
+        # The log says which part was made again and which check did not hold.
+        self.assertEqual([u['part_retry'] for u in updates if 'part_retry' in u],
+                         [{'part': 2, 'face_kept': False, 'scene_change': 0.0}])
 
     def test_a_part_that_is_lost_twice_is_not_made_a_third_time(self):
         made = []

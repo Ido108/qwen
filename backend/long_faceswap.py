@@ -816,7 +816,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 attempt = {**attempt, 'seed': int(request['seed']) + 1}
                 replay[:] = list(used)
             retries += 1
-            update(part_retries=retries)
+            # The log keeps why the part is made again: which check did not hold, and the measured scene change.
+            update(part_retries=retries, part_retry={'part': index + 1, 'face_kept': face_kept, 'scene_change': round(change, 2)})
         best = None
         if index == 0 and guard and not scene:
             scene.update(made=scene_plate(made), source=scene_plate(frames))
