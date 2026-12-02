@@ -953,7 +953,9 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             face_kept = not (guard and face_lost(made, frames, references['ref_image_1']))
             change = scene_change(made, frames) if guard and scene and same_scene.get(index, True) else 0.0
             scene_kept = change <= SCENE_LIMIT
-            lag = timing_lag(made, frames)
+            # Only a face swap keeps the rest of the frame, so only there does the frame match measure time reliably:
+            # a Reference-guided close-up in sync by eye measured 8 frames behind (2026-12-02).
+            lag = timing_lag(made, frames) if request['workflow'] == 'faceswap' else 0
             timing_kept = abs(lag) <= TIMING_LIMIT
             rank = (face_kept and scene_kept and timing_kept, face_kept, timing_kept, -change, -abs(lag))
             if best is None or rank > best[0]:
