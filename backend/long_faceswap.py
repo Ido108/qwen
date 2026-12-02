@@ -64,6 +64,11 @@ FOLLOW_PROMPT = '\n\nThe clothing, background and lighting are exactly as in <Pi
 # Part 1 has no part before it: its second try is the next seed. The better of the two tries is kept.
 FACE_LOST = 0.7
 SCENE_LIMIT = 3.0
+# A part whose source still picture (scene_plate) is further than this from part 1's source is another scene (a cut
+# to another place): it is not anchored to part 1 (no frame of part 1, no FOLLOW_PROMPT, no look or scene match to
+# part 1). Measured 2026-12-02: parts of one continuous scene 1.6 to 7.0, parts after a cut to another place 13.3 and
+# 20.3. The anchors were made on one-scene videos; on a balcony, street and store source, part 2 took part 1's light.
+SOURCE_SCENE_LIMIT = 10.0
 QUALITY_PROMPT = '\n\nHigh quality, sharp details.'
 # The input image shown as a shot of its own counts as a lost face too: a made frame this like the input image is
 # the image itself (2026-11-16: three videos ended with the input photo, frame by frame 0.91 to 0.96 like it; made
@@ -624,6 +629,20 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
     in_a_row = 0
     independent = mode != 'chain'
     current = {'references': references, 'prompt': prompt}
+    base = {'references': references, 'prompt': prompt}
+    first_plate, same_scene = {}, {}
+
+    def anchor(index, frames):
+        """What a later part follows: current in part 1's scene, else the input images and prompt alone."""
+        import numpy as np
+        if index == 0:
+            return base
+        if index not in same_scene:
+            same_scene[index] = (not first_plate or frames is None
+                                 or float(np.abs(scene_plate(frames) - first_plate['plate']).mean()) <= SOURCE_SCENE_LIMIT)
+            if not same_scene[index]:
+                update(other_scene_parts=sorted(i + 1 for i, same in same_scene.items() if not same))
+        return current if same_scene[index] else base
     # The face and the scene of every part are checked when the video has one input image.
     guard = (request['workflow'] != 'crossview' and len(request.get('reference_images') or []) == 1
              and references.get('ref_image_1') is not None)
@@ -689,8 +708,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         finally:
             reader.shutdown(cancel_futures=True)
 
-    def part_images(frames, source_audio):
-        images = {**current['references'], 'source_video': frames}
+    def part_images(index, frames, source_audio):
+        images = {**anchor(index, frames)['references'], 'source_video': frames}
         if request['source_audio'] and source_audio is not None:
             images['source_audio'] = source_audio
         return images
@@ -700,7 +719,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
     def part_request(index):
         _, length, part_start, part_end = bounds(index)
         part = {**request, 'frames': length, 'source_start_seconds': part_start, 'source_end_seconds': part_end}
-        if index and 'frame' in current:
+        if index and 'frame' in current and same_scene.get(index, True):
             # The frame of part 1 is the second picture of the later parts.
             part['reference_images'] = [*request['reference_images'], 'frame-of-part-1']
         if measured:
@@ -732,8 +751,9 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 values.pop('step', None)
                 update(**values)
 
-            by_shot(part_request(index), (current['prompt'] if index else prompt) + extra,
-                    part_images(frames, source_audio), relay_prepare, prepare)
+            followed = anchor(index, frames)
+            by_shot(part_request(index), (followed['prompt'] if index else prompt) + extra,
+                    part_images(index, frames, source_audio), relay_prepare, prepare)
             del frames, source_audio
         update(parts_phase='prepare', preparing_part=wanted[-1] + 1, total_parts=len(plan))
         return iter(zip(units, encoder.encode_all(units)))
@@ -806,12 +826,15 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             saved_parts.append({'index': index + 1, 'start_seconds': round(start / FPS, 3), 'end_seconds': round(end / FPS, 3)})
             update(parts_saved=index + 1, parts_folder=str(parts_folder), part_seconds=durations, parts=saved_parts)
             continue
-        images = part_images(frames, source_audio)
+        if index == 0 and frames is not None:
+            first_plate['plate'] = scene_plate(frames)
+        followed = anchor(index, frames)
+        images = part_images(index, frames, source_audio)
         # Camera view anchors its camera guide on every frame; the other workflows start from the previous part's end,
         # unless they follow a frame of part 1.
-        starts_from_before = continued and 'frame' in current and (not run_limit or in_a_row < run_limit)
+        starts_from_before = continued and 'frame' in followed and (not run_limit or in_a_row < run_limit)
         if tail is not None and request['workflow'] != 'crossview' and (
-                starts_from_before or ('frame' not in current and not independent)):
+                starts_from_before or ('frame' not in followed and not independent)):
             images['continuity_guide'] = tail
         in_a_row = in_a_row + 1 if 'continuity_guide' in images else 1
 
@@ -824,12 +847,12 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 measured.update(gb=max(values['sampling_working_gb'], measured.get('gb', 0)), frames=length)
             update(**values)
 
-        attempt, part_prompt, retried, best = part_request(index), current['prompt'] if index else prompt, False, None
+        attempt, part_prompt, retried, best = part_request(index), followed['prompt'] if index else prompt, False, None
         while True:
             used.clear()
             made, audio = by_shot(attempt, part_prompt, images, relay, run, preview_directory=preview_directory)
             face_kept = not (guard and face_lost(made, frames, references['ref_image_1']))
-            change = scene_change(made, frames) if guard and scene else 0.0
+            change = scene_change(made, frames) if guard and scene and same_scene.get(index, True) else 0.0
             scene_kept = change <= SCENE_LIMIT
             rank = (face_kept and scene_kept, face_kept, -change)
             if best is None or rank > best[0]:
@@ -859,7 +882,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         best = None
         if index == 0 and guard and not scene:
             scene.update(made=scene_plate(made), source=scene_plate(frames))
-        made = looks.apply(made, frames[:made.shape[0]])
+        if same_scene.get(index, True):
+            made = looks.apply(made, frames[:made.shape[0]])
         pixels = made[lead:lead + keep]
         if index == 0 and split:
             follow_part_1(pixels)

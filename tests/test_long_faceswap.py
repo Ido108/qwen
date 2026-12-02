@@ -571,7 +571,9 @@ class SeamTests(unittest.TestCase):
         def levels(**extra):
             request = {'kind': 'reference-video', 'workflow': 'faceswap', 'frames': 243, 'steps': 8, 'source_start_seconds': 0,
                        'source_audio': False, 'output_audio': 'mute', 'width': 64, 'height': 64, 'reference_images': ['a.png'], 'seed': 1, **extra}
-            with tempfile.TemporaryDirectory() as folder,                     mock.patch('backend.reference_media.read_frames', read_frames),                     mock.patch('backend.reference_shots.shot_bounds', lambda frames: [(0, frames.shape[0])]),                     mock.patch.object(long_faceswap, 'best_reference_frame', lambda frames, reference: (Image.new('RGB', (8, 8), 'red'), 40, 0.7)),                     mock.patch.object(long_faceswap, 'face_lost', lambda *a, **k: False):
+            with tempfile.TemporaryDirectory() as folder,                     mock.patch('backend.reference_media.read_frames', read_frames),                     mock.patch('backend.reference_shots.shot_bounds', lambda frames: [(0, frames.shape[0])]),                     mock.patch.object(long_faceswap, 'best_reference_frame', lambda frames, reference: (Image.new('RGB', (8, 8), 'red'), 40, 0.7)),                     mock.patch.object(long_faceswap, 'face_lost', lambda *a, **k: False), \
+                    mock.patch.object(long_faceswap, 'SOURCE_SCENE_LIMIT', 1e9):
+                # The two parts' flat sources differ a lot; here they count as one scene, the seam is what is tested.
                 destination = Path(folder) / 'out.mp4'
                 long_faceswap.swap_long(request, 'Faceswap', {'ref_image_1': Image.new('RGB', (8, 8), 'blue')}, Path('source.mp4'),
                                         lambda **values: None, generate, destination)
@@ -776,3 +778,33 @@ class SeamSourceTests(unittest.TestCase):
         self.assertEqual(closer_to_source(store, street, store), 'held')
         self.assertIsNone(closer_to_source(store, store * 0.9, store))    # both follow the source: they are morphed
 
+
+
+
+class OtherSceneTests(unittest.TestCase):
+    def test_a_part_in_another_scene_is_not_anchored_to_part_1(self):
+        import torch
+        from PIL import Image
+        from backend import long_faceswap
+        seen = []
+
+        def read_frames(path, count, start_seconds, end_seconds, progress=None):
+            frames = torch.full((count, 64, 64, 3), 0.2)
+            if start_seconds > 0:
+                frames[:, :, 32:] = 0.9  # another place after a cut
+            return frames
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            seen.append(('ref_image_2' in images, 'continuity_guide' in images, 'exactly as in <Picture 2>' in prompt))
+            return images['source_video'].clone(), None
+
+        request = {'kind': 'reference-video', 'workflow': 'faceswap', 'frames': 243, 'steps': 8, 'source_start_seconds': 0,
+                   'source_audio': False, 'output_audio': 'mute', 'width': 64, 'height': 64, 'reference_images': ['a.png'], 'seed': 1}
+        with tempfile.TemporaryDirectory() as folder, mock.patch('backend.reference_media.read_frames', read_frames), \
+                mock.patch('backend.reference_shots.shot_bounds', lambda frames: [(0, frames.shape[0])]), \
+                mock.patch.object(long_faceswap, 'best_reference_frame', lambda frames, reference: (Image.new('RGB', (8, 8), 'red'), 40, 0.7)), \
+                mock.patch.object(long_faceswap, 'face_lost', lambda *a, **k: False):
+            long_faceswap.swap_long(request, 'Faceswap', {'ref_image_1': Image.new('RGB', (8, 8), 'blue')}, Path('source.mp4'),
+                                    lambda **values: None, generate, Path(folder) / 'out.mp4')
+        # Part 2 gets neither the frame of part 1, nor the last frames of part 1, nor the follow sentence.
+        self.assertEqual(seen[-1], (False, False, False))
