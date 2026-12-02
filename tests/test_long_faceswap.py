@@ -36,7 +36,18 @@ class PartPlanTests(unittest.TestCase):
         self.assertFalse(is_long_faceswap({'kind': 'reference-video', 'workflow': 'crossview', 'frames': 362, 'warp_video': 'w.mp4'}))
         self.assertFalse(is_long_faceswap({'kind': 'reference-video', 'workflow': 'crossview', 'frames': 362, 'replace_subjects_first': True}))
 
-    def test_a_selection_the_model_can_make_in_one_pass_still_runs_in_parts(self):
+    def test_parts_follow_the_chosen_part_length(self):
+        # Parts are as long as part_frames (the server sets the model's 362 by default): 15 s is one pass.
+        swap = {'kind': 'reference-video', 'workflow': 'faceswap', 'part_frames': 362}
+        self.assertFalse(is_long_faceswap({**swap, 'frames': 362}))
+        self.assertTrue(is_long_faceswap({**swap, 'frames': 363}))
+        self.assertEqual([end - start for start, end in part_plan(720, 362)], [362, 357, 1])
+        # The short last part joins the one before it only when the joined part still fits one pass.
+        self.assertEqual(part_plan(720, 362), [(0, 362), (362, 719), (719, 720)])
+        self.assertEqual([end - start for start, end in part_plan(362, 141)], [141, 136, 85])
+        self.assertTrue(is_long_faceswap({**swap, 'part_frames': 141, 'frames': 362}))
+
+    def test_jobs_made_before_the_part_length_choice_ran_in_124_frame_parts(self):
         # 2026-11-19: 362 frames in one pass (the model's limit) did not keep the source: 5 s of it were missing and
         # the last 4.5 s were not in the source. The same job in 3 parts followed the source to 0.08 s.
         swap = {'kind': 'reference-video', 'workflow': 'faceswap'}

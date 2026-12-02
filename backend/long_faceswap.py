@@ -7,8 +7,10 @@ RTX 5090 (Turbo INT8, 1024x576), seconds per frame and step: 124 frames 0.079, 1
 second of video. Each part is read from the source, swapped (by shot, as before) and written to the
 MP4 at once, so the length of a selection is limited by time and disk space, not by memory.
 
-A selection over 124 frames runs in parts also when its model can make it in one pass (MiniMax H3: 362 frames,
-15 s). The reason is not only time. Measured 2026-11-19 with the same source, model (Full Q8, 25 steps) and seed, a
+Parts are as long as the request's part_frames: by default the model's maximum (MiniMax H3: 362 frames, 15 s), so a
+selection up to that length is one pass; the user can choose shorter parts (the owner's choice, 2026-12-02). Jobs made
+before part_frames ran in parts of 124 frames (PART_FRAMES), the length measured cheapest per second, also when one
+pass could make them. The reason was not only time. Measured 2026-11-19 with the same source, model (Full Q8, 25 steps) and seed, a
 15 s clip from a phone with cuts that the cut detector does not find:
 - 3 parts (job 04841a3d, 25 minutes): every moment of the result is the same moment of the source (0.08 s off).
 - One pass (job b8a1d287, 33 minutes): the result follows the source for 2 s, then shows the source from 7.6 s on
@@ -415,16 +417,27 @@ class LookMatcher:
 MIN_LAST_PART = 60
 
 
-def part_plan(total_frames: int) -> list[tuple[int, int]]:
-    """[start, end) frame ranges of the parts, in order. Every part is one 124-frame pass: the first
-    part 124 frames, each later part 119 frames plus the 5 overlap frames. Only the last part is
-    shorter; a last part under MIN_LAST_PART frames joins the part before it instead of paying a whole pass."""
+MAX_PASS_FRAMES = 362
+
+
+def part_frames(request) -> int:
+    """Frames per part: the request's choice, or PART_FRAMES for a job made before the choice existed."""
+    return int(request.get('part_frames') or PART_FRAMES)
+
+
+def part_plan(total_frames: int, part: int = PART_FRAMES, maximum: int = MAX_PASS_FRAMES) -> list[tuple[int, int]]:
+    """[start, end) frame ranges of the parts, in order. Every part is one pass of `part` frames: the first part
+    `part` frames, each later part part - 5 frames plus the 5 overlap frames. Only the last part is shorter; a last
+    part under MIN_LAST_PART frames joins the part before it instead of paying a whole pass, when the joined part
+    still fits in one pass of the model."""
+    from .reference_shots import grid_length
     if total_frames < 1:
         raise ValueError('Select a longer video segment.')
-    edges = [0, min(total_frames, PART_FRAMES)]
+    edges = [0, min(total_frames, part)]
     while edges[-1] < total_frames:
-        edges.append(min(total_frames, edges[-1] + PART_FRAMES - OVERLAP_FRAMES))
-    if len(edges) > 2 and edges[-1] - edges[-2] < MIN_LAST_PART:
+        edges.append(min(total_frames, edges[-1] + part - OVERLAP_FRAMES))
+    if (len(edges) > 2 and edges[-1] - edges[-2] < MIN_LAST_PART
+            and grid_length(edges[-1] - edges[-3] + (OVERLAP_FRAMES if len(edges) > 3 else 0)) <= maximum):
         edges.pop(-2)
     return list(zip(edges, edges[1:]))
 
@@ -441,14 +454,14 @@ def runs_in_parts(request) -> bool:
     return request['workflow'] != 'crossview' or not (request.get('warp_video') or request.get('replace_subjects_first'))
 
 
-def plan_with_parts(total_frames: int, parts: int) -> list[tuple[int, int]]:
+def plan_with_parts(total_frames: int, parts: int, part: int = PART_FRAMES) -> list[tuple[int, int]]:
     """The plan a finished job used: the current rule, or the earlier one (a last part under 17 frames joined)."""
-    plan = part_plan(total_frames)
+    plan = part_plan(total_frames, part)
     if len(plan) == parts:
         return plan
-    edges = [0, min(total_frames, PART_FRAMES)]
+    edges = [0, min(total_frames, part)]
     while edges[-1] < total_frames:
-        edges.append(min(total_frames, edges[-1] + PART_FRAMES - OVERLAP_FRAMES))
+        edges.append(min(total_frames, edges[-1] + part - OVERLAP_FRAMES))
     if len(edges) > 2 and edges[-1] - edges[-2] < 17:
         edges.pop(-2)
     plan = list(zip(edges, edges[1:]))
@@ -458,7 +471,7 @@ def plan_with_parts(total_frames: int, parts: int) -> list[tuple[int, int]]:
 
 
 def is_long_faceswap(request) -> bool:
-    return runs_in_parts(request) and int(request['frames']) > PART_FRAMES
+    return runs_in_parts(request) and int(request['frames']) > part_frames(request)
 
 
 class Mp4PartWriter:
@@ -551,7 +564,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
 
     clip_start = float(request.get('source_start_seconds') or 0)
     total = int(request['frames'])
-    plan = part_plan(total)
+    plan = part_plan(total, part_frames(request))
     first_new, kept_frames, kept_audio = 0, None, None
     if request.get('repair_from_part'):
         # A repair: the parts before repair_from_part are taken from the original video as they are, the others are
@@ -900,7 +913,8 @@ def _original_parts(request, total):
     if len(parts) == original.get('total_parts') and parts:
         plan = [(round(part['start_seconds'] * FPS), round(part['end_seconds'] * FPS)) for part in parts]
     else:
-        plan = plan_with_parts(total, int(original.get('total_parts') or len(part_plan(total))))
+        plan = plan_with_parts(total, int(original.get('total_parts') or len(part_plan(total, part_frames(original['request'])))),
+                               part_frames(original['request']))
     first_new = int(request['repair_from_part']) - 1
     if not 1 <= first_new < len(plan):
         raise ValueError(f'Choose a part from 2 to {len(plan)} to make again.')

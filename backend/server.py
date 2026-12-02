@@ -1910,6 +1910,9 @@ def queue_reference_video(body: ReferenceVideoRequest):
         duration=metadata.get('duration_seconds') or probe_video_duration(source)
         maximum=models.entry(body.model_id).get('generation_defaults',{}).get('max_frames',362)
         from .long_faceswap import runs_in_parts
+        # Parts as long as the user chose, at most the model's longest pass, on the model's 17k+5 frame grid.
+        chosen=min(body.part_frames or maximum,maximum)
+        body.part_frames=max(22,chosen-(chosen-5)%17)
         resolve_reference_clip(body,duration,maximum,unlimited=runs_in_parts({**body.model_dump(),'kind':'reference-video'}))
         if body.person_assignments and body.workflow=='crossview' and not body.replace_subjects_first:
             raise ValueError('Enable Replace subjects first to use person assignments in Camera view.')
