@@ -246,7 +246,7 @@ def generate(request, images, voices, progress, preview_directory=None):
     preview = LiveVideoPreview(preview_directory, model.model.latent_format, progress, request['frames']/request['fps'])
     progress(preview_url=None, preview_step=0, preview_unavailable=not preview.enabled)
 
-    def sample_pass(video, audio, pos, neg, sigmas, offset):
+    def sample_pass(video, audio, pos, neg, sigmas, offset, seed):
         progress(stage='encoding_references', message='Encoding reference images...')
         with torch.inference_mode():
             pos, neg, guided = ComfyUILTX25MSRMultiReferenceGuide.execute(pos, neg, vae, video,
@@ -256,7 +256,7 @@ def generate(request, images, voices, progress, preview_directory=None):
             joint = LTXVConcatAVLatent.execute(guided, audio)[0]
             # AVref prepends voice slots through native conditioning/model patches.
             # Preserve the guide's full joint noise mask; never denoise reference slots.
-            noise = comfy.sample.prepare_noise(joint['samples'], request['seed'])
+            noise = comfy.sample.prepare_noise(joint['samples'], seed)
             def callback(step, estimate, noisy, total):
                 progress(stage='generating', message='Refining video...' if offset else 'Generating video and audio...',
                          step=offset+step+1, total_steps=total_steps)
@@ -277,14 +277,15 @@ def generate(request, images, voices, progress, preview_directory=None):
             return sampled_video, sampled_audio, pos, neg
 
     with torch.inference_mode():
-        latent, audio_latent, positive, negative = sample_pass(latent, audio_latent, positive, negative, SIGMAS, 0)
+        latent, audio_latent, positive, negative = sample_pass(latent, audio_latent, positive, negative, SIGMAS, 0, request['seed'])
         if request['refine']:
             from comfy_extras.nodes_lt_upsampler import LTXVLatentUpsampler
             upsampler = _load_upsampler(progress)
             latent = LTXVLatentUpsampler.execute(latent, upsampler, vae)[0]
             del upsampler
             _release()
-            latent, audio_latent, positive, negative = sample_pass(latent, audio_latent, positive, negative, REFINE_SIGMAS, 8)
+            # The refine pass uses the fixed seed of the MSR sample workflow (RandomNoise 42, fixed), as Create video does.
+            latent, audio_latent, positive, negative = sample_pass(latent, audio_latent, positive, negative, REFINE_SIGMAS, 8, LTX_REFINE_SEED)
         del model, positive, negative, parameters, refs, audio_refs
         _release()
         return _decode(vae, audio_vae, latent, audio_latent, request['frames'], request['audio'], progress)
