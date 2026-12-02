@@ -60,6 +60,36 @@ def grid_length(frames: int) -> int:
     return length
 
 
+def nearest_grid(frames: int) -> int:
+    """The 17k+5 length nearest to frames (at least 22): a shot is resampled to it, not padded."""
+    up = grid_length(max(22, frames))
+    down = up - 17
+    return down if down >= 22 and frames - down < up - frames else up
+
+
+def resample_frames(frames, length: int):
+    """frames ([N, H, W, 3]) evenly resampled in time to length frames (nearest frame, no blending)."""
+    import torch
+    count = frames.shape[0]
+    if count == length:
+        return frames
+    index = torch.round(torch.arange(length, dtype=torch.float64) * (count - 1) / max(1, length - 1)).long()
+    return frames[index]
+
+
+def resample_audio(audio, seconds: float):
+    """audio stretched or squeezed in time to seconds (a resample; pitch moves by the same small ratio)."""
+    import torch
+    waveform, rate = audio['waveform'], audio['sample_rate']
+    samples = max(1, round(seconds * rate))
+    if waveform.shape[-1] in (0, samples):
+        return audio
+    shape = waveform.shape
+    flat = waveform.reshape(1, -1, shape[-1]).float()
+    stretched = torch.nn.functional.interpolate(flat, size=samples, mode='linear', align_corners=False)
+    return {'waveform': stretched.reshape(*shape[:-1], samples).to(waveform.dtype), 'sample_rate': rate}
+
+
 def _audio_slice(audio, start: int, end: int, length: int):
     import torch
     rate = audio['sample_rate']
@@ -111,22 +141,24 @@ def swap_by_shot(request, prompt, images, progress, generate, preview_directory=
             if values.get('stage') == 'generating':
                 values['step'] = values.get('step', 0) + offset
             progress(**values)
-        length = grid_length(end - start)
-        frames = source[start:end]
-        if length > frames.shape[0]:
-            frames = torch.cat([frames, frames[-1:].repeat(length - frames.shape[0], 1, 1, 1)])
+        # The shot is resampled evenly to the nearest 17k+5 length and the result back to the shot's length. Padded
+        # with its last frame repeated, the model spread the motion over the frozen end: a 125-frame walk padded to
+        # 141 came out 9 to 13 frames behind its source in four runs (2026-12-02); shots padded by 5 or 6 frames kept
+        # time. The FaceSwap author's preprocessor never pads either.
+        length = nearest_grid(end - start)
+        frames = resample_frames(source[start:end], length)
         shot_images = {**images, 'source_video': frames}
         if start > 0:
             # The last frames of the previous part belong to the first frames of the part only.
             shot_images.pop('continuity_guide', None)
         if images.get('source_audio') is not None:
-            shot_images['source_audio'] = _audio_slice(images['source_audio'], start, end, length)
+            shot_images['source_audio'] = resample_audio(_audio_slice(images['source_audio'], start, end, end - start), length / FPS)
         shot_request = {**request, 'frames': length, 'source_start_seconds': clip_start + start / FPS,
                         'source_end_seconds': clip_start + end / FPS}
         progress(shot=swapped.index((start, end, swap)) + 1, total_shots=len(swapped))
         pixels, audio = generate(shot_request, prompt, shot_images, relay, preview_directory=preview_directory)
-        parts.append(pixels[:end - start])
-        sounds.append(audio)
+        parts.append(resample_frames(pixels[:length], end - start))
+        sounds.append(resample_audio(audio, (end - start) / FPS) if audio is not None else None)
     frames = torch.cat(parts)
     made = [audio for audio in sounds if audio is not None]
     if not made:

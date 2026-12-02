@@ -51,8 +51,9 @@ class ShotTests(unittest.TestCase):
         with mock.patch.object(reference_shots, 'has_face', side_effect=[True, False, True]):
             frames, sound = swap_by_shot(request, 'Faceswap', {'source_video': source, 'source_audio': audio},
                                          lambda **values: updates.append(values), generate)
-        self.assertEqual([call[:3] for call in calls], [(39, 2.0, 39), (22, 2.0 + 50 / 24, 22)])
-        self.assertEqual([call[3] for call in calls], [39 * 1000, 22 * 1000])
+        # Each shot is resampled to its nearest 17k+5 length (30 frames to 22, 12 to 22), not padded with a frozen end.
+        self.assertEqual([call[:3] for call in calls], [(22, 2.0, 22), (22, 2.0 + 50 / 24, 22)])
+        self.assertEqual([call[3] for call in calls], [22 * 1000, 22 * 1000])
         self.assertEqual(tuple(frames.shape), (62, 128, 72, 3))
         self.assertTrue(torch.allclose(frames[30:50].mean(dim=(1, 2, 3)), source[30:50].mean(dim=(1, 2, 3)), atol=1e-3))
         self.assertTrue(bool((frames[:30] == 0.5).all()) and bool((frames[50:] == 0.5).all()))
@@ -85,3 +86,17 @@ class ReferenceCropTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ResampleTests(unittest.TestCase):
+    def test_a_shot_goes_to_its_nearest_grid_length_and_back(self):
+        from backend.reference_shots import nearest_grid, resample_frames, resample_audio
+        self.assertEqual([nearest_grid(n) for n in (102, 125, 135, 17)], [107, 124, 141, 22])
+        shot = torch.arange(125, dtype=torch.float32).view(-1, 1, 1, 1).expand(-1, 2, 2, 3)
+        there = resample_frames(shot, 124)
+        back = resample_frames(there, 125)
+        self.assertEqual(back.shape[0], 125)
+        self.assertLessEqual(float((back[:, 0, 0, 0] - shot[:, 0, 0, 0]).abs().max()), 1.0)  # never more than one frame off
+        sound = {'waveform': torch.ones(1, 2, 1000), 'sample_rate': 1000}
+        self.assertEqual(resample_audio(sound, 1.5)['waveform'].shape[-1], 1500)
+
