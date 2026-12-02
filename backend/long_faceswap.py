@@ -727,8 +727,9 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             part['working_memory_gb'] = round(measured['gb'] * max(1.0, length / measured['frames']) + 2.0, 2)
         return part
 
-    # A replacement is swapped shot by shot (reference_shots); Reference-guided follows the whole part at once.
-    by_shot = swap_by_shot if request['workflow'] == 'faceswap' else (
+    # Replace subjects and Reference-guided run shot by shot (reference_shots): a part sent whole with its cuts drifted
+    # (Reference-guided, 2026-12-02: part 3 ended 30 frames behind the source).
+    by_shot = swap_by_shot if request['workflow'] in ('faceswap', 'reference') else (
         lambda shot_request, shot_prompt, shot_images, progress, make, preview_directory=None:
         make(shot_request, shot_prompt, shot_images, progress, preview_directory=preview_directory))
     def prepare_parts(wanted, extra=''):
