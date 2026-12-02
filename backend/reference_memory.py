@@ -53,13 +53,39 @@ def measured_key(model_id, packed_elements, reference_elements):
 
 
 def recall_working_memory(key):
-    """The measured working memory for this shape plus a margin, in GB, or None when it was never measured."""
+    """The working memory for this shape plus a margin, in GB: measured for this model and shape, else predicted from
+    the measurements of every model by token count, or None with fewer than three measurements. Working memory
+    follows the token count, not the model: at the same shape Turbo INT8 measured 4.76 and 6.06 GB, the base model
+    4.67 and 6.03 (2026-12-02); a model never measured (Eros Q8 GGUF) left 4.5 GB of weights in RAM with ComfyUI's
+    estimate."""
     import json
     try:
-        value = json.loads(_measured_path().read_text(encoding='utf-8')).get(key)
+        saved = json.loads(_measured_path().read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
-    return round(float(value) + MEASURED_MARGIN_GB, 2) if value else None
+    if saved.get(key):
+        return round(float(saved[key]) + MEASURED_MARGIN_GB, 2)
+    points = []
+    for name, value in saved.items():
+        try:
+            _, packed, reference = name.rsplit('|', 2)
+            points.append((int(packed) + int(reference), float(value)))
+        except ValueError:
+            continue
+    try:
+        _, packed, reference = key.rsplit('|', 2)
+        tokens = int(packed) + int(reference)
+    except ValueError:
+        return None
+    if len(points) < 3 or len({x for x, _ in points}) < 2:
+        return None
+    count = len(points)
+    mean_x, mean_y = sum(x for x, _ in points) / count, sum(y for _, y in points) / count
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in points) / sum((x - mean_x) ** 2 for x, _ in points)
+    # The largest measured gap above the line is added too, so the prediction stays above every measurement.
+    spread = max(y - (mean_y + slope * (x - mean_x)) for x, y in points)
+    predicted = mean_y + slope * (tokens - mean_x) + max(0.0, spread)
+    return round(max(0.5, predicted) + MEASURED_MARGIN_GB, 2)
 
 
 def remember_working_memory(key, gb):

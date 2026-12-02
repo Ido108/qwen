@@ -72,3 +72,14 @@ class WorkingMemoryTests(unittest.TestCase):
             self.assertEqual(reference_memory.recall_working_memory(key), 7.47)
             self.assertIsNone(reference_memory.recall_working_memory(reference_memory.measured_key('h3-ref-turbo-int8', 1001, 200)))
 
+    def test_an_unmeasured_model_is_planned_from_the_other_measurements(self):
+        import tempfile
+        from unittest import mock
+        from backend import reference_memory
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(reference_memory, '_measured_path', lambda: Path(folder) / 'm.json'):
+            for packed, reference, gb in ((111104, 172544, 0.54), (1780864, 1842304, 4.76), (2337472, 2398912, 6.06)):
+                reference_memory.remember_working_memory(reference_memory.measured_key('h3-ref-turbo-int8', packed, reference), gb)
+            predicted = reference_memory.recall_working_memory(reference_memory.measured_key('h3-ref-eros-q8', 2337472, 2398912))
+            # About the Turbo measurement of the same shape plus the margin, far below ComfyUI's 11.66 GB estimate.
+            self.assertTrue(8.0 <= predicted <= 8.6, predicted)
+
