@@ -47,6 +47,10 @@ def run(request, job, directory, update):
          '--temporal_overlap',str(request['temporal_overlap']),
          '--seed',str(request['seed']),'--uniform_batch_size',
          '--color_correction',request.get('color_correction','lab')]
+    if int(request['chunk_size'])>0:
+        # Streaming in sections: keep the DiT and VAE in system RAM between sections (SeedVR2 README, --cache_dit
+        # --cache_vae); without them every 100-frame section loaded both models from disk again.
+        cmd+=['--cache_dit','--cache_vae']
     from .gpu_memory import dedicated_memory_snapshot
     gpu=dedicated_memory_snapshot()
     free=gpu.get('free_gb')

@@ -290,7 +290,7 @@ class UpscaleRequest(BaseModel):
     flash_color: Literal['off', 'adain', 'wavelet_quarter_res', 'wavelet_full_res'] = 'off'
     batch_size: int = Field(default=5, ge=5, le=121)
     chunk_size: int = Field(default=100, ge=5, le=1000)
-    temporal_overlap: int = Field(default=1, ge=0, le=32)
+    temporal_overlap: int = Field(default=1, ge=0, le=16)  # SeedVR2 README: 0-16 frames
     seed: int = Field(default=100, ge=0, le=2147483647)
     preserve_audio: bool = True
     output_dir: str = str(VIDEOS_DIR)
