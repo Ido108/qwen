@@ -129,8 +129,9 @@ def render_activity(job,snapshot,rows,online=True,now=None,history_limit=None,hi
             parts.append(Text(f"Preview time: {duration(job['preview_seconds_total'])} (included in Generate)",style='dim'))
         if not ended and job.get('stage')=='generating' and job.get('last_step_seconds'):
             shown,shown_total=pass_steps(job)
-            left=job.get('sampling_step_seconds',0)*max(0,shown_total-shown)
-            parts.append(Text(f"Last step {duration(job['last_step_seconds'])} · average {duration(job.get('sampling_step_seconds',0))}"
+            average=job.get('sampling_step_seconds') or 0
+            left=average*max(0,shown_total-shown)
+            parts.append(Text(f"Last step {duration(job['last_step_seconds'])} · average {duration(average)}"
                               +(f" · about {duration(left)} left in this {'shot' if job.get('total_shots',0)>1 else 'pass'}" if left else ''),style='bold'))
         if not ended:
             parts.append(Text(job.get('message','Working'),style='cyan'))
@@ -317,7 +318,13 @@ def watch(url,data_dir,*,once=False,stop_event=None,server_messages=True):
                         elif key in ('P','Q'):history_offset=max(0,history_offset-(1 if key=='P' else 5))
                         elif key=='O':history_offset=0
             limit=max(1,console.size.height-17-3*len([r for r in rows if r['units']=='bytes']))
-            live.update(render_activity(last_job,snapshot,rows,online,history_limit=limit,history_offset=history_offset),refresh=True)
+            try:
+                panel=render_activity(last_job,snapshot,rows,online,history_limit=limit,history_offset=history_offset)
+            except Exception as error:
+                # A display error must never end this tab: Qwen stops when its Activity tab ends (2026-12-02, a None
+                # step time ended the tab three times and stopped Qwen with its jobs).
+                panel=Text(f'Activity display error: {type(error).__name__}: {error}. Qwen and its jobs keep running.',style='red')
+            live.update(panel,refresh=True)
             if once:return
             if stop_event:stop_event.wait(.6)
             else:time.sleep(.6)

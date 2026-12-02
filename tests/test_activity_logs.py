@@ -78,3 +78,19 @@ class ActivityTests(unittest.TestCase):
             path=Path(folder)/'server.log'
             path.write_text('INFO: "GET /'+('x'*13000)+' HTTP/1.1" 200 OK\nServer ready\n',encoding='utf-8')
             self.assertEqual(LogTail(path,'Server').read(),['Server ready'])
+
+
+class ActivityPartTests(unittest.TestCase):
+    def test_a_new_part_without_a_step_time_renders(self):
+        # 2026-12-02: a new part had sampling_step_seconds None; the Activity tab crashed and Qwen stopped with it.
+        from rich.console import Console
+        job = {'id': 'a' * 32, 'kind': 'reference-video', 'status': 'running', 'stage': 'generating', 'step': 1,
+               'total_steps': 16, 'part': 2, 'total_parts': 3, 'shot': 1, 'total_shots': 2, 'last_step_seconds': 9.8,
+               'sampling_step_seconds': None, 'started_at': 1, 'stage_started_at': 1, 'request': {'steps': 8},
+               'stage_history': [{'stage': 'encoding_prompt', 'phase': '', 'started_at': 1, 'seconds': 2.0, 'part': 1}]}
+        output = io.StringIO()
+        Console(width=120, file=output).print(render_activity(job, {'pending_count': 0}, []))
+        text = output.getvalue()
+        self.assertIn('Part 2 of 3', text)
+        self.assertIn('1/8', text)
+
