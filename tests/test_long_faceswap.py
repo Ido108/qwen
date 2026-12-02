@@ -384,7 +384,7 @@ class FaceGuardTests(unittest.TestCase):
         self.assertEqual([u['part_retries'] for u in updates if 'part_retries' in u], [1])
         # The log says which part was made again and which check did not hold.
         self.assertEqual([u['part_retry'] for u in updates if 'part_retry' in u],
-                         [{'part': 2, 'face_kept': False, 'scene_change': 0.0}])
+                         [{'part': 2, 'face_kept': False, 'scene_change': 0.0, 'timing_lag': 0}])
 
     def test_a_part_that_is_lost_twice_is_not_made_a_third_time(self):
         made = []
@@ -819,4 +819,15 @@ class CutPlanTests(unittest.TestCase):
         self.assertEqual(cut_plan(1705, 124, set()), part_plan(1705, 124))
         # A cut far from every border leaves the borders alone.
         self.assertEqual(cut_plan(362, 124, {60}), part_plan(362, 124))
+
+
+class TimingTests(unittest.TestCase):
+    def test_a_part_that_runs_behind_its_source_is_measured(self):
+        import torch
+        from backend.long_faceswap import timing_lag
+        torch.manual_seed(0)
+        source = torch.rand(80, 64, 36, 3)
+        self.assertEqual(timing_lag(source.clone(), source), 0)
+        behind = torch.cat([source[:1].repeat(10, 1, 1, 1), source[:-10]])  # 10 frames late
+        self.assertEqual(timing_lag(behind, source), -10)
 

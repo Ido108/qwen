@@ -92,13 +92,15 @@ def closer_to_source(held, ahead, source):
     (mean correlation of small grey frames, at least SEAM_SOURCE_GAP apart), else None. On 2026-12-02 the previous
     part still showed the shot before a source cut in the overlap while the new part showed the right shot; the
     morph between them was a double image, a fade that is not in the source."""
+    import torch
     import torch.nn.functional as F
 
     def small(frames):
         grey = frames[..., :3].float().mean(dim=-1, keepdim=True).permute(0, 3, 1, 2)
         grey = F.interpolate(grey, size=(64, 36), mode='area').flatten(1)
         grey = grey - grey.mean(dim=1, keepdim=True)
-        return grey / (grey.norm(dim=1, keepdim=True) + 1e-6)
+        norm = grey.norm(dim=1, keepdim=True)
+        return torch.where(norm > 1e-3, grey / norm.clamp_min(1e-3), torch.zeros_like(grey))
 
     target = small(source)
     held_match = (small(held) * target).sum(dim=1).mean().item()
@@ -168,6 +170,41 @@ def scene_plate(frames, count=12):
     small = [cv2.cvtColor(cv2.resize((frames[i].clamp(0, 1).numpy() * 255).round().astype(np.uint8), (64, 36),
                                      interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2LAB).astype(np.float32) for i in picks]
     return np.median(np.stack(small), axis=0)
+
+
+# A part whose motion runs behind or ahead of its source by more than this many frames (median over its last frames,
+# counted only where the match is clear) is made once more with another seed. The model slowed a walk in one run of a
+# part and kept time in another (2026-12-02: 13 frames behind at the end of a 125-frame street shot).
+TIMING_LIMIT = 4
+
+
+def timing_lag(made, source, tail=24, window=20, margin=0.05):
+    """Median frame lag of made against source over the last tail frames (negative: made is behind), from the
+    frames where the best match within window is clearly better than the frame at the same time; 0 when fewer
+    than half of them are clear."""
+    import numpy as np
+    import torch
+    import torch.nn.functional as F
+    count = min(made.shape[0], source.shape[0])
+    if count < tail:
+        return 0
+
+    def small(frames):
+        grey = frames[:count, ..., :3].float().mean(dim=-1, keepdim=True).permute(0, 3, 1, 2)
+        grey = F.interpolate(grey, size=(64, 36), mode='area').flatten(1)
+        grey = grey - grey.mean(dim=1, keepdim=True)
+        norm = grey.norm(dim=1, keepdim=True)
+        # A flat frame (one color, black) has no picture to match: it counts as no match, not as noise.
+        return torch.where(norm > 1e-3, grey / norm.clamp_min(1e-3), torch.zeros_like(grey)).numpy()
+
+    similarity = small(made) @ small(source).T
+    lags = []
+    for index in range(count - tail, count):
+        low, high = max(0, index - window), min(count, index + window + 1)
+        best = low + int(np.argmax(similarity[index, low:high]))
+        if similarity[index, best] - similarity[index, index] > margin:
+            lags.append(best - index)
+    return int(np.median(lags)) if len(lags) >= tail // 2 else 0
 
 
 def face_lost(frames, source, reference, count=12):
@@ -916,10 +953,12 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             face_kept = not (guard and face_lost(made, frames, references['ref_image_1']))
             change = scene_change(made, frames) if guard and scene and same_scene.get(index, True) else 0.0
             scene_kept = change <= SCENE_LIMIT
-            rank = (face_kept and scene_kept, face_kept, -change)
+            lag = timing_lag(made, frames)
+            timing_kept = abs(lag) <= TIMING_LIMIT
+            rank = (face_kept and scene_kept and timing_kept, face_kept, timing_kept, -change, -abs(lag))
             if best is None or rank > best[0]:
                 best = (rank, made, audio, 'continuity_guide' in images)
-            if (face_kept and scene_kept) or retried:
+            if (face_kept and scene_kept and timing_kept) or retried:
                 made, audio, from_before = best[1], best[2], best[3]
                 break
             # The face or the scene of part 1 is lost in this part: the part one more time (see FACE_LOST).
@@ -929,7 +968,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 images = {name: value for name, value in images.items() if name != 'continuity_guide'}
                 replay[:] = list(used)
                 in_a_row = 1
-            elif tail is not None:
+            elif tail is not None and lead and timing_kept:
                 images = {**images, 'continuity_guide': tail}
                 part_prompt += QUALITY_PROMPT
                 if ready is not None:
@@ -940,7 +979,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 replay[:] = list(used)
             retries += 1
             # The log keeps why the part is made again: which check did not hold, and the measured scene change.
-            update(part_retries=retries, part_retry={'part': index + 1, 'face_kept': face_kept, 'scene_change': round(change, 2)})
+            update(part_retries=retries, part_retry={'part': index + 1, 'face_kept': face_kept, 'scene_change': round(change, 2),
+                                                     'timing_lag': lag})
         best = None
         if index == 0 and guard and not scene:
             scene.update(made=scene_plate(made), source=scene_plate(frames))
