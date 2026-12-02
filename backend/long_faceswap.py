@@ -7,10 +7,9 @@ RTX 5090 (Turbo INT8, 1024x576), seconds per frame and step: 124 frames 0.079, 1
 second of video. Each part is read from the source, swapped (by shot, as before) and written to the
 MP4 at once, so the length of a selection is limited by time and disk space, not by memory.
 
-Parts are as long as the request's part_frames: by default the model's maximum (MiniMax H3: 362 frames, 15 s), so a
-selection up to that length is one pass; the user can choose shorter parts (the owner's choice, 2026-12-02). Jobs made
-before part_frames ran in parts of 124 frames (PART_FRAMES), the length measured cheapest per second, also when one
-pass could make them. The reason was not only time. Measured 2026-11-19 with the same source, model (Full Q8, 25 steps) and seed, a
+Parts are as long as the request's part_frames, set with the Part length slider: by default PART_FRAMES (124
+frames, 5.2 s), at most the model's longest pass (MiniMax H3: 362 frames, 15 s). 124 frames runs in parts also when
+the model could make the selection in one pass. The reason is not only time. Measured 2026-11-19 with the same source, model (Full Q8, 25 steps) and seed, a
 15 s clip from a phone with cuts that the cut detector does not find:
 - 3 parts (job 04841a3d, 25 minutes): every moment of the result is the same moment of the source (0.08 s off).
 - One pass (job b8a1d287, 33 minutes): the result follows the source for 2 s, then shows the source from 7.6 s on
