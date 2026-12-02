@@ -423,6 +423,8 @@ def _sample_and_decode(request, selected, fast, sampling, steps, cfg, model, pos
     memory_key = measured_key(selected['id'], packed_elements, reference_elements)
     # The first part of a job plans with what the same shape used before (reference_memory).
     known = (request.get('working_memory_gb') or recall_working_memory(memory_key)) if reference else None
+    if known and known * GIB >= model.model.memory_required([1, 1, packed_elements]):
+        known = None  # never plan for more than ComfyUI's own estimate
     if known:
         # A later part of a long video: the working memory measured on the part before it, with a margin. ComfyUI's
         # estimate for H3 with references (and a doubled batch for CFG, which H3 does not use) is far above what a
