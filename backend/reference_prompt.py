@@ -46,9 +46,12 @@ def build_reference_prompt(request: dict, instructions: str | None = None, *, re
         elif not any(request['person_assignments'].values()):
             raise ValueError('Choose a reference image for at least one detected person.')
     elif workflow == 'crossview':
-        base = ('crossview. Show the scene and action in <Video 1> from the camera '
-                'position in the supplied camera guide. Preserve the subjects, '
-                'identities, actions, timing, clothing and lighting. Do not replace people.')
+        # The CrossView LoRA was trained with the single caption 'crossview' and no scene description (its workflow
+        # README); the user's own text, if any, follows it.
+        extra = reference_instructions(request, replacement=replacement) if instructions is None else instructions.strip()
+        return 'crossview' + ('\n\n' + extra if extra else '')
+    elif reference_edit(request):
+        return reference_edit_prompt(request, reference_instructions(request) if instructions is None else instructions.strip())
     else:
         base = ('Follow the movement, actions, camera and timing of <Video 1>. '
                 'Use the supplied reference images to guide the subjects and keep '
@@ -64,6 +67,50 @@ def build_reference_prompt(request: dict, instructions: str | None = None, *, re
                  'viewpoint, zoom, pan, crop, cut or camera motion. Change identities only.')
         return render_reference_prompt(base, request)
     return render_reference_prompt(base,request) if workflow=='reference' else base
+
+
+def reference_edit(request: dict) -> bool:
+    """Reference-guided with one reference identity and no person choices: the main person of the source video
+    becomes that identity."""
+    groups = request.get('reference_people') or []
+    return (request['workflow'] == 'reference' and bool(request.get('reference_images'))
+            and not request.get('person_assignments') and (len(groups) == 1 or not groups and len(request['reference_images']) == 1))
+
+
+def reference_edit_prompt(request: dict, extra: str = '') -> str:
+    """The MiniMax H3 Ref2VA prompt structure for editing a source video (VIDEO_PROMPT_WRITING_GUIDE_ref_en.md: six
+    sections, a [video editing] summary that starts "The target video is an edited version of <Video 1>.", and an
+    attribute_transfer subject whose appearance comes from a picture and whose motion comes from the video). The
+    earlier text ("Follow the movement ... of <Video 1>. Use the supplied reference images to guide the subjects")
+    reads as reference generation, and the model kept the source person (face likeness 0.198, 2026-12-02)."""
+    groups = request.get('reference_people') or []
+    images = request['reference_images']
+    pictures = group_pictures(groups[0], images) if groups else '<Picture 1>'
+    views = ' (different views of the same identity)' if ' and ' in pictures else ''
+    audio = bool(request.get('source_audio', True))
+    lines = ['subject_definitions:',
+             f'<Subject 1> is the person whose face, hair and identity come from {pictures}{views}, and whose motion, '
+             'pose, expressions and position come from the main person in <Video 1>.',
+             '<Video 1> is the source video that is edited; it gives the camera, framing, shots, timing, background, '
+             'lighting and every other person.']
+    if audio:
+        lines.append('<Audio 1> is the original soundtrack of <Video 1>.')
+    lines += ['', 'summary:',
+              f"[video editing{' + audio reuse' if audio else ''}] The target video is an edited version of <Video 1>. "
+              'The main person in <Video 1> is replaced by <Subject 1>, who performs the same actions at the same moments.',
+              '', 'retention_analysis:',
+              f'<Subject 1> (appears in every shot): attribute_transfer - the face, hair and identity from {pictures} are '
+              'transferred to the main person of <Video 1>; motion, pose, expressions and timing follow <Video 1>.',
+              '<Video 1> (camera, shots, timing and background): fully_preserved - the camera angle and movement, '
+              'framing, cut timing, background, lighting, clothing and other people are kept.']
+    if audio:
+        lines.append('<Audio 1>: fully_copy - <Audio 1> is reused 1:1 as the audio track of the target video.')
+    lines += ['', 'detailed_description:',
+              'The target video follows <Video 1> frame for frame, with the same shots, camera movement, timing, '
+              'background and lighting, and <Subject 1> in place of the main person.' + (' ' + extra if extra else ''),
+              '', 'overall_soundscape:', 'The original sound of <Video 1>.' if audio else 'N/A',
+              '', 'non_diegetic_music:', 'N/A']
+    return '\n'.join(lines)
 
 
 def single_identity(request: dict) -> bool:

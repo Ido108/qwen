@@ -13,6 +13,21 @@ class ReferencePromptTests(unittest.TestCase):
                            {'id':'person-2','time':4,'box':[0.7,0.1,0.2,0.3]}],
             person_assignments={'person-1':'b.png','person-2':None}).model_dump()
 
+    def test_reference_guided_with_one_person_edits_the_source_in_the_official_structure(self):
+        request = ReferenceVideoRequest(workflow='reference', source_video='source.mp4', reference_images=['a.png', 'b.png'],
+            reference_people=[{'id': 'ref-person-1', 'images': ['a.png', 'b.png']}]).model_dump()
+        result = build_reference_prompt(request)
+        sections = [line for line in result.splitlines() if line.endswith(':') and ' ' not in line]
+        self.assertEqual(sections, ['subject_definitions:', 'summary:', 'retention_analysis:', 'detailed_description:',
+                                    'overall_soundscape:', 'non_diegetic_music:'])
+        self.assertIn('[video editing + audio reuse] The target video is an edited version of <Video 1>.', result)
+        self.assertIn('<Picture 1> and <Picture 2> (different views of the same identity)', result)
+        self.assertIn('attribute_transfer', result)
+        request['source_audio'] = False
+        self.assertNotIn('<Audio 1>', build_reference_prompt(request))
+        request['prompt'] = 'He smiles at the end.'
+        self.assertIn('main person. He smiles at the end.', build_reference_prompt(request))
+
     def test_clicks_alone_replace_selected_person_and_keep_others(self):
         result = build_reference_prompt(self.request)
         self.assertTrue(result.startswith('Faceswap.'))
@@ -41,7 +56,7 @@ class ReferencePromptTests(unittest.TestCase):
         self.request.update(workflow='crossview',replace_subjects_first=True)
         camera=build_reference_prompt(self.request)
         replacement=build_reference_prompt(self.request,replacement=True)
-        self.assertTrue(camera.startswith('crossview.'))
+        self.assertEqual(camera,'crossview')  # the LoRA's single training caption
         self.assertNotIn('Person assignments',camera)
         self.assertNotIn('<Picture',camera)
         self.assertIn('identity in <Picture 2>',replacement)
