@@ -4,6 +4,7 @@ import {jobKindLabel,type QueueState,type SavedJob} from './JobQueue';
 import {formatDuration} from './duration';
 import {upscaleFraction,upscaleStageLabel} from './upscaleProgress';
 import {PORTRAIT_KINDS} from './portraitControls';
+import {passSteps} from './VideoProgress';
 import './queue-activity.css';
 
 export function stageLabel(job:SavedJob){
@@ -22,6 +23,7 @@ function jobStage(job:SavedJob){
 export function stepLabel(job:SavedJob){
   if(job.kind==='image-upscale')return upscaleStageLabel(job);
   if(PORTRAIT_KINDS.includes(job.kind||''))return job.stage==='processing'&&job.total_steps>0?`Frame ${job.step||0} of ${job.total_steps}`:'';
+  if(job.stage==='generating'&&job.total_steps>0&&passSteps(job).label){const view=passSteps(job);return `${view.label} · Step ${view.step} of ${view.steps}`;}
   return ['generating','upscaling','training','captioning'].includes(job.stage)&&job.total_steps>0
     ?`${job.kind==='upscale'?'Batch':job.stage==='captioning'?'Image':'Step'} ${job.step||0} of ${job.total_steps}`:'';
 }

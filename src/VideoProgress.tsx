@@ -48,17 +48,36 @@ function stagePlan(job:SavedJob):Step[]{
   return plan;
 }
 
-/** Frame edges of each part of a long replacement, as backend/long_faceswap.part_plan makes them. A short last part
- *  joins the one before it: under 60 frames now, under 17 in jobs made before; the job's part count tells which. */
-function partEdges(total:number,parts:number){
-  const plan=(shortest:number)=>{
-    const edges=[0,Math.min(total,124)];
-    while(edges[edges.length-1]<total)edges.push(Math.min(total,edges[edges.length-1]+119));
-    if(edges.length>2&&edges[edges.length-1]-edges[edges.length-2]<shortest)edges.splice(edges.length-2,1);
-    return edges;
-  };
-  const current=plan(60);
-  return current.length-1===parts?current:plan(17);
+/** The steps of the pass that runs now. A part with several face shots makes each shot in its own pass, and Replace
+ *  subjects first runs two passes; the worker counts the steps of all of them as one (2 shots of 8 steps: 16). */
+export function passSteps(job:SavedJob){
+  const step=job.step||0,steps=job.total_steps||0;
+  const shots=job.total_shots>1&&job.shot?job.total_shots:0;
+  const pass=typeof job.phase==='string'&&job.phase?(job.phase==='Changing camera view'?2:1):0;
+  const passes=shots||(pass?2:1),index=shots?job.shot-1:pass?pass-1:0;
+  if(passes<2||!steps||steps%passes)return {step,steps,label:''};
+  const each=steps/passes;
+  return {step:Math.min(each,Math.max(0,step-index*each)),steps:each,label:shots?`Shot ${job.shot} of ${shots}`:`Pass ${pass} of 2`};
+}
+
+/** The smallest length on the MiniMax H3 grid (17k+5 frames) that holds `frames`, as backend/reference_shots.grid_length. */
+const gridLength=(frames:number)=>{let length=Math.max(5,frames);while(length%17!==5)length++;return length;};
+
+/** Frame edges of the parts of a long video, as backend/long_faceswap.part_plan makes them: parts of `part` frames, each
+ *  later one starting 5 frames early; a last part under `shortest` frames joins the one before it when that still fits
+ *  one pass of the model. */
+export function partPlanEdges(total:number,part:number,shortest=60,maximum=362){
+  const edges=[0,Math.min(total,part)];
+  while(edges[edges.length-1]<total)edges.push(Math.min(total,edges[edges.length-1]+part-5));
+  const n=edges.length;
+  if(n>2&&edges[n-1]-edges[n-2]<shortest&&gridLength(edges[n-1]-edges[n-3]+(n>3?5:0))<=maximum)edges.splice(n-2,1);
+  return edges;
+}
+
+/** The edges a job used: its part length (124 frames before the choice existed); the part count tells the older join rule. */
+function partEdges(total:number,parts:number,part:number){
+  const current=partPlanEdges(total,part);
+  return current.length-1===parts?current:partPlanEdges(total,part,17,Infinity);
 }
 
 export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
@@ -111,7 +130,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
   if(job.kind==='reference-video'&&job.total_parts>1&&job.part){
     // A long video runs in parts; every part goes through all the stages, so the part leads and the stage is secondary.
     const parts=job.total_parts,part=job.part,frames=Number(job.request?.frames)||0;
-    const edges=partEdges(frames,parts);
+    const edges=partEdges(frames,parts,Number(job.request?.part_frames)||124);
     const range=(n:number)=>`${formatClipTime((edges[n-1]??0)/24)} to ${formatClipTime((edges[n]??frames)/24)}`;
     const clipStart=Number(job.request?.source_start_seconds)||0;
     const from=job.part_start_seconds!=null?job.part_start_seconds-clipStart:(edges[part-1]??0)/24;
@@ -124,6 +143,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
     const wholeLeft=perPart?perPart*(parts-done):0;
     const generating=job.stage==='generating'&&steps>0;
     const partLeft=generating&&perStep?perStep*(steps-step):0;
+    const view=passSteps(job);
     const saved=Number(job.parts_saved)||0;
     const percent=Math.floor(100*done/parts);
     return <div className="vp-card vp-compact" role="status" aria-live="polite" aria-label={`Part ${part} of ${parts}, ${percent}% of the whole video done`}>
@@ -131,7 +151,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
         <span className="vp-right"><span className="vp-count">{percent}%</span> · {time(total)}{wholeLeft?<span className="vp-eta"> · about {time(wholeLeft)} left</span>:null}</span></div>
       <ol className="vp-parts" aria-label="Parts of the video">{Array.from({length:parts},(_,i)=>{const n=i+1;const state=n<part?'done':n===part?'current':'';const word=n<part?'done':n===part?'in progress':'waiting';return <li key={n} className={state} title={`Part ${n}: ${range(n)} (${word})`}><span className="sr-only">Part {n}, {range(n)}, {word}</span></li>;})}</ol>
       <div className="vp-row vp-now" title={message}><span className="vp-muted">Now:</span><strong>{current.label}</strong>
-        {generating?<><span className="vp-count">step {step} of {steps}</span><progress className="vp-inline" aria-label={`Step ${step} of ${steps} in part ${part}`} max={steps} value={step}/>{partLeft?<span className="vp-muted">about {time(partLeft)} left in this part</span>:null}</>
+        {generating?<><span className="vp-count">{view.label?`${view.label} · `:''}step {view.step} of {view.steps}</span><progress className="vp-inline" aria-label={`Step ${view.step} of ${view.steps}${view.label?`, ${view.label.toLowerCase()}`:''} in part ${part}`} max={view.steps} value={view.step}/>{partLeft?<span className="vp-muted">about {time(partLeft)} left in this part</span>:null}</>
           :<span className="vp-muted">stage {index+1} of {plan.length} · {time(stageTime)}</span>}
         {saved?<span className="vp-muted vp-right" title={job.parts_folder||''}>{saved} part{saved>1?'s':''} saved</span>:null}</div>
       {generating&&offloaded>=OFFLOAD_WARNING_GB?<p className="vp-warning"><AlertTriangle size={14}/><span>{offloaded.toFixed(1)} GB of model weights are in RAM.{onGpu?` ${onGpu.toFixed(1)} GB is on the GPU.`:''} Transfers can increase generation time.</span></p>:null}
@@ -142,7 +162,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
     <p className="vp-message" title={message}>{message}</p>
     {job.stage==='downloading_models'?<ModelDownloadProgress job={job}/>:<progress aria-label={`${current.label} progress`} max={counter?.total||1} value={counter?counter.done:job.stage==='processing'&&typeof job.engine_progress==='number'?job.engine_progress:undefined}/>}
     <div className="vp-times">
-      {counter?<span className="vp-count">{counter.done} / {counter.total} {counter.unit} · {Math.floor(100*counter.done/counter.total)}%</span>:null}
+      {counter?<span className="vp-count">{job.stage==='generating'&&passSteps(job).label?`${passSteps(job).label} · step ${passSteps(job).step} of ${passSteps(job).steps}`:`${counter.done} / ${counter.total} ${counter.unit}`} · {Math.floor(100*counter.done/counter.total)}%</span>:null}
       <span>{time(stageTime)} this stage</span><span>{time(total)} total</span>
       {left?<span className="vp-eta">About {time(left)} left · {time(perStep)} per {upscale?'batch':'step'}</span>:null}
     </div>
