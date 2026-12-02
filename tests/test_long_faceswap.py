@@ -764,3 +764,15 @@ class PartsSoFarTests(unittest.TestCase):
         self.assertFalse(unfinished_with_parts({'status': 'succeeded', 'parts_saved': 17, 'parts_folder': 'x'}))
         self.assertFalse(unfinished_with_parts({'status': 'running', 'parts_saved': 0, 'parts_folder': 'x'}))
         self.assertFalse(unfinished_with_parts({'status': 'queued'}))
+
+
+class SeamSourceTests(unittest.TestCase):
+    def test_the_version_that_follows_the_source_wins_whole(self):
+        import torch
+        from backend.long_faceswap import closer_to_source
+        street = torch.zeros(5, 64, 36, 3); street[:, :32] = 1.0          # the shot before the cut
+        store = torch.zeros(5, 64, 36, 3); store[:, :, :18] = 1.0         # the shot after the cut
+        self.assertEqual(closer_to_source(street, store, store), 'ahead')
+        self.assertEqual(closer_to_source(store, street, store), 'held')
+        self.assertIsNone(closer_to_source(store, store * 0.9, store))    # both follow the source: they are morphed
+

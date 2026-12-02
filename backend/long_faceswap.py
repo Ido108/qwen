@@ -79,6 +79,32 @@ PHOTO_SHOWN = 0.89
 CONTINUE_RUN = 8
 
 
+SEAM_SOURCE_GAP = 0.15
+
+
+def closer_to_source(held, ahead, source):
+    """'held' or 'ahead' when that version of the overlap frames follows the source clearly better than the other
+    (mean correlation of small grey frames, at least SEAM_SOURCE_GAP apart), else None. On 2026-12-02 the previous
+    part still showed the shot before a source cut in the overlap while the new part showed the right shot; the
+    morph between them was a double image, a fade that is not in the source."""
+    import torch.nn.functional as F
+
+    def small(frames):
+        grey = frames[..., :3].float().mean(dim=-1, keepdim=True).permute(0, 3, 1, 2)
+        grey = F.interpolate(grey, size=(64, 36), mode='area').flatten(1)
+        grey = grey - grey.mean(dim=1, keepdim=True)
+        return grey / (grey.norm(dim=1, keepdim=True) + 1e-6)
+
+    target = small(source)
+    held_match = (small(held) * target).sum(dim=1).mean().item()
+    ahead_match = (small(ahead) * target).sum(dim=1).mean().item()
+    if ahead_match - held_match >= SEAM_SOURCE_GAP:
+        return 'ahead'
+    if held_match - ahead_match >= SEAM_SOURCE_GAP:
+        return 'held'
+    return None
+
+
 def seam_morph(held, ahead):
     """The seam frames between two parts: held is the previous part's version of the overlap frames, ahead the new
     part's version of the same frames ([N, H, W, 3] in 0..1). Each output frame moves both versions toward each other
@@ -846,7 +872,12 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             # are the previous part's own and this part goes on after them (the 5 frames of a morph there were
             # softer than the frames around them, 2026-11-16). Else the previous part's version of the overlap
             # frames morphs into this part's version.
-            writer.add(held if from_before else seam_morph(held, made[:lead].to(held.dtype)))
+            ahead = made[:lead].to(held.dtype)
+            # The version that follows the source wins whole when the other one does not (closer_to_source).
+            better = closer_to_source(held, ahead, frames[:lead])
+            writer.add(ahead if better == 'ahead' else held if better == 'held' or from_before else seam_morph(held, ahead))
+            if better:
+                update(seam_choice={'part': index + 1, 'version': better})
         last = index == len(plan) - 1
         hold = 0 if last or keep <= OVERLAP_FRAMES else OVERLAP_FRAMES
         writer.add(pixels[:keep - hold])
