@@ -43,6 +43,20 @@ def load_job(data_dir,job_id):
     except (OSError,ValueError):return None
 
 
+def pass_steps(job):
+    """The steps of the pass that runs now: a part with several face shots, or Replace subjects first, sends the
+    steps of all its passes as one count (2 shots of 8 steps: 16), as src/VideoProgress.tsx passSteps."""
+    step,steps=job.get('step') or 0,job.get('total_steps') or 0
+    shots=job['total_shots'] if (job.get('total_shots') or 0)>1 and job.get('shot') else 0
+    phase=job.get('phase') or ''
+    passes=shots or (2 if phase else 1)
+    index=job['shot']-1 if shots else (1 if phase=='Changing camera view' else 0)
+    if passes<2 or not steps or steps%passes:
+        return step,steps
+    each=steps//passes
+    return min(each,max(0,step-index*each)),each
+
+
 def render_activity(job,snapshot,rows,online=True,now=None,history_limit=None,history_offset=0):
     """Keep completed timings visible. Unknown progress never gets a made-up percent."""
     now=time.time() if now is None else now
@@ -62,22 +76,27 @@ def render_activity(job,snapshot,rows,online=True,now=None,history_limit=None,hi
         profile=' | '.join(str(v) for v in (
             f"{request['width']} x {request['height']}" if request.get('width') else None,
             f"{request['frames']} frames" if request.get('frames') else None,
-            f"{job.get('total_steps') or request.get('steps')} steps" if job.get('total_steps') or request.get('steps') else None) if v)
+            f"{request.get('steps') or job.get('total_steps')} steps" if job.get('total_steps') or request.get('steps') else None) if v)
         parts.append(Text(profile,style='dim',overflow='ellipsis',no_wrap=True))
+        if not ended and job.get('total_parts',0)>1 and job.get('part'):
+            where=f"Part {job['part']} of {job['total_parts']}"
+            if job.get('total_shots',0)>1 and job.get('shot'):where+=f" · Shot {job['shot']} of {job['total_shots']}"
+            parts.append(Text(where,style='bold'))
         table=Table(expand=True,box=None,padding=(0,1),show_header=True)
         table.add_column('Stage',ratio=4);table.add_column('Time',justify='right',width=12)
         table.add_column('Progress',ratio=3);table.add_column('State',width=18)
         history=job.get('stage_history') or [{'stage':key,'seconds':value} for key,value in (job.get('stage_seconds') or {}).items()]
         grouped={}
         for entry in history:
-            key=(entry.get('phase',''),entry['stage'])
+            # A long video repeats every stage in each part: each part keeps its own times.
+            key=(entry.get('part'),entry.get('phase',''),entry['stage'])
             if key not in grouped:grouped[key]={**entry,'seconds':0,'_order':entry.get('started_at',len(grouped)),'_measured':False}
             if entry['seconds']>=.1 and not grouped[key]['_measured']:
                 grouped[key]['_order']=entry.get('started_at',grouped[key]['_order']);grouped[key]['_measured']=True
             grouped[key]['seconds']+=entry['seconds']
         # A stage can pause for GPU placement and then resume. Display one total
         # for that stage, rather than calling its first fragment complete.
-        active_key=(job.get('phase',''),job.get('stage'))
+        active_key=(job.get('part'),job.get('phase',''),job.get('stage'))
         prior_active=grouped.pop(active_key,None) if not ended else None
         entries=sorted(grouped.values(),key=lambda entry:entry['_order'])
         if history_limit is not None and len(entries)>history_limit:
@@ -90,6 +109,7 @@ def render_activity(job,snapshot,rows,online=True,now=None,history_limit=None,hi
             if entry['stage']=='generating' and job.get('kind') in ('video','reference-video') and not job.get('stage_history'):
                 label='Generate + GPU load + preview'
             if entry.get('phase'):label=entry['phase']+' / '+label
+            if entry.get('part') and job.get('total_parts',0)>1:label=f"Part {entry['part']} / "+label
             steps=job.get('total_steps',0)
             details=f'{steps}/{steps} steps' if entry['stage']=='generating' and steps else ''
             table.add_row(Text(label),duration(entry['seconds']),Text('Complete',style='green'),details)
@@ -99,12 +119,19 @@ def render_activity(job,snapshot,rows,online=True,now=None,history_limit=None,hi
             bar=ProgressBar(total=total,completed=min(step,total)) if measured else ProgressBar(total=None,pulse=True)
             label=STAGES.get(stage,stage.replace('_',' ').capitalize())
             if job.get('phase'):label=job['phase']+' / '+label
+            if job.get('part') and job.get('total_parts',0)>1:label=f"Part {job['part']} / "+label
             elapsed=now-job.get('stage_started_at',now)+(prior_active or {}).get('seconds',0)
+            shown,shown_total=pass_steps(job) if stage=='generating' else (step,total)
             table.add_row(Text(label,style='bold cyan'),duration(elapsed),bar,
-                f'{step}/{total} | {min(100,round(step*100/total))}%' if measured else 'Working')
+                f'{shown}/{shown_total} | {min(100,round(step*100/total))}%' if measured else 'Working')
         parts.append(table)
         if job.get('preview_seconds_total'):
             parts.append(Text(f"Preview time: {duration(job['preview_seconds_total'])} (included in Generate)",style='dim'))
+        if not ended and job.get('stage')=='generating' and job.get('last_step_seconds'):
+            shown,shown_total=pass_steps(job)
+            left=job.get('sampling_step_seconds',0)*max(0,shown_total-shown)
+            parts.append(Text(f"Last step {duration(job['last_step_seconds'])} · average {duration(job.get('sampling_step_seconds',0))}"
+                              +(f" · about {duration(left)} left in this {'shot' if job.get('total_shots',0)>1 else 'pass'}" if left else ''),style='bold'))
         if not ended:
             parts.append(Text(job.get('message','Working'),style='cyan'))
         elif job.get('status') in ('failed','cancelled'):
@@ -116,6 +143,8 @@ def render_activity(job,snapshot,rows,online=True,now=None,history_limit=None,hi
         parts.extend([Text('Ready',style='bold green'),Text('No job is running. Stage times and progress appear here when a job starts.',style='dim')])
     downloads=[r for r in rows if r['units']=='bytes']
     if downloads:parts.extend([Text('Downloads',style='bold'),render_rows(downloads,snapshot,online)])
+    if job and not job.get('status') in ('succeeded','failed','cancelled'):
+        parts.append(Text("Model log with every step: the Qwen - Server tab, and jobs/"+job['id']+"/worker.log",style='dim',overflow='ellipsis',no_wrap=True))
     parts.append(Text('Closing a Qwen terminal tab stops Qwen and active jobs. Closing the browser does not.',style='dim'))
     return Panel(Group(*parts),title='Activity',border_style='cyan',padding=(1,1))
 

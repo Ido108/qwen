@@ -36,6 +36,7 @@ def update(**values):
             elapsed=now-job['sampling_step_at']
             average=job.get('sampling_step_seconds')
             values['sampling_step_seconds']=round(elapsed if not average else .6*elapsed+.4*average,3)
+            values['last_step_seconds']=round(elapsed,3)
         if step>previous or values.get('sampling_step_at') is None and step>0:
             values['sampling_step_at']=now
     changed_stage=values.get('stage') and values['stage'] != job.get('stage')
@@ -47,7 +48,7 @@ def update(**values):
             elapsed=round(now-job['stage_started_at'],3)
             timings[stage] = round(timings.get(stage, 0) + elapsed, 3)
             job.setdefault('stage_history',[]).append({'stage':stage,'phase':job.get('phase',''),
-                'started_at':job['stage_started_at'],'seconds':elapsed})
+                'started_at':job['stage_started_at'],'seconds':elapsed,'part':job.get('part')})
         values['stage_started_at'] = now
     if values.get('stage') == 'generating' and values.get('step') == 1:
         values['time_to_first_step_seconds'] = round(now - job['started_at'], 3)
