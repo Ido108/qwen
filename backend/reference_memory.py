@@ -35,3 +35,41 @@ def account_for_reference_memory(model, conditioning):
 
     model.memory_required = memory_required
     return elements
+
+
+# The working memory measured for a sampling, by model and token count, so the next job of the same shape plans
+# with it. ComfyUI's estimate for the first part of a job was 9.29 GB against 5.47 GB measured (2026-12-02); with
+# the estimate, 9 GB of weights stayed in RAM although they fit on the GPU.
+MEASURED_MARGIN_GB = 2.0
+
+
+def _measured_path():
+    from .common import DATA_DIR
+    return DATA_DIR / 'video-working-memory.json'
+
+
+def measured_key(model_id, packed_elements, reference_elements):
+    return f'{model_id}|{packed_elements}|{reference_elements}'
+
+
+def recall_working_memory(key):
+    """The measured working memory for this shape plus a margin, in GB, or None when it was never measured."""
+    import json
+    try:
+        value = json.loads(_measured_path().read_text(encoding='utf-8')).get(key)
+    except (OSError, ValueError):
+        return None
+    return round(float(value) + MEASURED_MARGIN_GB, 2) if value else None
+
+
+def remember_working_memory(key, gb):
+    import json
+    from .common import write_json
+    path = _measured_path()
+    try:
+        saved = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        saved = {}
+    if gb > 0 and gb > float(saved.get(key) or 0):
+        saved[key] = round(float(gb), 2)
+        write_json(path, saved)

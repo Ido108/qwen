@@ -419,7 +419,10 @@ def _sample_and_decode(request, selected, fast, sampling, steps, cfg, model, pos
     packed_elements=sum(stream[0].numel() for stream in streams)
     from .reference_memory import account_for_reference_memory
     reference_elements = account_for_reference_memory(model.model, positive) if reference else 0
-    known = request.get('working_memory_gb') if reference else None
+    from .reference_memory import measured_key, recall_working_memory
+    memory_key = measured_key(selected['id'], packed_elements, reference_elements)
+    # The first part of a job plans with what the same shape used before (reference_memory).
+    known = (request.get('working_memory_gb') or recall_working_memory(memory_key)) if reference else None
     if known:
         # A later part of a long video: the working memory measured on the part before it, with a margin. ComfyUI's
         # estimate for H3 with references (and a doubled batch for CFG, which H3 does not use) is far above what a
@@ -461,7 +464,11 @@ def _sample_and_decode(request, selected, fast, sampling, steps, cfg, model, pos
             samples = comfy.sample.sample(model, noise, steps, cfg, sampler, scheduler,
                 positive, negative, samples, sigmas=sigmas, callback=callback, seed=request['seed'])
         # Real working memory of this sampling (peak minus the weights on the GPU); the next part of a long video uses it.
-        progress(sampling_working_gb=round((torch.cuda.max_memory_allocated() - model.loaded_size()) / GIB, 2))
+        working = round((torch.cuda.max_memory_allocated() - model.loaded_size()) / GIB, 2)
+        progress(sampling_working_gb=working)
+        if reference:
+            from .reference_memory import remember_working_memory
+            remember_working_memory(memory_key, working)
         progress(stage='releasing_model',message='Releasing video model for decoding…')
         del model, positive, negative, noise, latent
         release()
