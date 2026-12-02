@@ -15,6 +15,10 @@ def shot_bounds(frames) -> list[tuple[int, int]]:
 
     A cut is a frame whose change from the previous one is large and at least three
     times every change in the three frames before it, so fast motion is not a cut.
+    After fast motion, a change 2.5 times the frames before it that is followed by a still picture (four times
+    the next two changes) is a cut too: on 2026-12-02 a cut of 0.186 after motion of 0.068 was missed, the part
+    was swapped as one shot, the model slowed the action around the cut and the part ended 13 frames behind the
+    source, a jump at the seam to the next part.
     """
     import torch
     count = frames.shape[0]
@@ -23,8 +27,11 @@ def shot_bounds(frames) -> list[tuple[int, int]]:
     small = torch.nn.functional.interpolate(frames.permute(0, 3, 1, 2), size=(64, 36), mode='area')
     change = (small[1:] - small[:-1]).abs().mean(dim=(1, 2, 3)).tolist()
     typical = sorted(change)[len(change) // 2]
-    cuts = [index + 1 for index, value in enumerate(change)
-            if value >= 0.1 and value >= 3 * max(change[max(0, index - 3):index] + [typical])]
+    def cut(index, value):
+        before = max(change[max(0, index - 3):index] + [typical])
+        after = change[index + 1:index + 3]
+        return value >= 0.1 and (value >= 3 * before or (value >= 2.5 * before and bool(after) and value >= 4 * max(after)))
+    cuts = [index + 1 for index, value in enumerate(change) if cut(index, value)]
     edges = [0] + cuts + [count]
     return [(start, end) for start, end in zip(edges, edges[1:])]
 

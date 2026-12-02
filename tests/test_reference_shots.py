@@ -23,6 +23,15 @@ class ShotTests(unittest.TestCase):
         moving = torch.rand(40, 64, 36, 3) * 0.05 + torch.linspace(0, 0.6, 40).view(-1, 1, 1, 1)
         self.assertEqual(shot_bounds(moving), [(0, 40)])
 
+    def test_a_cut_right_after_fast_motion_is_found(self):
+        # 2026-12-02: the frame changes of a real source, motion of about 0.06 then a cut of 0.186 and a still shot.
+        steps = [0.0, 0.044, 0.058, 0.048, 0.068, 0.044, 0.057, 0.186, 0.025, 0.017, 0.024, 0.015]
+        levels = torch.tensor(steps).cumsum(0).view(-1, 1, 1, 1)
+        self.assertEqual(shot_bounds(levels.expand(-1, 64, 36, 3).clone()), [(0, 7), (7, 12)])
+        # The same jump inside motion that goes on is not a cut.
+        moving = torch.tensor([0.0, 0.044, 0.058, 0.048, 0.068, 0.044, 0.057, 0.186, 0.07, 0.06, 0.065]).cumsum(0).view(-1, 1, 1, 1)
+        self.assertEqual(shot_bounds(moving.expand(-1, 64, 36, 3).clone()), [(0, 11)])
+
     def test_grid_length(self):
         self.assertEqual([grid_length(n) for n in (1, 5, 6, 22, 23, 117, 124)], [5, 5, 22, 22, 39, 124, 124])
 
