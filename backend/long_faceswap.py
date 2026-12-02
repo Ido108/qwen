@@ -472,6 +472,64 @@ def part_plan(total_frames: int, part: int = PART_FRAMES, maximum: int = MAX_PAS
     return list(zip(edges, edges[1:]))
 
 
+# A planned border between parts moves onto a source cut within this many frames of it: the part ends at the cut and
+# the next part starts there with no overlap, since a cut is a hard change in the source anyway. A border inside a
+# shot is a morphed seam, and the few frames of a shot left at the end of a part were made as a shot of under 1 s
+# (2026-12-02: a 22-frame shot at the end of part 1 came out up to 23 frames off the source).
+CUT_SNAP = 48
+
+
+def cut_plan(total_frames: int, part: int, cuts, maximum: int = MAX_PASS_FRAMES) -> list[tuple[int, int]]:
+    """part_plan with its borders on the source cuts near them. A part that starts at a cut has no overlap frames."""
+    from .reference_shots import grid_length
+    if total_frames < 1:
+        raise ValueError('Select a longer video segment.')
+    cuts = sorted(set(cuts))
+    edges = [0]
+    while edges[-1] < total_frames:
+        start = edges[-1]
+        lead = 0 if start == 0 or start in cuts else OVERLAP_FRAMES
+        end = min(total_frames, start + part - lead)
+        if end < total_frames:
+            near = [cut for cut in cuts if abs(cut - end) <= CUT_SNAP and cut > start + MIN_LAST_PART // 2
+                    and grid_length(cut - start + lead) <= maximum]
+            if near:
+                end = min(near, key=lambda cut: abs(cut - end))
+        edges.append(end)
+    if len(edges) > 2 and edges[-1] - edges[-2] < MIN_LAST_PART:
+        lead = 0 if edges[-3] == 0 or edges[-3] in cuts else OVERLAP_FRAMES
+        if grid_length(edges[-1] - edges[-3] + lead) <= maximum:
+            edges.pop(-2)
+    return list(zip(edges, edges[1:]))
+
+
+def source_cuts(path, clip_start: float, total_frames: int) -> list[int]:
+    """Frame indexes (from the clip start, at FPS) where the source cuts to another shot, from 64 px frames; an empty
+    list when the file cannot be read this way (the plan then ignores cuts; reading the parts reports the error)."""
+    import av
+    import numpy as np
+    import torch
+    from .reference_shots import shot_bounds
+    try:
+        small = []
+        with av.open(str(path)) as media:
+            stream = media.streams.video[0]
+            for frame in media.decode(stream):
+                if frame.time is None or frame.time < clip_start - 0.5 / FPS:
+                    continue
+                index = round((frame.time - clip_start) * FPS)
+                if index >= total_frames:
+                    break
+                picture = np.asarray(frame.to_image().resize((36, 64)), dtype=np.float32) / 255
+                while len(small) <= index:
+                    small.append(picture)
+        if len(small) < 2:
+            return []
+        return [start for start, _ in shot_bounds(torch.from_numpy(np.stack(small)))][1:]
+    except (OSError, ValueError, IndexError, av.error.FFmpegError):
+        return []
+
+
 # Video to video workflows that run in parts. Camera view builds the camera guide of each part from that part of
 # the source; with its own guide video or with Replace subjects first (two passes) it keeps one pass.
 PART_WORKFLOWS = ('faceswap', 'reference', 'crossview')
@@ -594,7 +652,9 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
 
     clip_start = float(request.get('source_start_seconds') or 0)
     total = int(request['frames'])
-    plan = part_plan(total, part_frames(request))
+    # Parts end on source cuts near their planned borders (cut_plan); a repair keeps its original parts below.
+    cuts = set(source_cuts(source_path, clip_start, total))
+    plan = cut_plan(total, part_frames(request), cuts)
     first_new, kept_frames, kept_audio = 0, None, None
     if request.get('repair_from_part'):
         # A repair: the parts before repair_from_part are taken from the original video as they are, the others are
@@ -676,7 +736,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
     def bounds(index):
         start, end = plan[index]
         # Every part after the first starts OVERLAP_FRAMES early: those frames become the seam with the previous part.
-        lead = OVERLAP_FRAMES if index else 0
+        # A part that starts at a source cut needs no seam.
+        lead = OVERLAP_FRAMES if index and start not in cuts else 0
         length = grid_length(end - start + lead)
         part_start = clip_start + (start - lead) / FPS
         return lead, length, part_start, part_start + length / FPS
@@ -806,7 +867,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 first_frame = pixels[0].clone()
             if held is not None:
                 writer.add(held)
-            hold = 0 if keep <= OVERLAP_FRAMES else OVERLAP_FRAMES
+            hold = 0 if keep <= OVERLAP_FRAMES or index == len(plan) - 1 or not bounds(index + 1)[0] else OVERLAP_FRAMES
             writer.add(pixels[:keep - hold])
             held = pixels[keep - hold:].clone() if hold else None
             tail = pixels[-OVERLAP_FRAMES:].clone() if keep >= OVERLAP_FRAMES else None
@@ -834,7 +895,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         # Camera view anchors its camera guide on every frame; the other workflows start from the previous part's end,
         # unless they follow a frame of part 1.
         starts_from_before = continued and 'frame' in followed and (not run_limit or in_a_row < run_limit)
-        if tail is not None and request['workflow'] != 'crossview' and (
+        if tail is not None and lead and request['workflow'] != 'crossview' and (
                 starts_from_before or ('frame' not in followed and not independent)):
             images['continuity_guide'] = tail
         in_a_row = in_a_row + 1 if 'continuity_guide' in images else 1
@@ -892,6 +953,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 ready = prepare_parts(new_parts[1:])
         if first_frame is None:
             first_frame = pixels[0].clone()
+        if held is not None and not lead:
+            writer.add(held)
         if held is not None and lead:
             # The seam. A part that started from the frames of the part before continues them: the seam frames
             # are the previous part's own and this part goes on after them (the 5 frames of a morph there were
@@ -904,7 +967,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             if better:
                 update(seam_choice={'part': index + 1, 'version': better})
         last = index == len(plan) - 1
-        hold = 0 if last or keep <= OVERLAP_FRAMES else OVERLAP_FRAMES
+        # The last frames wait for the next part's seam; a next part that starts at a source cut has none.
+        hold = 0 if last or keep <= OVERLAP_FRAMES or not bounds(index + 1)[0] else OVERLAP_FRAMES
         writer.add(pixels[:keep - hold])
         held = pixels[keep - hold:].clone() if hold else None
         # Matched to part 1 above, so the next part starts from frames at part 1's level.

@@ -808,3 +808,15 @@ class OtherSceneTests(unittest.TestCase):
                                     lambda **values: None, generate, Path(folder) / 'out.mp4')
         # Part 2 gets neither the frame of part 1, nor the last frames of part 1, nor the follow sentence.
         self.assertEqual(seen[-1], (False, False, False))
+
+
+class CutPlanTests(unittest.TestCase):
+    def test_part_borders_move_onto_source_cuts_near_them(self):
+        from backend.long_faceswap import cut_plan, part_plan
+        # The balcony, street and store source (2026-12-02): each part is one scene, with no seam.
+        self.assertEqual(cut_plan(362, 124, {102, 227}), [(0, 102), (102, 227), (227, 362)])
+        # No cuts: the same plan as before.
+        self.assertEqual(cut_plan(1705, 124, set()), part_plan(1705, 124))
+        # A cut far from every border leaves the borders alone.
+        self.assertEqual(cut_plan(362, 124, {60}), part_plan(362, 124))
+
