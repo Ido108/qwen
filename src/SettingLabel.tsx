@@ -1,5 +1,4 @@
 import type {ReactNode} from 'react';
-import {RotateCcw} from 'lucide-react';
 import './setting-reset.css';
 import {SaveDefaultButton,useSettingDefault} from './ModelDefaults';
 
@@ -8,7 +7,7 @@ export function ResetButton({label,value,onReset,disabled=false,withSave=true}:{
   const button=<button type="button" className="setting-reset" disabled={disabled}
     aria-label={`Reset ${label}`} title={saved?`Reset ${label} to your saved default`:`Reset ${label}${value===undefined?'':` to ${value}`}`}
     onClick={event=>{event.preventDefault();event.stopPropagation();if(saved&&binding)binding.apply(saved);else onReset();}}>
-    <RotateCcw size={13}/><span>Reset</span>
+    Reset
   </button>;
   return withSave&&binding?<span className="setting-actions"><SaveDefaultButton label={label} disabled={disabled} onRecommended={onReset}/>{button}</span>:button;
 }

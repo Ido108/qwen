@@ -1,5 +1,4 @@
-﻿import {Loader2,RefreshCw} from 'lucide-react';
-import {ReferenceChoice} from './ReferenceChoice';
+﻿import {ReferenceChoice} from './ReferenceChoice';
 
 export type SourcePerson={id:string;time:number;preview:string;box:number[];hits:number;appearances?:[number,number[]][]};
 
@@ -11,8 +10,8 @@ export function PersonMatcher({people,references,assignments,status,error,stale,
   onSeek:(seconds:number)=>void;onRescan:()=>void;
 }){
   return <section className="person-matcher" aria-label="People in source video">
-    <div className="section-heading"><h2>People in video</h2><button className="text-button person-rescan" disabled={status==='loading'} onClick={onRescan}><RefreshCw size={13}/>Scan selected clip</button></div>
-    {status==='loading'||(stale&&status!=='error')?<div className="person-scanning" role="status"><Loader2 size={15} className="spin"/>Finding people…</div>:null}
+    <div className="section-heading"><h2>People in video</h2><button className="text-button person-rescan" disabled={status==='loading'} onClick={onRescan}>Scan selected clip</button></div>
+    {status==='loading'||(stale&&status!=='error')?<div className="person-scanning" role="status"><span className="vs-spinner" aria-hidden="true"/>Finding people…</div>:null}
     {status==='error'?<p className="person-analysis-error" role="alert">Could not detect people: {error} You can still use the first uploaded person for the main person.</p>:null}
     {status==='ready'&&!people.length?<p className="reference-help">No faces found. The first uploaded person will guide the main person.</p>:null}
     {people.length?<div className="person-cards">{people.map((person,index)=><div key={person.id} className={`person-card ${active===person.id?'active':''}`}>

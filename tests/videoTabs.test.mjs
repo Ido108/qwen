@@ -31,10 +31,13 @@ test('every page writes a link that opens the same page again',()=>{
 
 test('the tabs of the screen open what their names say',()=>{
   const tab=name=>main.match(new RegExp(`<button role="tab" aria-selected=\\{([^}]*)\\} onClick=\\{\\(\\)=>([^}]*)\\}>${name}</button>`));
-  assert.equal(tab('Image to video')[2],"showVideo('create','image')");
-  assert.equal(tab('Image to video')[1],"videoSection==='create'&&videoMode==='image'");
+  // Image to video opens the first frame page; the picture as a character reference is a choice on that page
+  // (ImageUse), not a tab of its own, and the tab stays selected there.
+  assert.equal(tab('Image to video')[2],"videoSection==='multi-reference'||showVideo('create','image')");
+  assert.equal(tab('Image to video')[1],"(videoSection==='create'&&videoMode==='image')||videoSection==='multi-reference'");
   assert.equal(tab('Text to video')[2],"showVideo('create','text')");
-  assert.equal(tab('Reference images')[2],"showVideo('multi-reference')");
-  // The phone list has the same three entries
-  for(const option of ['<option value="create:image">Image to video</option>','<option value="create:text">Text to video</option>','<option value="multi-reference">Reference images</option>'])assert.ok(main.includes(option),option);
+  assert.equal(tab('Reference images'),null);
+  assert.ok(main.includes("onImageUse={choice=>choice==='reference'&&showVideo('multi-reference')}"));
+  assert.ok(main.includes("onImageUse={choice=>choice==='frame'&&showVideo('create','image')}"));
+  for(const option of ['<option value="create:image">Image to video</option>','<option value="create:text">Text to video</option>'])assert.ok(main.includes(option),option);
 });

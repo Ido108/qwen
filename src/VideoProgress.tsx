@@ -1,5 +1,4 @@
 import {useEffect,useState} from 'react';
-import {AlertTriangle,Clock,Loader2} from 'lucide-react';
 import type {SavedJob} from './JobQueue';
 import type {Api,ModelEntry} from './ModelSettings';
 import {ModelDownloadProgress} from './ModelDownloadProgress';
@@ -87,7 +86,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
   if(job.status==='queued'||job.stage==='queued'){
     const waited=job.created_at?Math.max(0,(clock-job.created_at*1000)/1000):0;
     return <div className="vp-card" role="status" aria-live="polite">
-      <div className="vp-head"><Clock size={16}/><strong>Waiting in queue</strong>{job.position?<span className="vp-badge">Position {job.position}</span>:null}</div>
+      <div className="vp-head"><strong>Waiting in queue</strong>{job.position?<span className="vp-badge">Position {job.position}</span>:null}</div>
       <p className="vp-message">This job starts when the jobs before it finish.</p>
       <div className="vp-times"><span>Waiting {time(waited)}</span></div>
     </div>;
@@ -123,7 +122,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
     const pass=['loading_encoder','loading_encoder_gpu','encoding_prompt'].includes(job.stage)?2:1;
     const done=pass===2?parts+at-1:at-1;
     return <div className="vp-card vp-compact" role="status" aria-live="polite" aria-label={`Preparing the ${parts} parts: pass ${pass} of 2, part ${at}`}>
-      <div className="vp-row"><Loader2 className="spin" size={14}/><span className="vp-badge">Preparing {parts} parts</span><strong>{pass===1?'Encoding source video':'Encoding prompt and references'} · part {at} of {parts}</strong><span className="vp-muted vp-right">pass {pass} of 2 · {time(total)}</span></div>
+      <div className="vp-row"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Preparing {parts} parts</span><strong>{pass===1?'Encoding source video':'Encoding prompt and references'} · part {at} of {parts}</strong><span className="vp-muted vp-right">pass {pass} of 2 · {time(total)}</span></div>
       <progress aria-label="Preparing progress" max={2*parts} value={Math.max(0,done)}/>
     </div>;
   }
@@ -147,18 +146,18 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
     const saved=Number(job.parts_saved)||0;
     const percent=Math.floor(100*done/parts);
     return <div className="vp-card vp-compact" role="status" aria-live="polite" aria-label={`Part ${part} of ${parts}, ${percent}% of the whole video done`}>
-      <div className="vp-row"><Loader2 className="spin" size={14}/><span className="vp-badge">Part {part} of {parts}</span><strong>Clip {formatClipTime(from)} to {formatClipTime(to)}</strong><span className="vp-muted">of {formatClipTime(frames/24)}</span>
+      <div className="vp-row"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Part {part} of {parts}</span><strong>Clip {formatClipTime(from)} to {formatClipTime(to)}</strong><span className="vp-muted">of {formatClipTime(frames/24)}</span>
         <span className="vp-right"><span className="vp-count">{percent}%</span> · {time(total)}{wholeLeft?<span className="vp-eta"> · about {time(wholeLeft)} left</span>:null}</span></div>
       <ol className="vp-parts" aria-label="Parts of the video">{Array.from({length:parts},(_,i)=>{const n=i+1;const state=n<part?'done':n===part?'current':'';const word=n<part?'done':n===part?'in progress':'waiting';return <li key={n} className={state} title={`Part ${n}: ${range(n)} (${word})`}><span className="sr-only">Part {n}, {range(n)}, {word}</span></li>;})}</ol>
       <div className="vp-row vp-now" title={message}><span className="vp-muted">Now:</span><strong>{current.label}</strong>
         {generating?<><span className="vp-count">{view.label?`${view.label} · `:''}step {view.step} of {view.steps}</span><progress className="vp-inline" aria-label={`Step ${view.step} of ${view.steps}${view.label?`, ${view.label.toLowerCase()}`:''} in part ${part}`} max={view.steps} value={view.step}/>{partLeft?<span className="vp-muted">about {time(partLeft)} left in this part</span>:null}</>
           :<span className="vp-muted">stage {index+1} of {plan.length} · {time(stageTime)}</span>}
         {saved?<span className="vp-muted vp-right" title={job.parts_folder||''}>{saved} part{saved>1?'s':''} saved</span>:null}</div>
-      {generating&&offloaded>=OFFLOAD_WARNING_GB?<p className="vp-warning"><AlertTriangle size={14}/><span>{offloaded.toFixed(1)} GB of model weights are in RAM.{onGpu?` ${onGpu.toFixed(1)} GB is on the GPU.`:''} Transfers can increase generation time.</span></p>:null}
+      {generating&&offloaded>=OFFLOAD_WARNING_GB?<p className="vp-warning"><span>{offloaded.toFixed(1)} GB of model weights are in RAM.{onGpu?` ${onGpu.toFixed(1)} GB is on the GPU.`:''} Transfers can increase generation time.</span></p>:null}
     </div>;
   }
   return <div className="vp-card" role="status" aria-live="polite">
-    <div className="vp-head"><Loader2 className="spin" size={16}/><span className="vp-badge">Stage {index+1} of {plan.length}</span><strong>{current.label}</strong>{pass?<span className="vp-badge vp-pass">Pass {pass} of 2</span>:null}{chunk?<span className="vp-badge vp-pass">{chunk}</span>:null}</div>
+    <div className="vp-head"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Stage {index+1} of {plan.length}</span><strong>{current.label}</strong>{pass?<span className="vp-badge vp-pass">Pass {pass} of 2</span>:null}{chunk?<span className="vp-badge vp-pass">{chunk}</span>:null}</div>
     <p className="vp-message" title={message}>{message}</p>
     {job.stage==='downloading_models'?<ModelDownloadProgress job={job}/>:<progress aria-label={`${current.label} progress`} max={counter?.total||1} value={counter?counter.done:job.stage==='processing'&&typeof job.engine_progress==='number'?job.engine_progress:undefined}/>}
     <div className="vp-times">
@@ -167,7 +166,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
       {left?<span className="vp-eta">About {time(left)} left · {time(perStep)} per {upscale?'batch':'step'}</span>:null}
     </div>
     {job.stage==='generating'&&!step&&!job.preview_unavailable?<small className="vp-note">The first step takes longest. The preview appears after it finishes. The time estimate starts after two steps.</small>:null}
-    {job.stage==='generating'&&offloaded>=OFFLOAD_WARNING_GB?<p className="vp-warning"><AlertTriangle size={14}/><span>{offloaded.toFixed(1)} GB of model weights are in RAM.{onGpu?` ${onGpu.toFixed(1)} GB is on the GPU.`:''} Transfers can increase generation time.</span></p>:null}
+    {job.stage==='generating'&&offloaded>=OFFLOAD_WARNING_GB?<p className="vp-warning"><span>{offloaded.toFixed(1)} GB of model weights are in RAM.{onGpu?` ${onGpu.toFixed(1)} GB is on the GPU.`:''} Transfers can increase generation time.</span></p>:null}
     <ol className="vp-steps" aria-label="Stages">{plan.map((item,i)=><li key={item.label} className={i<index?'done':i===index?'current':''} title={`${i+1}. ${item.label}`}><span className="sr-only">{i+1}. {item.label}{i<index?' (done)':i===index?' (current)':''}</span></li>)}</ol>
     {next?<small className="vp-next">Next: {next.label}</small>:null}
   </div>;
@@ -199,7 +198,7 @@ export function VramFitHint({selected,gpu,resident}:{models:ModelEntry[];selecte
   const need=neededGb(selected);
   if(gpu.free_gb>=need)return null;
   if((gpu.resident_image||resident)?.loaded)return <div className="vs-memory-note" role="status" title="The current free memory does not show how much will be available for this video.">An image model is in GPU memory; it is released before the video starts.</div>;
-  return <div className="vs-vram" role="status"><AlertTriangle size={15}/><div>
+  return <div className="vs-vram" role="status"><div>
     <p>{gpu.free_gb.toFixed(1)} of {gpu.total_gb?.toFixed(1)} GB is free now. The model weights use about {(selected.bytes/GIB).toFixed(1)} GB before working memory. Output size, duration and reference inputs also affect memory use.</p>
     <small>Qwen can move part of the model to RAM when needed. This can make generation slower. Your selected model stays unchanged.</small>
   </div></div>;

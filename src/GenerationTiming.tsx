@@ -1,6 +1,5 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Clock3,Copy,X} from 'lucide-react';
 import type {ModelState} from './ModelSettings';
 import './run-details.css';
 import {resultCfg} from './resultCfg';
@@ -92,7 +91,7 @@ export function GenerationTiming({job,models,detailsOnly=false}:{job:Run;models?
     {detailsOnly?<button type="button" className="button secondary" onClick={()=>dialog.current?.showModal()} aria-label="View run details">Details</button>:<><div className="run-details-summary" aria-label="Completed run summary">
       <button type="button" className="run-details-button" onClick={()=>dialog.current?.showModal()} aria-label="View run details">Details</button>
       {live?<span className="run-when run-generating">Generating</span>:resultWhen(job)?<span className="run-when">{resultWhen(job)}</span>:null}
-      {live?null:<button type="button" className="run-time" title="Time by stage" onClick={()=>dialog.current?.showModal()}><Clock3 size={12}/>{elapsed!==null?`Time ${time(elapsed)}`:'Time unavailable'}{inference!==null?` · Inference ${time(inference)}`:''}</button>}
+      {live?null:<button type="button" className="run-time" title="Time by stage" onClick={()=>dialog.current?.showModal()}>{elapsed!==null?`Time ${time(elapsed)}`:'Time unavailable'}{inference!==null?` · Inference ${time(inference)}`:''}</button>}
       {model?<span className="run-model" title={model}>{model}</span>:null}
       {steps?<span>{steps} {countLabel}</span>:null}{cfg!==null?<span>CFG {cfg}</span>:null}{size?<span>{size}</span>:null}{seed!==null?<span>Seed {seed}</span>:null}
       {showSampling&&!(live&&!sampling.sampler)?<><span>Sampler {sampling.sampler??'Not saved'}</span><span>Schedule {scheduleLabel(sampling.scheduler)}</span></>:null}
@@ -100,11 +99,11 @@ export function GenerationTiming({job,models,detailsOnly=false}:{job:Run;models?
     {loras!==null?<dl className="run-loras"><dt>LoRAs (strength)</dt><dd>{loras}</dd></dl>:null}
     <ResultPrompt key={job.id} text={prompt||usedPrompt}/></>}
     {createPortal(<dialog className="run-details-dialog" ref={dialog} aria-labelledby={headingId} onKeyDown={e=>e.stopPropagation()} onCancel={e=>e.stopPropagation()} onClose={()=>setCopyState('Copy details')} onClick={e=>{if(e.target===e.currentTarget)dialog.current?.close();}}>
-      <header><h2 id={headingId}>Run details</h2><button type="button" className="icon-button" aria-label="Close run details" onClick={()=>dialog.current?.close()}><X size={19}/></button></header>
+      <header><h2 id={headingId}>Run details</h2><button type="button" className="icon-button" aria-label="Close run details" onClick={()=>dialog.current?.close()}><span className="vs-glyph" aria-hidden="true">×</span></button></header>
       <div className="run-details-body"><dl>{facts.map(([label,value])=><div key={label} className={label==='LoRAs (strength)'?'run-lora-fact':label.toLowerCase().includes('prompt')?'run-prompt-fact':undefined}><dt>{label}</dt><dd dir="auto">{value}</dd></div>)}</dl>
         {stages.length?<><h3>Time by stage</h3><dl>{stages.map(([label,value])=><div key={label}><dt>{stageName(label)}</dt><dd>{time(value)}</dd></div>)}</dl></>:null}
         <SentPrompts items={(job as {sent_prompts?:SentPrompt[]}).sent_prompts}/>
-      </div><footer><button type="button" className="text-button" onClick={copy}><Copy size={13}/>{copyState}</button></footer>
+      </div><footer><button type="button" className="text-button" onClick={copy}>{copyState}</button></footer>
     </dialog>,document.body)}
   </div>;
 }

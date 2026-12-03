@@ -360,11 +360,15 @@ class AppTests(unittest.TestCase):
 
     def test_video_duration_and_canvas_constraints(self):
         from backend.models import required_video
-        for values in ({'frames':120},{'width':769},{'frames':379},{'prompt':' '}):
+        for values in ({'frames':120},{'width':769},{'frames':4339},{'prompt':' '}):
             with self.assertRaises(ValidationError):
                 VideoRequest(**({'prompt':'A beach'}|values))
         with self.assertRaises(ValueError):
             required_video(VideoRequest(prompt='A beach',width=1344,height=1344))
+        # Over one pass (362 frames) a video runs in parts from a frame: only models that make image to video.
+        with self.assertRaises(ValueError):
+            required_video(VideoRequest(prompt='A beach',model_id='fasth3-q4_k_m',frames=481))
+        required_video(VideoRequest(prompt='A beach',model_id='h3-int8',frames=481,width=1024,height=576))
         self.assertIn('h3-turbo',required_video(VideoRequest(prompt='A beach',model_id='h3-gguf-q4',quality='turbo')))
         self.assertNotIn('h3-turbo',required_video(VideoRequest(prompt='A beach')))
 

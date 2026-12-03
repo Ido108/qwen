@@ -22,7 +22,7 @@ export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSen
   const [draft,setDraft]=useState<Draft>(load),[video,setVideo]=useState<UploadedVideo|null>(null),[submitting,setSubmitting]=useState(false);
   const run=usePortraitJob(api,'lipsync',onQueued);
   const status=usePortraitStatus(api,visible);
-  const groups=portraitGroups('sync',draft.settings);
+  const groups=portraitGroups('sync',draft.settings).map(group=>({...group,fields:group.fields.map(field=>field.key==='sync_model'?{...field,label:'Model'}:field)}));
   const set=(key:string,value:PortraitSettings[string])=>setDraft(d=>key==='sync_model'
     ? {...d,...changeLipModel('sync',d.settings,d.lipProfiles||{},String(value))}
     : {...d,settings:portraitDefaults('sync',{...d.settings,[key]:value})});
@@ -49,7 +49,7 @@ export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSen
       <VideoPick title="Video" hint="A video with a visible face" video={video} token={token} onVideo={v=>{setVideo(v);setDraft(d=>({...d,video:v?.id||''}));}}/>
       <AudioPick api={api} token={token} value={draft.audio} onChange={audio=>setDraft(d=>({...d,audio}))} ownMode="own" ownLabel="Audio of this video"/>
       <PortraitFields groups={groups} settings={draft.settings} onChange={set} prefix="lipsync"/>
-      <details className="disclosure"><summary>Part of the video and output folder</summary><div className="details-body">
+      <details className="disclosure"><summary>Part of the video and output folder <small className="summary-hint">Start {draft.start} s · {draft.duration?`${draft.duration} s`:'to the end'}</small></summary><div className="details-body">
         <ClipFields prefix="lipsync" start={draft.start} duration={draft.duration} onStart={start=>setDraft(d=>({...d,start}))} onDuration={duration=>setDraft(d=>({...d,duration}))} audioStart={draft.audio_start} onAudioStart={audio_start=>setDraft(d=>({...d,audio_start}))}/>
         <div className="field"><label htmlFor="lipsync-folder">Output folder</label><input id="lipsync-folder" placeholder="Videos folder of the app" value={draft.output_dir} onChange={e=>setDraft(d=>({...d,output_dir:e.target.value}))}/></div>
       </div></details>
@@ -60,10 +60,10 @@ export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSen
       {run.notice?<div className="notice" role="status">{run.notice}</div>:null}
       <div className="vs-action-row"><span className="vs-summary">{!video?'Add a video':draft.audio.mode==='own'&&!video.has_audio?'This video has no audio':audioMissing?'Select the audio':syncTitle(String(draft.settings.sync_model))}<small>Local GPU</small></span>
         {run.busy?<button className="text-button" onClick={run.stop}>{run.job?.status==='queued'?'Remove from queue':'Stop this job'}</button>:null}
-        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={add}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}Add to queue</button></div>
+        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={add}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}{run.busy?'Add to queue':'Generate video'}</button></div>
     </div></div>
     <section className="panel vs-result"><VideoOutput job={run.job} result={run.result} busy={run.busy} clock={run.clock} models={models} onSendVideo={onSendVideo} frames/>
-      {run.history.length?<details className="disclosure vs-history"><summary>Recent lip sync videos <span className="summary-hint">{run.history.length}</span></summary><div className="vs-history-grid">{run.history.slice(0,12).map(item=><button key={item.id} onClick={()=>run.setResult(item)}><img src={item.poster_url} alt=""/><span>{syncTitle(item.request.options?.sync_model||'musetalk')}</span></button>)}</div></details>:null}
+      {run.history.length?<details className="disclosure vs-history"><summary>Recent videos <span className="summary-hint">{run.history.length}</span></summary><div className="vs-history-grid">{run.history.slice(0,12).map(item=><button key={item.id} onClick={()=>run.setResult(item)}><img src={item.poster_url} alt=""/><span>{syncTitle(item.request.options?.sync_model||'musetalk')}</span></button>)}</div></details>:null}
     </section></div>
   </main>;
 }

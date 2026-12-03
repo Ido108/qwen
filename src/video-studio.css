@@ -9,7 +9,7 @@
 .vp-pass{background:#f1eef6;color:#5c4c73}
 .vp-message{margin:0;font-size:12px;color:#5c4c73;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vp-card progress,.vp-card .model-download-progress progress{display:block;width:100%;height:6px;accent-color:#7753d6;margin:0}
-.vp-card .model-download-progress small{font-size:11px;color:#8c7e9f}
+.vp-card .model-download-progress small{font-size:11px;color:#655f78}
 .vp-times{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:#6b5f80;font-variant-numeric:tabular-nums}
 .vp-count{color:#453459;font-weight:600}
 .vp-eta{color:#2f6b52;font-weight:600}
@@ -57,7 +57,7 @@ main.video-studio .prompt-row .prompt-label{margin-bottom:6px}
 .vs-action .notice{padding:0;font-size:11px}
 .vs-action-row{display:flex;align-items:center;gap:10px}
 .vs-summary{flex:1;min-width:0;display:flex;flex-direction:column;font-size:12px;font-weight:600;color:#4b3d60;font-variant-numeric:tabular-nums;line-height:1.35}
-.vs-summary small{font-weight:400;font-size:11px;color:#8c7e9f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs-summary small{font-weight:400;font-size:11px;color:#655f78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vs-action .button{min-height:40px;padding:9px 14px;font-size:13px;white-space:nowrap}
 .vs-action .vs-submit{flex:none;min-width:150px}
 .vs-action .text-button{font-size:12px;white-space:nowrap}
@@ -129,7 +129,7 @@ main.video-studio .reference-next{margin-top:10px}
 main.video-studio .reference-inputs>progress{display:block;width:100%;height:5px;margin-top:8px}
 main.video-studio .reference-output-settings{padding:12px;max-height:none;overflow:visible;border-top:1px solid var(--line);background:#fff}
 main.video-studio .reference-output-settings .section-heading{margin-bottom:6px}
-main.video-studio .reference-output-settings .section-heading small{font-size:11px;color:#8f88a0}
+main.video-studio .reference-output-settings .section-heading small{font-size:11px;color:#655f78}
 main.video-studio .reference-resolution{grid-template-columns:1fr 1fr;margin:0;padding:0;border:0;background:transparent;gap:10px}
 main.video-studio .reference-resolution .field>label{font-size:11px}
 main.video-studio .reference-advanced{border:1px solid var(--line);border-radius:7px;background:#f8f7fc66}
@@ -183,7 +183,7 @@ main.video-studio .vs-check{font-size:12px;white-space:nowrap}
 main.video-studio .section-heading{min-height:0}
 main.video-studio .section-heading h2{font-size:14px;font-weight:650;letter-spacing:-.1px;margin-inline-end:auto}
 main.video-studio .vs-result>.section-heading h2{font-size:16px}
-main.video-studio .section-heading>span,main.video-studio .section-heading>small{font-size:11px;color:#8f88a0}
+main.video-studio .section-heading>span,main.video-studio .section-heading>small{font-size:11px;color:#655f78}
 main.video-studio .prompt-label,main.video-studio .msr-prompt-label{font-size:14px;font-weight:650}
 .vs-action-row{flex-wrap:wrap}
 .vs-summary{min-width:120px}
@@ -200,3 +200,7 @@ main.video-studio .video-size-error{color:#9b3850}
 .vs-memory-note{font-size:12px;line-height:1.6;color:var(--muted);padding:10px 0 0}
 
 .video-size-presets{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:12px;margin:12px 0}.video-size-presets select{width:100%;min-width:0}@media(max-width:420px){.video-size-presets{grid-template-columns:1fr}}
+
+.vs-spinner{display:inline-block;width:14px;height:14px;border:2px solid #cfc8e6;border-top-color:var(--accent,#6a4fd6);border-radius:50%;animation:spin .8s linear infinite;flex:none}@media(prefers-reduced-motion:reduce){.vs-spinner{animation:none}}
+.vs-glyph{font-size:18px;line-height:1}.vs-glyph-large{font-size:25px}
+.disclosure summary>.vs-chevron{display:inline-block;font-size:17px;line-height:1;transition:transform .15s}.disclosure[open]>summary>.vs-chevron{transform:rotate(90deg)}[dir=rtl] .disclosure summary>.vs-chevron{transform:rotate(180deg)}[dir=rtl] .disclosure[open]>summary>.vs-chevron{transform:rotate(90deg)}

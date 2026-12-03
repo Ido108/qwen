@@ -78,12 +78,12 @@ export function AnimateTab({api,token,visible,models,videoInput,audioInput,onSen
       </section>
       <VideoPick title="Driving video" hint="The motion and expressions come from this video" video={video} token={token} onVideo={v=>{setVideo(v);setDraft(d=>({...d,video:v?.id||''}));}}/>
       <section className="panel vs-panel portrait-panel"><div className="section-heading"><h2>Animation engine</h2></div>
-        <div className="field"><label htmlFor="animate-engine">Engine</label><select id="animate-engine" value={engine} onChange={e=>set('animation_engine',e.target.value)}>{ENGINES.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select>
+        <div className="field"><label htmlFor="animate-engine">Model</label><select id="animate-engine" value={engine} onChange={e=>set('animation_engine',e.target.value)}>{ENGINES.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select>
           {info?<details><summary>Model details</summary><small>{info.detail} <a href={info.url} target="_blank" rel="noreferrer">Model page</a></small></details>:null}</div>
       </section>
       <PortraitFields groups={groups} settings={draft.settings} onChange={set} prefix="animate"/>
-      <details className="disclosure"><summary>Audio track</summary><AudioPick api={api} token={token} value={draft.audio} onChange={audio=>setDraft(d=>({...d,audio}))} ownMode="driving" ownLabel="Audio of the driving video"/></details>
-      <details className="disclosure"><summary>Part of the video and output folder</summary><div className="details-body">
+      <details className="disclosure"><summary>Audio track <small className="summary-hint">{draft.audio.mode==='driving'?'from the video':(draft.audio.mode==='file'?draft.audio.file?.name:draft.audio.video?.name)||''}</small></summary><AudioPick api={api} token={token} value={draft.audio} onChange={audio=>setDraft(d=>({...d,audio}))} ownMode="driving" ownLabel="Audio of the driving video"/></details>
+      <details className="disclosure"><summary>Part of the video and output folder <small className="summary-hint">Start {draft.start} s · {draft.duration?`${draft.duration} s`:'to the end'}</small></summary><div className="details-body">
         <ClipFields prefix="animate" start={draft.start} duration={draft.duration} onStart={start=>setDraft(d=>({...d,start}))} onDuration={duration=>setDraft(d=>({...d,duration}))} audioStart={draft.audio_start} onAudioStart={audio_start=>setDraft(d=>({...d,audio_start}))}/>
         <div className="field"><label htmlFor="animate-folder">Output folder</label><input id="animate-folder" placeholder="Videos folder of the app" value={draft.output_dir} onChange={e=>setDraft(d=>({...d,output_dir:e.target.value}))}/></div>
       </div></details>
@@ -95,13 +95,13 @@ export function AnimateTab({api,token,visible,models,videoInput,audioInput,onSen
       <div className="vs-action-row"><span className="vs-summary">{!draft.image?'Add a picture':!video?'Add a driving video':audioMissing?'Select the audio':'Ready'}<small>Local GPU</small></span>
         {run.busy?<button className="text-button" onClick={run.stop}>{run.job?.status==='queued'?'Remove from queue':'Stop this job'}</button>:null}
         <button className="button secondary" disabled={!ready||submitting} onClick={()=>add(true)} title="The first 3 seconds">Preview 3 s</button>
-        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={()=>add(false)}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}Add to queue</button></div>
+        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={()=>add(false)}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}{run.busy?'Add to queue':'Generate video'}</button></div>
     </div></div>
     <section className="panel vs-result"><VideoOutput job={run.job} result={run.result} busy={run.busy} clock={run.clock} models={models} onSendVideo={onSendVideo} frames/>
       {framing?<details className="disclosure portrait-framing"><summary>Crop preview</summary>
         <figure><img src={framing} alt="Source crop, driving video crop and their overlay"/><figcaption>Picture · Driving video · Overlay</figcaption></figure>
       </details>:null}
-      {run.history.length?<details className="disclosure vs-history"><summary>Recent animations <span className="summary-hint">{run.history.length}</span></summary><div className="vs-history-grid">{run.history.slice(0,12).map(item=><button key={item.id} onClick={()=>run.setResult(item)}><img src={item.poster_url} alt=""/><span>{ENGINES.find(e=>e.id===item.request.options?.animation_engine)?.title.split(':')[0]||''}</span></button>)}</div></details>:null}
+      {run.history.length?<details className="disclosure vs-history"><summary>Recent videos <span className="summary-hint">{run.history.length}</span></summary><div className="vs-history-grid">{run.history.slice(0,12).map(item=><button key={item.id} onClick={()=>run.setResult(item)}><img src={item.poster_url} alt=""/><span>{ENGINES.find(e=>e.id===item.request.options?.animation_engine)?.title.split(':')[0]||''}</span></button>)}</div></details>:null}
     </section></div>
   </main>;
 }
