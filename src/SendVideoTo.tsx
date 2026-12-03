@@ -10,7 +10,7 @@ export function SendVideoTo({jobId,onSend,part='final'}:{jobId:string;onSend:Sen
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   async function send(target:VideoDestination){setBusy(true);setError('');try{await onSend(jobId,target,part);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   return <div className="send-video-control">
-    <label className="send-video-select">{busy?<span className="vs-spinner" aria-hidden="true"/>:<span aria-hidden="true">→</span>}
+    <label className="send-video-select">{busy?<span className="vs-spinner" aria-hidden="true"/>:null}
       <select aria-label={part==='subject'?'Send first-stage video to':'Send video to'} value="" disabled={busy} onChange={e=>{if(e.target.value)void send(e.target.value as VideoDestination);}}>
         <option value="" disabled>{busy?'Preparing video…':'Send to'}</option>
         <option value="faceswap">Replace subjects</option><option value="crossview">Camera view</option><option value="reference">Reference-guided</option><option value="upscale">Upscale</option>
