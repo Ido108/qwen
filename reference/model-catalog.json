@@ -1296,6 +1296,113 @@
     }
   },
   {
+    "id": "sulphur3-q4_k_m",
+    "title": "Sulphur-3 · Q4_K_M",
+    "repo": "Abiray/Sulphur-3-GGUF",
+    "revision": "2ee414b2804c73c1d249499c0a666ecf66182baa",
+    "directory": "video/Abiray-Sulphur-3-GGUF",
+    "files": [
+      {
+        "path": "Sulphur-3-Q4_K_M.gguf",
+        "bytes": 11564180576,
+        "sha256": "c7598a83b62f0003a8e1a77495ea53d4e4844da788b5ae662cfc3001a34bed14"
+      }
+    ],
+    "bytes": 11564180576,
+    "kind": "video",
+    "format": "GGUF",
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "family": "minimax-h3",
+    "modes": [
+      "text",
+      "image"
+    ],
+    "generation_defaults": {
+      "steps": 20,
+      "turbo_steps": 8,
+      "source": "https://huggingface.co/Abiray/Sulphur-3-GGUF",
+      "model_card": "https://huggingface.co/Abiray/Sulphur-3-GGUF",
+      "reviewed_on": "2026-12-03",
+      "note": "A MiniMax H3 FL2VA finetune (text and image to video with sound). Standard H3 steps, or 8 with the Turbo LoRA."
+    }
+  },
+  {
+    "id": "sulphur3-q5_k_m",
+    "title": "Sulphur-3 · Q5_K_M",
+    "repo": "Abiray/Sulphur-3-GGUF",
+    "revision": "2ee414b2804c73c1d249499c0a666ecf66182baa",
+    "directory": "video/Abiray-Sulphur-3-GGUF",
+    "files": [
+      {
+        "path": "Sulphur-3-Q5_K_M.gguf",
+        "bytes": 14068966496,
+        "sha256": "a6ed562333b3073bf8acb896e93c1430e0abc046671017db24b20d4b2f7266d5"
+      }
+    ],
+    "bytes": 14068966496,
+    "kind": "video",
+    "format": "GGUF",
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "family": "minimax-h3",
+    "modes": [
+      "text",
+      "image"
+    ],
+    "generation_defaults": {
+      "steps": 20,
+      "turbo_steps": 8,
+      "source": "https://huggingface.co/Abiray/Sulphur-3-GGUF",
+      "model_card": "https://huggingface.co/Abiray/Sulphur-3-GGUF",
+      "reviewed_on": "2026-12-03",
+      "note": "A MiniMax H3 FL2VA finetune (text and image to video with sound). Standard H3 steps, or 8 with the Turbo LoRA."
+    }
+  },
+  {
+    "id": "h3-tiny-17b-int8",
+    "title": "MiniMax H3 Tiny 17B · INT8",
+    "repo": "H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+    "revision": "d2fcb8e74751895630ffa54107b9f0cd0c952ee0",
+    "directory": "video/H3-Tiny-MiniMax-H3-Tiny-ComfyUI",
+    "files": [
+      {
+        "path": "minimax_h3_tiny_17b_fl2va_int8_convrot.safetensors",
+        "bytes": 18075272736,
+        "sha256": "7f9032a32bc44cbe135c2803faf100745d394c3ebb94522d23717678a7a0be96"
+      }
+    ],
+    "bytes": 18075272736,
+    "kind": "video",
+    "format": "INT8",
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "family": "minimax-h3",
+    "modes": [
+      "text",
+      "image"
+    ],
+    "generation_defaults": {
+      "steps": 50,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "no_turbo": true,
+      "source": "https://huggingface.co/H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+      "model_card": "https://huggingface.co/H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+      "reviewed_on": "2026-12-03",
+      "note": "A pruned 17B MiniMax H3 (text and image to video). Model card: 50 steps, euler, simple, no CFG and no Turbo LoRA."
+    }
+  },
+  {
     "id": "fasth3-q4_k_m",
     "title": "FastH3 8-Step V2 · Q4_K_M",
     "repo": "vantagewithai/FastVideo-FastH3-8-Step-V2-ComfyUI-GGUF",

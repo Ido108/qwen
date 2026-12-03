@@ -26,7 +26,8 @@ def video_sampling(item, quality=None, steps=None, last_frame=False):
         profile = dict(steps=8, fixed_steps=True, sampler='res_multistep', scheduler='simple',
                        video_shift=10.0, audio_shift=3.0, quality='standard')
     elif family == 'minimax-h3':
-        quality = quality or 'standard'
+        # A model whose card says to use no Turbo LoRA (MiniMax H3 Tiny) always runs its own steps.
+        quality = 'standard' if defaults.get('no_turbo') else quality or 'standard'
         profile = dict(steps=20, sampler='res_multistep', scheduler='simple', video_shift=12.0, audio_shift=3.0)
         profile.update({k:v for k,v in defaults.items() if k in (
             'steps','sampler','scheduler','video_shift','audio_shift','scheduler_video_shift','scheduler_audio_shift',

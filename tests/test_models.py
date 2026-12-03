@@ -37,8 +37,9 @@ class ModelTests(unittest.TestCase):
         for item in models.catalog():
             if item['kind']=='video':
                 defaults=item['generation_defaults']
-                self.assertEqual(defaults['steps'],8 if item['family']=='fasth3' else 20,item['id'])
-                if item['family']=='minimax-h3':
+                # MiniMax H3 Tiny: its card's 50 steps (euler, simple), with no Turbo LoRA.
+                self.assertEqual(defaults['steps'],8 if item['family']=='fasth3' else 50 if defaults.get('no_turbo') else 20,item['id'])
+                if item['family']=='minimax-h3' and not defaults.get('no_turbo'):
                     self.assertEqual(defaults['turbo_steps'],8)
 
     def test_official_download_omits_duplicate_encoder_and_vae(self):

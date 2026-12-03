@@ -1418,6 +1418,56 @@
     }
   },
   {
+    "id": "h3-ref-tiny-17b-int8",
+    "title": "MiniMax H3 Tiny 17B Ref2VA · INT8",
+    "kind": "reference-video",
+    "family": "minimax-h3-ref2va",
+    "format": "INT8",
+    "model_group": "MiniMax H3 · Tiny",
+    "repo": "H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+    "revision": "d2fcb8e74751895630ffa54107b9f0cd0c952ee0",
+    "directory": "video/H3-Tiny-MiniMax-H3-Tiny-ComfyUI",
+    "files": [
+      {
+        "path": "minimax_h3_tiny_17b_ref2va_int8_convrot.safetensors",
+        "bytes": 18075272736,
+        "sha256": "88ebaf43a09a48b501503bd0db56750f11267a2f951b6e79d4c05d264245af68"
+      }
+    ],
+    "bytes": 18075272736,
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "generation_defaults": {
+      "steps": 50,
+      "max_frames": 362,
+      "quality": "standard",
+      "source": "https://huggingface.co/H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+      "note": "A pruned 17B MiniMax H3 Ref2VA. Model card: 50 steps, euler, simple, no CFG and no Turbo LoRA.",
+      "profiles": {
+        "standard": {
+          "steps": 50,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://huggingface.co/H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+          "field_sources": {
+            "steps": "model",
+            "cfg": "model",
+            "sampler": "model",
+            "scheduler": "model",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          }
+        }
+      }
+    }
+  },
+  {
     "id": "ltx25-msr-q3_k_m",
     "title": "LTX 2.5 MSR V2 · Q3_K_M",
     "kind": "multi-reference",
