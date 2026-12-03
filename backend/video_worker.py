@@ -241,7 +241,9 @@ def run(request, job, directory, update):
         frames, audio = generate_video(request, prompt, images, update, preview_directory=directory)
     elif reference and request['workflow'] in ('faceswap','reference'):
         # Each shot on its own, so a cut in the source stays a cut at its own time (reference_shots).
-        from .reference_shots import swap_by_shot
+        from .reference_shots import swap_by_shot, chosen_faces
+        if request['workflow']=='faceswap':
+            images['chosen_faces']=chosen_faces(request, source)
         frames, audio = swap_by_shot(request, prompt, images, update, generate, preview_directory=directory)
     else:
         frames, audio = generate(request, prompt, images, update,preview_directory=directory)

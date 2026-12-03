@@ -704,6 +704,11 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
     parts_folder.mkdir(parents=True, exist_ok=True)
     sounds, first_frame, rate, held, tail, durations, saved_parts = [], None, None, None, None, [], []
     looks = LookMatcher()
+    # The people chosen for replacement: parts and shots without them keep the source (reference_shots.chosen_faces).
+    from .reference_shots import chosen_faces
+    chosen = chosen_faces(request, source_path) if request['workflow'] == 'faceswap' else []
+    from .reference_shots import frames_with_person
+    seen = frames_with_person(source_path, clip_start, total, chosen) if chosen else None
     want_audio = request['source_audio'] or request['output_audio'] == 'source'
     # long_parts. By default, with one input image, parts 2 and later take their input image from part 1
     # (best_reference_frame, 'follow'): the background and clothing part 1 made stay in every part. Parts made only
@@ -732,7 +737,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
     def anchor(index, frames):
         """What a later part follows: current in part 1's scene, else the input images and prompt alone."""
         import numpy as np
-        if index == 0:
+        if index <= first_made:
             return base
         if index not in same_scene:
             same_scene[index] = (not first_plate or frames is None
@@ -810,6 +815,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         images = {**anchor(index, frames)['references'], 'source_video': frames}
         if request['source_audio'] and source_audio is not None:
             images['source_audio'] = source_audio
+        if chosen:
+            images['chosen_faces'] = chosen
         return images
 
     measured = {}
@@ -857,7 +864,17 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         update(parts_phase='prepare', preparing_part=wanted[-1] + 1, total_parts=len(plan))
         return iter(zip(units, encoder.encode_all(units)))
 
-    new_parts = list(range(first_new, len(plan)))
+    def present(index):
+        """A chosen person is in this part (its overlap frames included); True when nobody is chosen."""
+        if seen is None:
+            return True
+        start, end = plan[index]
+        return any(start - bounds(index)[0] <= frame < end for frame in seen)
+
+    new_parts = [index for index in range(first_new, len(plan)) if present(index)]
+    # The part the later parts follow (its look, scene and picked frame): part 1, or the first part with a chosen
+    # person when the parts before it are left as the source.
+    first_made = 0 if first_new or not new_parts else new_parts[0]
     if first_new:
         # A repair keeps part 1, so the new parts follow the kept part 1.
         follow_part_1(kept_frames[plan[0][0]:plan[0][1]].float() / 255)
@@ -925,7 +942,16 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             saved_parts.append({'index': index + 1, 'start_seconds': round(start / FPS, 3), 'end_seconds': round(end / FPS, 3)})
             update(parts_saved=index + 1, parts_folder=str(parts_folder), part_seconds=durations, parts=saved_parts)
             continue
-        if index == 0 and frames is not None:
+        if not present(index):
+            # Nobody chosen for replacement is in this part: the source frames and sound, as they are.
+            made = torch.nn.functional.interpolate(frames.permute(0, 3, 1, 2), size=(request['height'], request['width']),
+                                                   mode='bicubic', antialias=True).clamp(0, 1).permute(0, 2, 3, 1)
+            audio = source_audio if source_audio is not None or request['output_audio'] == 'mute' else read_audio(
+                source_path, length / FPS, start_seconds=part_start, end_seconds=part_end)
+            passed = True
+        else:
+            passed = False
+        if index == first_made and frames is not None and not passed:
             first_plate['plate'] = scene_plate(frames)
         followed = anchor(index, frames)
         images = part_images(index, frames, source_audio)
@@ -944,13 +970,21 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 values['preview_part'] = index + 1
             if values.get('sampling_working_gb'):
                 measured.update(gb=max(values['sampling_working_gb'], measured.get('gb', 0)), frames=length)
+            if 'shots' in values:
+                shot_plan[:] = values['shots']
             update(**values)
 
-        attempt, part_prompt, retried, best = part_request(index), followed['prompt'] if index else prompt, False, None
-        while True:
+        attempt, part_prompt, retried, best = part_request(index), followed['prompt'] if index > first_made else prompt, False, None
+        shot_plan = []
+        while not passed:
             used.clear()
+            shot_plan.clear()
             made, audio = by_shot(attempt, part_prompt, images, relay, run, preview_directory=preview_directory)
-            face_kept = not (guard and face_lost(made, frames, references['ref_image_1']))
+            # Shots of this part that were left as the source (no chosen person in them) are not checked: there the
+            # face is the source face by design.
+            checked = [i for shot in shot_plan if shot['swap'] for i in range(shot['start'], min(shot['end'], made.shape[0]))] if shot_plan else None
+            face_kept = not (guard and (checked is None or checked) and face_lost(
+                made if checked is None else made[checked], frames if checked is None else frames[checked], references['ref_image_1']))
             change = scene_change(made, frames) if guard and scene and same_scene.get(index, True) else 0.0
             scene_kept = change <= SCENE_LIMIT
             # Only a face swap keeps the rest of the frame, so only there does the frame match measure time reliably:
@@ -984,12 +1018,14 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             update(part_retries=retries, part_retry={'part': index + 1, 'face_kept': face_kept, 'scene_change': round(change, 2),
                                                      'timing_lag': lag})
         best = None
-        if index == 0 and guard and not scene:
+        if passed:
+            from_before = False
+        if index == first_made and guard and not scene and not passed:
             scene.update(made=scene_plate(made), source=scene_plate(frames))
-        if same_scene.get(index, True):
+        if same_scene.get(index, True) and not passed:
             made = looks.apply(made, frames[:made.shape[0]])
         pixels = made[lead:lead + keep]
-        if index == 0 and split:
+        if index == first_made and split and not passed:
             follow_part_1(pixels)
             if encoder is not None:
                 ready = prepare_parts(new_parts[1:])
@@ -1014,7 +1050,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         writer.add(pixels[:keep - hold])
         held = pixels[keep - hold:].clone() if hold else None
         # Matched to part 1 above, so the next part starts from frames at part 1's level.
-        tail = pixels[-OVERLAP_FRAMES:].clone() if keep >= OVERLAP_FRAMES else None
+        tail = pixels[-OVERLAP_FRAMES:].clone() if keep >= OVERLAP_FRAMES and not passed else None
         if request['output_audio'] == 'source':
             audio = source_audio
         elif request['output_audio'] == 'mute':

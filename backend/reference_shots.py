@@ -60,6 +60,114 @@ def grid_length(frames: int) -> int:
     return length
 
 
+# Two faces are the same person from this SFace likeness (the value the people scan groups faces with).
+SAME_PERSON = 0.363
+
+
+def chosen_faces(request, source_path):
+    """Face embeddings of the source people the user chose to replace (person_assignments with a reference), read
+    from the source at each person's own time and box; [] when nobody is chosen or the faces cannot be read. A part
+    or shot without any of these people is not swapped: with one person chosen who enters after 15 s, the parts
+    before that swapped whoever was in them (2026-12-03)."""
+    chosen = {name for name, reference in (request.get('person_assignments') or {}).items() if reference}
+    people = [person for person in request.get('source_people') or [] if person.get('id') in chosen and person.get('box')]
+    if not people:
+        return []
+    import av
+    import cv2
+    import numpy as np
+    from .reference_people import ensure_recognizer, face_detector
+    recognizer, detector = cv2.FaceRecognizerSF.create(str(ensure_recognizer()), ''), face_detector()
+    found = []
+    try:
+        with av.open(str(source_path)) as media:
+            stream = media.streams.video[0]
+            origin = float(stream.start_time * stream.time_base) if stream.start_time is not None and stream.time_base else 0.0
+            for person in sorted(people, key=lambda item: item['time']):
+                media.seek(int(max(0.0, person['time'] - 0.5 + origin) / float(stream.time_base)), stream=stream, backward=True)
+                for frame in media.decode(stream):
+                    if frame.time is None or frame.time - origin + 1 / 48 < person['time']:
+                        continue
+                    bgr = frame.to_ndarray(format='bgr24')
+                    height, width = bgr.shape[:2]
+                    detector.setInputSize((width, height))
+                    _, faces = detector.detect(bgr)
+                    if faces is not None and len(faces):
+                        x, y, w, h = person['box']
+                        center = np.array([(x + w / 2) * width, (y + h / 2) * height])
+                        face = min(faces, key=lambda item: float(np.linalg.norm(np.array([item[0] + item[2] / 2, item[1] + item[3] / 2]) - center)))
+                        embedding = recognizer.feature(recognizer.alignCrop(bgr, face)).flatten().astype(np.float32)
+                        norm = np.linalg.norm(embedding)
+                        if norm:
+                            found.append(embedding / norm)
+                    break
+    except (OSError, ValueError, IndexError, av.error.FFmpegError):
+        return []
+    # Every chosen person must be read; with one missing, nothing is skipped (the swap runs as it did).
+    return found if len(found) == len(people) else []
+
+
+def has_person(frames, faces, count=8) -> bool:
+    """True when one of the chosen faces (chosen_faces) is in one of count evenly spaced frames of the shot."""
+    import cv2
+    import numpy as np
+    from .reference_people import ensure_recognizer, face_detector
+    recognizer, detector = cv2.FaceRecognizerSF.create(str(ensure_recognizer()), ''), face_detector()
+    total = frames.shape[0]
+    for index in sorted({round(i * (total - 1) / max(1, count - 1)) for i in range(count)}):
+        bgr = np.ascontiguousarray((frames[index].numpy() * 255).astype(np.uint8)[..., ::-1])
+        detector.setInputSize((bgr.shape[1], bgr.shape[0]))
+        _, detected = detector.detect(bgr)
+        for face in detected if detected is not None else []:
+            if face[2] < 16 or face[3] < 16:
+                continue
+            embedding = recognizer.feature(recognizer.alignCrop(bgr, face)).flatten().astype(np.float32)
+            norm = np.linalg.norm(embedding)
+            if norm and any(float(np.dot(embedding / norm, chosen)) > SAME_PERSON for chosen in faces):
+                return True
+    return False
+
+
+def frames_with_person(source_path, clip_start: float, total_frames: int, faces, every=6) -> list[int]:
+    """Frame indexes (from the clip start, at FPS) where a chosen face (chosen_faces) is seen, looking at every
+    sixth frame of the clip."""
+    import av
+    import cv2
+    import numpy as np
+    from .reference_people import ensure_recognizer, face_detector
+    recognizer, detector = cv2.FaceRecognizerSF.create(str(ensure_recognizer()), ''), face_detector()
+    seen, looked = [], -every
+    with av.open(str(source_path)) as media:
+        stream = media.streams.video[0]
+        origin = float(stream.start_time * stream.time_base) if stream.start_time is not None and stream.time_base else 0.0
+        if clip_start > 0 and stream.time_base:
+            media.seek(int(max(0.0, clip_start - 0.5 + origin) / float(stream.time_base)), stream=stream, backward=True)
+        for frame in media.decode(stream):
+            if frame.time is None:
+                continue
+            index = round((frame.time - origin - clip_start) * FPS)
+            if index < 0 or index - looked < every:
+                continue
+            if index >= total_frames:
+                break
+            looked = index
+            bgr = frame.to_ndarray(format='bgr24')
+            scale = min(1.0, 1280 / max(bgr.shape[:2]))
+            if scale < 1:
+                bgr = cv2.resize(bgr, None, fx=scale, fy=scale)
+            detector.setInputSize((bgr.shape[1], bgr.shape[0]))
+            _, detected = detector.detect(bgr)
+            for face in detected if detected is not None else []:
+                if face[2] < 16 or face[3] < 16:
+                    continue
+                embedding = recognizer.feature(recognizer.alignCrop(bgr, face)).flatten().astype(np.float32)
+                norm = np.linalg.norm(embedding)
+                if norm and any(float(np.dot(embedding / norm, chosen)) > SAME_PERSON for chosen in faces):
+                    seen.append(index)
+                    break
+    return seen
+
+
 def nearest_grid(frames: int) -> int:
     """The 17k+5 length nearest to frames (at least 22): a shot is resampled to it, not padded."""
     up = grid_length(max(22, frames))
@@ -118,9 +226,13 @@ def swap_by_shot(request, prompt, images, progress, generate, preview_directory=
     import torch
     source = images['source_video']
     shots = shot_bounds(source)
-    plan = [(start, end, end - start >= 5 and has_face(source[start:end])) for start, end in shots]
+    # The people chosen for replacement (chosen_faces); a shot without any of them keeps its source frames.
+    chosen = images.get('chosen_faces') or []
+    images = {name: value for name, value in images.items() if name != 'chosen_faces'}
+    plan = [(start, end, end - start >= 5 and has_face(source[start:end]) and (not chosen or has_person(source[start:end], chosen)))
+            for start, end in shots]
     swapped = [shot for shot in plan if shot[2]]
-    if len(shots) == 1 or not swapped:
+    if (len(shots) == 1 or not swapped) and not (chosen and len(swapped) < len(shots)):
         return generate(request, prompt, images, progress, preview_directory=preview_directory)
     steps = request['steps']
     progress(shots=[{'start': start, 'end': end, 'swap': swap} for start, end, swap in plan])
@@ -162,7 +274,10 @@ def swap_by_shot(request, prompt, images, progress, generate, preview_directory=
     frames = torch.cat(parts)
     made = [audio for audio in sounds if audio is not None]
     if not made:
-        return frames, None
+        # No shot was swapped (none has a chosen person): the source frames with the source sound.
+        kept = images.get('source_audio')
+        return frames, ({'waveform': _fit_audio(kept, kept['sample_rate'], round(frames.shape[0] / FPS * kept['sample_rate'])),
+                         'sample_rate': kept['sample_rate']} if kept is not None else None)
     rate = made[0]['sample_rate']
     pieces = []
     for (start, end, _), audio in zip(plan, sounds):

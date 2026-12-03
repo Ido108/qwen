@@ -831,3 +831,45 @@ class TimingTests(unittest.TestCase):
         behind = torch.cat([source[:1].repeat(10, 1, 1, 1), source[:-10]])  # 10 frames late
         self.assertEqual(timing_lag(behind, source), -10)
 
+
+class ChosenPersonTests(unittest.TestCase):
+    def test_parts_without_the_chosen_person_stay_the_source(self):
+        # 2026-12-03: one person chosen for replacement enters after the first part; the parts before swapped
+        # whoever was in them.
+        import av
+        import torch
+        from PIL import Image
+        from backend import long_faceswap, reference_shots
+        calls = []
+
+        def read_frames(path, count, start_seconds, end_seconds, progress=None):
+            return torch.full((count, 64, 64, 3), 0.2)
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            calls.append((round(request['source_start_seconds'], 2), 'ref_image_2' in images, 'continuity_guide' in images))
+            return torch.full((request['frames'], 64, 64, 3), 0.8), None
+
+        request = {'kind': 'reference-video', 'workflow': 'faceswap', 'frames': 362, 'steps': 8, 'source_start_seconds': 0,
+                   'source_audio': False, 'output_audio': 'mute', 'width': 64, 'height': 64, 'reference_images': ['a.png'], 'seed': 1,
+                   'source_people': [{'id': 'person-1', 'time': 6.0, 'box': [0.4, 0.2, 0.2, 0.3]}], 'person_assignments': {'person-1': 'a.png'}}
+        with tempfile.TemporaryDirectory() as folder, mock.patch('backend.reference_media.read_frames', read_frames), \
+                mock.patch('backend.reference_shots.shot_bounds', lambda frames: [(0, frames.shape[0])]), \
+                mock.patch.object(reference_shots, 'chosen_faces', lambda request, path: ['face']), \
+                mock.patch.object(reference_shots, 'frames_with_person', lambda path, start, total, faces: list(range(130, 232, 6))), \
+                mock.patch.object(reference_shots, 'has_face', lambda frames: True), \
+                mock.patch.object(reference_shots, 'has_person', lambda frames, faces: True), \
+                mock.patch.object(long_faceswap, 'best_reference_frame', lambda frames, reference: (Image.new('RGB', (8, 8), 'red'), 40, 0.7)), \
+                mock.patch.object(long_faceswap, 'face_lost', lambda *a, **k: False):
+            destination = Path(folder) / 'out.mp4'
+            long_faceswap.swap_long(request, 'Faceswap', {'ref_image_1': Image.new('RGB', (8, 8), 'blue')}, Path('source.mp4'),
+                                    lambda **values: None, generate, destination)
+            with av.open(str(destination)) as container:
+                levels = [float(frame.to_ndarray(format='rgb24').mean()) / 255 for frame in container.decode(container.streams.video[0])]
+        # Only part 2 (frames 124 to 243) is made, as the first made part: no frame of another part as its picture.
+        self.assertEqual(len(calls), 1, calls)
+        self.assertEqual(calls[0][1:], (False, False))
+        self.assertEqual(len(levels), 362)
+        self.assertAlmostEqual(levels[60], 0.2, delta=0.02)    # part 1: the source
+        self.assertAlmostEqual(levels[180], 0.8, delta=0.02)   # part 2: made
+        self.assertAlmostEqual(levels[300], 0.2, delta=0.02)   # part 3: the source
+
