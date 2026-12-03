@@ -1,0 +1,107 @@
+"""Create video (text or image to video) longer than one pass of its model.
+
+A length up to the model's longest pass (MiniMax H3: 362 frames, 15.1 s) is one pass, untouched. A longer video is
+made in parts: part 1 as asked (from the text, or from the first frame), and each later part as image to video from
+the last frame the part before kept, so the picture continues. A last frame chosen by the user is the last frame of
+the last part. Each part is written to the MP4 at once, so the length is limited by time, not by memory.
+Each part makes its own sound; the sounds are joined in order.
+"""
+from __future__ import annotations
+
+import math
+
+FPS = 24
+
+
+def frame_grid(item) -> tuple[int, int]:
+    """(step, offset) of the frame counts a model renders: MiniMax H3 17n+5, LTX 2.5 8n+1."""
+    from .models import is_ltx_video
+    return (8, 1) if is_ltx_video(item) else (17, 5)
+
+
+def longest_pass(item) -> int:
+    from .models import is_ltx_video
+    return int((item.get('generation_defaults') or {}).get('max_frames') or (361 if is_ltx_video(item) else 362))
+
+
+def is_long_create(request, item) -> bool:
+    return request.get('kind') == 'video' and request.get('workflow', 'create') == 'create' and int(request['frames']) > longest_pass(item)
+
+
+def part_plan(total: int, maximum: int, step: int, offset: int) -> list[tuple[int, int]]:
+    """(frames to render, frames to keep) for each part. Parts after the first render the frame they start from
+    again and do not keep it. The parts render the same length; the last part keeps every frame it renders (its
+    last frame can be the user's last frame), and the earlier parts keep what is left, shared evenly."""
+    if total <= maximum:
+        return [(total, total)]
+    count = math.ceil((total - 1) / (maximum - 1))
+    render = offset + step * math.ceil((math.ceil((total - 1) / count) + 1 - offset) / step)
+    render = min(render, maximum - (maximum - offset) % step)
+    left = total - (render - 1)          # frames kept by the parts before the last
+    plan = []
+    for index in range(count - 1):
+        most = render if index == 0 else render - 1
+        keep = min(most, math.ceil(left / (count - 1 - index)))
+        plan.append((render, keep))
+        left -= keep
+    if left:
+        raise ValueError('Choose a supported video duration.')
+    return plan + [(render, render - 1)]
+
+
+def create_long(request, prompt, images, update, make, destination, preview_directory=None):
+    """Make every part with make(request, prompt, images, progress, preview_directory=...) and write one MP4.
+    Returns (frame count, first frame, has audio, (width, height), audio sample rate)."""
+    import torch
+    from PIL import Image
+    from .long_faceswap import Mp4PartWriter
+    from .models import entry
+    from .reference_shots import _fit_audio
+
+    item = entry(request['model_id'])
+    plan = part_plan(int(request['frames']), longest_pass(item), *frame_grid(item))
+    writer = Mp4PartWriter(destination)
+    first_frame, start, rate, sounds, done = None, None, None, [], 0
+    steps = int(request.get('steps') or 0)
+    for index, (render, keep) in enumerate(plan):
+        last = index == len(plan) - 1
+        part = {**request, 'frames': render}
+        part_images = {}
+        if index == 0:
+            if 'first_frame' in images:
+                part_images['first_frame'] = images['first_frame']
+        else:
+            part.update(mode='image')
+            part_images['first_frame'] = start
+        if last and 'last_frame' in images:
+            part_images['last_frame'] = images['last_frame']
+
+        def relay(**values):
+            values.update(part=index + 1, total_parts=len(plan))
+            if 'preview_step' in values:
+                values['preview_part'] = index + 1
+            update(**values)
+
+        update(part=index + 1, total_parts=len(plan), parts_phase='generate',
+               part_start_seconds=round(done / FPS, 3), part_end_seconds=round((done + keep) / FPS, 3))
+        frames, audio = make(part, prompt, part_images, relay, preview_directory=preview_directory)
+        if len(frames) != render:
+            raise RuntimeError(f'The decoder returned {len(frames)} frames; expected {render}.')
+        skip = 1 if index else 0
+        kept = frames[skip:skip + keep]
+        if first_frame is None:
+            first_frame = kept[0].clone()
+        writer.add(kept)
+        if audio is not None:
+            rate = rate or int(audio['sample_rate'])
+            piece = _fit_audio(audio, rate, round((skip + keep) / FPS * rate))
+            sounds.append(piece[..., round(skip / FPS * rate):])
+        elif rate:
+            sounds.append(torch.zeros(1, 2, round(keep / FPS * rate)))
+        start = Image.fromarray((kept[-1].numpy().clip(0, 1) * 255).round().astype('uint8'))
+        done += keep
+        del frames, kept, audio
+        update(parts_saved=index + 1)
+    sound = {'waveform': torch.cat(sounds, dim=-1), 'sample_rate': rate} if sounds and rate else None
+    writer.finish(sound)
+    return done, first_frame, sound is not None, writer.size, rate

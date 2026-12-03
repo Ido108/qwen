@@ -46,6 +46,11 @@ export function groupByFamily(models:ModelEntry[],first?:string){
 // Frame counts at 24 fps. MiniMax H3 uses 17n+5 frames, LTX 2.5 uses 8n+1 frames.
 // MiniMax H3 is trained on about 124 to 362 frames (Comfy native H3 tutorial); 360 Orbit keeps its own 73.
 export const H3_FRAMES=[124,175,243,362];
+// Longer than one pass (362 or 361 frames): made in parts, each from the last frame of the part before
+// (backend/long_create.py). Only for models that make image to video.
+export const H3_LONG_FRAMES=[481,719,1076,1450];
+export const LTX_LONG_FRAMES=[481,721,1081,1441];
+export const createFrames=(m:ModelEntry|undefined)=>{const ltx=isLtx(m);const base=ltx?LTX_FRAMES:H3_FRAMES;return m&&createModes(m).includes('image')?[...base,...(ltx?LTX_LONG_FRAMES:H3_LONG_FRAMES)]:base;};
 export const REF2VA_FRAMES=[73,124,175,243,362];
 export const LTX_FRAMES=[49,73,97,121,193,241,361];
 export const nearestFrames=(value:number,options:number[])=>options.reduce((best,next)=>Math.abs(next-value)<Math.abs(best-value)?next:best,options[0]);

@@ -83,6 +83,7 @@ def run(request, job, directory, update):
     from PIL import Image
     from .models import entry, is_ltx_video
     from .video_engine import generate
+    from . import long_create
     if not torch.cuda.is_available():
         raise RuntimeError('NVIDIA CUDA is unavailable. Check the graphics driver and restart Qwen.')
     torch.set_float32_matmul_precision('high')
@@ -214,6 +215,25 @@ def run(request, job, directory, update):
         camera_request={**request,'reference_images':[],'reference_people':[]}
         del first_frames,images
         frames,audio=generate(camera_request,prompt,second_images,stage_progress(1),preview_directory=directory)
+    elif not reference and long_create.is_long_create(request, entry(request['model_id'])):
+        # Longer than one pass of the model: in parts, each from the last frame of the part before (long_create).
+        if is_ltx_video(entry(request['model_id'])):
+            from .ltx_engine import generate_video as make
+        else:
+            make = generate
+        destination = Path(request['output_dir']) / (time.strftime('%Y-%m-%d_%H-%M-%S') + '_' + job['id'][:8] + '.mp4')
+        count, first_frame, has_audio, size, rate = long_create.create_long(request, prompt, images, update, make, destination,
+                                                                            preview_directory=directory)
+        Image.fromarray((first_frame.numpy().clip(0, 1) * 255).round().astype('uint8')).save(directory / 'poster.png')
+        sent_prompts.flush(update)
+        update(status='succeeded', stage='complete', message='Video saved.', output_path=str(destination),
+            video_url=f'/api/jobs/{job["id"]}/video', poster_url=f'/api/jobs/{job["id"]}/poster',
+            finished_at=time.time(), elapsed_seconds=round(time.time() - job['started_at'], 1),
+            duration_seconds=round(count / 24, 3), fps=24, frames=count, width=size[0], height=size[1],
+            has_audio=has_audio, audio_sample_rate=rate if has_audio else None,
+            actual_prompt=prompt, model_revision=entry(request['model_id'])['revision'])
+        write_json(destination.with_suffix('.json'), job)
+        return
     elif not reference and is_ltx_video(entry(request['model_id'])):
         # LTX 2.5 runs the official ComfyUI LTX workflows; MiniMax H3 keeps its own engine.
         from .ltx_engine import generate_video

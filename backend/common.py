@@ -156,7 +156,7 @@ class VideoRequest(BaseModel):
     # applies each family's own size, frame and pixel-count rules.
     width: int = Field(default=1344, ge=256, le=1536)
     height: int = Field(default=768, ge=256, le=1536)
-    frames: int = Field(default=124, ge=22, le=362)
+    frames: int = Field(default=124, ge=22, le=4322)  # over one pass of the model: made in parts (long_create), up to 3 minutes
     seed: int = Field(default=0, ge=0, le=2147483647)
     randomize_seed: bool = True
     quality: Literal['standard', 'turbo'] | None = None

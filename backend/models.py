@@ -245,6 +245,11 @@ def required_video(request):
         raise ValueError('Choose image-to-video to use input images.')
     if not 0.25 <= request.width/request.height <= 4:
         raise ValueError('Video models support output aspect ratios from 1:4 to 4:1.')
+    from .long_create import longest_pass
+    if request.frames>longest_pass(item):
+        # Longer than one pass: each later part starts from a frame, so the model must make image to video.
+        if getattr(request,'workflow','create')!='create' or 'image' not in video_modes(item):
+            raise ValueError(f"{item['title']} makes up to {longest_pass(item)/24:.1f} seconds. Choose MiniMax H3 or LTX 2.5 for a longer video.")
     if ltx:
         from .ltx_settings import check_ltx_video, ltx_video_two_pass
         check_ltx_video(request)

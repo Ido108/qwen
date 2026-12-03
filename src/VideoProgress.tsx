@@ -127,10 +127,10 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
       <progress aria-label="Preparing progress" max={2*parts} value={Math.max(0,done)}/>
     </div>;
   }
-  if(job.kind==='reference-video'&&job.total_parts>1&&job.part){
+  if((job.kind==='reference-video'||job.kind==='video')&&job.total_parts>1&&job.part){
     // A long video runs in parts; every part goes through all the stages, so the part leads and the stage is secondary.
     const parts=job.total_parts,part=job.part,frames=Number(job.request?.frames)||0;
-    const edges=partEdges(frames,parts,Number(job.request?.part_frames)||124);
+    const edges=job.kind==='video'?Array.from({length:parts+1},(_,i)=>Math.round(frames*i/parts)):partEdges(frames,parts,Number(job.request?.part_frames)||124);
     const range=(n:number)=>`${formatClipTime((edges[n-1]??0)/24)} to ${formatClipTime((edges[n]??frames)/24)}`;
     const clipStart=Number(job.request?.source_start_seconds)||0;
     const from=job.part_start_seconds!=null?job.part_start_seconds-clipStart:(edges[part-1]??0)/24;
