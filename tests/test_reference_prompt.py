@@ -28,6 +28,19 @@ class ReferencePromptTests(unittest.TestCase):
         request['prompt'] = 'He smiles at the end.'
         self.assertIn('main person. He smiles at the end.', build_reference_prompt(request))
 
+    def test_whole_character_replacement_sends_the_character_swap_prompt_and_lora(self):
+        from backend.models import required_reference
+        from backend.video_engine import swap_lora
+        request = ReferenceVideoRequest(source_video='source.mp4', reference_images=['a.png'], replace_mode='character')
+        prompt = build_reference_prompt(request.model_dump())
+        self.assertTrue(prompt.startswith('Replace the selected person in <Video 1> with the character in <Picture 1>.'))
+        self.assertIn("face, hair and clothing", prompt)
+        self.assertIn('h3-ref-charswap', required_reference(request))
+        self.assertNotIn('h3-ref-faceswap', required_reference(request))
+        self.assertEqual((swap_lora({'replace_mode': 'character'}), swap_lora({})), ('h3-ref-charswap', 'h3-ref-faceswap'))
+        # The face swap is unchanged.
+        self.assertEqual(build_reference_prompt(ReferenceVideoRequest(source_video='source.mp4', reference_images=['a.png']).model_dump()), 'Faceswap')
+
     def test_clicks_alone_replace_selected_person_and_keep_others(self):
         result = build_reference_prompt(self.request)
         self.assertTrue(result.startswith('Faceswap.'))

@@ -52,3 +52,4 @@
 .person-choice-check{flex:none;font-size:14px;line-height:1}
 .reference-person-add,.reference-person-remove,.reference-person-images figure button{font-size:14px;line-height:1}
 .reference-person-new>span[aria-hidden]{font-size:18px;line-height:1}
+.replace-mode{display:flex;align-items:center;gap:10px;margin:0 0 8px}.replace-mode>span{font-size:12px;font-weight:600;color:#4f4863}.replace-mode .video-mode{flex:1;margin:0}

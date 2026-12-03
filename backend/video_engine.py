@@ -97,7 +97,7 @@ def generate(request, prompt, images, progress, preview_directory=None):
     cached = load_conditioning(CONDITIONING_DIR, cache_key) if cache_key else None
     # A part of a long replacement arrives with its conditioning already encoded (ReferenceEncoder).
     precomputed = images.get('precomputed_positive') if reference else None
-    lora_ids = [sampling.get('lora_id')] + (['h3-ref-faceswap' if request['workflow'] == 'faceswap' else 'h3-ref-crossview']
+    lora_ids = [sampling.get('lora_id')] + ([swap_lora(request) if request['workflow'] == 'faceswap' else 'h3-ref-crossview']
         if reference and request['workflow'] in ('faceswap', 'crossview') else []) + [choice['id'] for choice in request.get('loras') or []]
     # Large sequential reads into the file cache, in the order the job needs the files.
     prefetch(*(path_of(i) for i in ([] if cached is not None or precomputed is not None else ['h3-encoder']) + (['h3-video-vae'] if images or reference else [])
@@ -129,7 +129,7 @@ def generate(request, prompt, images, progress, preview_directory=None):
     if sampling.get('lora_id'):
         apply(sampling['lora_id'], 1.0)
     if reference and request['workflow'] in ('faceswap','crossview'):
-        apply('h3-ref-faceswap' if request['workflow']=='faceswap' else 'h3-ref-crossview', 1.0 if request['workflow']=='faceswap' else 0.8)
+        apply(swap_lora(request) if request['workflow']=='faceswap' else 'h3-ref-crossview', 1.0 if request['workflow']=='faceswap' else 0.8)
     # The user's LoRAs (for example from Civitai) go on top of the built-in ones.
     for choice in request.get('loras') or []:
         apply(choice['id'], float(choice.get('strength', 1.0)))
@@ -271,6 +271,11 @@ class ReferenceEncoder:
             clip = None
             self.release()
         return positives
+
+
+def swap_lora(request):
+    """Replace subjects: the FaceSwap LoRA, or the Character Swap LoRA for the whole person (replace_mode)."""
+    return 'h3-ref-charswap' if request.get('replace_mode') == 'character' else 'h3-ref-faceswap'
 
 
 def _encode(request, prompt, images, reference, keyframes, read_weights, release, progress, cache_key):

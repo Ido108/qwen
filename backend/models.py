@@ -308,7 +308,7 @@ def required_reference(request):
         raise ValueError('MiniMax H3 supports output aspect ratios from 1:4 to 4:1.')
     ids=[item['id'],*item['dependencies']]
     if request.workflow=='faceswap':
-        ids.append('h3-ref-faceswap')
+        ids.append('h3-ref-charswap' if getattr(request,'replace_mode','face')=='character' else 'h3-ref-faceswap')
     if request.workflow=='crossview':
         ids.append('h3-ref-crossview')
         if request.replace_subjects_first:

@@ -270,6 +270,24 @@
     "dependencies": []
   },
   {
+    "id": "h3-ref-charswap",
+    "title": "MiniMax H3 · Character Swap LoRA v1.5",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "akatz-ai/MiniMax-H3-Character-Swap-LoRA",
+    "revision": "96ea3407b230b6f7df71c58c70e31df96bd7e533",
+    "directory": "video/akatz-ai-MiniMax-H3-Character-Swap-LoRA",
+    "files": [
+      {
+        "path": "h3_character_swap_v1.5.safetensors",
+        "bytes": 155110792,
+        "sha256": "8f2c3c3eba161df8d0c6099598b4730f641f5ce01e04cd16d2427cff8a35218f"
+      }
+    ],
+    "bytes": 155110792,
+    "dependencies": []
+  },
+  {
     "id": "h3-ref-crossview",
     "title": "MiniMax H3 · CrossView Warp LoRA",
     "kind": "reference-support",

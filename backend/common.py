@@ -237,6 +237,9 @@ class ReferenceVideoRequest(BaseModel):
     # A repair of a finished long video: parts before repair_from_part are kept from it, the others made again.
     repair_of: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}$')
     repair_from_part: int | None = Field(default=None, ge=2)
+    # Replace subjects: 'face' swaps the face (FaceSwap LoRA); 'character' replaces the whole person with the reference
+    # character, face, hair and clothing (Character Swap LoRA v1.5).
+    replace_mode: Literal['face', 'character'] = 'face'
     # Frames per part of a video that runs in parts (the server sets the model's maximum when it is not chosen).
     part_frames: int | None = Field(default=None, ge=22, le=2000)
 

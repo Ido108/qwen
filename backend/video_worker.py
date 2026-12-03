@@ -124,7 +124,8 @@ def run(request, job, directory, update):
                 images['warp_video']=read_frames(warp_path,request['frames'],start_seconds=warp_start,
                                                  end_seconds=warp_start+selected_duration)
         update(stage='reading_references',message='Preparing reference images…')
-        swapping=request['workflow']=='faceswap' or request.get('replace_subjects_first')
+        # A face swap gets its reference cropped to the face; a character swap needs the whole character.
+        swapping=(request['workflow']=='faceswap' and request.get('replace_mode')!='character') or request.get('replace_subjects_first')
         for index,image_id in enumerate(request['reference_images'],1):
             with Image.open(resolve_image(image_id)) as source_image:
                 images[f'ref_image_{index}']=source_image.convert('RGB')

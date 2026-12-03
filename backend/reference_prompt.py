@@ -23,6 +23,8 @@ def build_reference_prompt(request: dict, instructions: str | None = None, *, re
     drop the selected identities or people marked Keep.
     """
     workflow = 'faceswap' if replacement else request['workflow']
+    if workflow == 'faceswap' and request.get('replace_mode') == 'character' and single_identity(request):
+        return character_swap_prompt(request, reference_instructions(request, replacement=replacement) if instructions is None else instructions.strip())
     if workflow == 'faceswap' and single_identity(request):
         # The FaceSwap LoRA author's workflows send only the trigger word. With the
         # longer identity text the swap faded back to the source face mid-shot and
@@ -111,6 +113,17 @@ def reference_edit_prompt(request: dict, extra: str = '') -> str:
               '', 'overall_soundscape:', 'The original sound of <Video 1>.' if audio else 'N/A',
               '', 'non_diegetic_music:', 'N/A']
     return '\n'.join(lines)
+
+
+def character_swap_prompt(request: dict, extra: str = '') -> str:
+    """The Character Swap LoRA card's prompt: the person of <Video 1> becomes the character of the picture, with the
+    character's face, hair and clothing, and the source performance, scene and other people stay."""
+    groups = request.get('reference_people') or []
+    pictures = group_pictures(groups[0], request['reference_images']) if groups else '<Picture 1>'
+    text = (f'Replace the selected person in <Video 1> with the character in {pictures}. Keep the reference '
+            "character's face, hair and clothing. Follow the source performance's pose, gaze, expression and movement. "
+            'Preserve the scene and the other people.')
+    return text + (' ' + extra if extra else '')
 
 
 def single_identity(request: dict) -> bool:
