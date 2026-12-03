@@ -1,4 +1,4 @@
-﻿import unittest, tempfile
+import unittest, tempfile
 from pathlib import Path
 import torch
 from backend.long_create import part_plan, create_long
@@ -38,6 +38,23 @@ class LongCreateTests(unittest.TestCase):
                 written = sum(1 for _ in media.decode(video=0))
         self.assertEqual((count, written, has_audio, size, rate), (481, 481, True, (32, 32), 8000))
         self.assertEqual(calls, [(243, 'text', False, False), (243, 'image', True, True)])
+
+
+    def test_each_part_gets_its_piece_of_the_users_audio_and_the_file_is_the_sound(self):
+        seen = []
+
+        def make(request, prompt, images, progress, preview_directory=None):
+            seen.append(round(float(images['audio_guide']['waveform'][0, 0, 0])))
+            return torch.zeros(request['frames'], 32, 32, 3), {'waveform': torch.zeros(1, 2, 1000), 'sample_rate': 24000}
+
+        # A soundtrack whose sample value is its own time in seconds, at 24000 samples per second (1000 per frame).
+        guide = {'waveform': (torch.arange(481 * 1000) / 24000).floor().view(1, 1, -1).repeat(1, 2, 1), 'sample_rate': 24000}
+        request = {'kind': 'video', 'workflow': 'create', 'model_id': 'h3-int8', 'mode': 'text', 'frames': 481, 'steps': 8}
+        with tempfile.TemporaryDirectory() as folder:
+            count, first, has_audio, size, rate = create_long(request, 'a prompt', {'audio_guide': guide}, lambda **values: None,
+                                                              make, Path(folder) / 'out.mp4')
+        self.assertEqual((count, has_audio, rate), (481, True, 24000))
+        self.assertEqual(seen, [0, 9])  # part 2 starts at frame 238, 9.9 s into the soundtrack
 
 
 if __name__ == '__main__':

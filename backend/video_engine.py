@@ -92,7 +92,7 @@ def generate(request, prompt, images, progress, preview_directory=None):
     keyframes = {name: image for name, image in images.items() if hasattr(image, 'convert')}
     # Create video conditioning does not depend on the seed: a repeat reuses the saved
     # encoder output and skips loading the 32B encoder. Reference video is always encoded.
-    cache_key = None if reference else conditioning_key({'encoder': entry('h3-encoder')['files'][0], 'vae': entry('h3-video-vae')['files'][0],
+    cache_key = None if reference or images.get('audio_guide') is not None else conditioning_key({'encoder': entry('h3-encoder')['files'][0], 'vae': entry('h3-video-vae')['files'][0],
         'prompt': prompt, 'width': request['width'], 'height': request['height'], 'frames': request['frames']}, keyframes)
     cached = load_conditioning(CONDITIONING_DIR, cache_key) if cache_key else None
     # A part of a long replacement arrives with its conditioning already encoded (ReferenceEncoder).
@@ -316,7 +316,7 @@ def _encode(request, prompt, images, reference, keyframes, read_weights, release
     progress(stage='preparing_conditioning', message='Preparing video conditioning…')
     audio_vae = None
     voices = images.get('ref_audios') or {}
-    if reference and (images.get('source_audio') is not None or voices):
+    if (reference and (images.get('source_audio') is not None or voices)) or images.get('audio_guide') is not None:
         progress(stage='loading_audio_vae', message='Loading the audio encoder…')
         weights, _ = read_weights('h3-audio-vae')
         audio_vae = ProgressVAE(comfy.sd.VAE(sd=weights), progress, audio=True)
@@ -342,6 +342,10 @@ def _encode(request, prompt, images, reference, keyframes, read_weights, release
         else:
             positive, latent = MiniMaxH3ImageToVideo.execute(encoder, vae, prompt,
                 request['width'], request['height'], request['frames'], **tensors)
+        # The user's own soundtrack is anchored from the first frame (MiniMaxH3AddGuide audio): the video is made to
+        # it, speech and rhythm, and the model does not make another sound.
+        if images.get('audio_guide') is not None:
+            positive = MiniMaxH3AddGuide.execute(positive, latent, 0, audio_vae=audio_vae, audio=images['audio_guide'])[0]
         negative = []
     if cache_key:
         save_conditioning(CONDITIONING_DIR, cache_key, positive)

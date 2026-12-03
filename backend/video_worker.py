@@ -150,6 +150,10 @@ def run(request, job, directory, update):
                         images[name] = prepare_image(images[name])
                     images[name].save(directory / f'{name}.png')
         prompt = request['prompt']
+        if request.get('audio_guide'):
+            from .common import resolve_audio
+            from .reference_media import read_audio
+            images['audio_guide'] = read_audio(resolve_audio(request['audio_guide']), request['frames'] / 24)
         if request['enhance'] and is_ltx_video(entry(request['model_id'])):
             prompt = enhance_ltx_video(prompt, images, request, update)
         elif request['enhance']:
@@ -247,6 +251,18 @@ def run(request, job, directory, update):
         frames, audio = swap_by_shot(request, prompt, images, update, generate, preview_directory=directory)
     else:
         frames, audio = generate(request, prompt, images, update,preview_directory=directory)
+    if images.get('audio_guide') is not None:
+        if audio is not None:
+            # How close the model's own sound is to the given file (loudness over time, 1 is the same): the log shows
+            # whether the model kept the soundtrack it was given.
+            import torch
+            def level(sound, bins=120):
+                wave = sound['waveform'].float().mean(dim=(0, 1))
+                wave = wave[:wave.shape[0] // bins * bins].reshape(bins, -1)
+                return wave.pow(2).mean(dim=1).sqrt()
+            mine, given = level(audio), level(images['audio_guide'])
+            update(audio_guide_match=round(float(torch.corrcoef(torch.stack([mine, given]))[0, 1]), 3))
+        audio = images['audio_guide']  # the user's file itself, not its copy through the audio VAE
     if reference:
         if request['output_audio']=='source':
             if source_audio is None:

@@ -86,5 +86,11 @@ def run_ref2va(settings, images, voices, update, directory):
     # H3 numbers standalone audio separately: <Audio 1>, <Audio 2> in slot order.
     media['ref_audios'] = {f'ref_audio_{i+1}': voice for i, (_, voice) in enumerate(sorted(voices.items()))}
     update(actual_prompt=prompt, sampling_profile=profile)
+    guide = None
+    if settings.audio_guide:
+        from .reference_media import read_audio
+        guide = media['audio_guide'] = read_audio(resolve_audio(settings.audio_guide), settings.frames / 24)
     frames, audio = generate(work, prompt, media, update, preview_directory=directory)
+    if guide is not None:
+        return frames, guide, prompt  # the user's file itself is the sound
     return frames, (audio if settings.audio else None), prompt

@@ -163,6 +163,8 @@ class VideoRequest(BaseModel):
     # LTX 2.5 is distilled and always runs its fixed schedule; this applies to MiniMax H3.
     steps: int | None = Field(default=None, ge=1, le=60)
     audio: bool = True
+    # The user's own soundtrack (an uploaded audio file): the video is made to it and it is the video's sound.
+    audio_guide: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}\.(wav|mp3|m4a|flac|ogg)$')
     enhance: bool = False
     output_dir: str = str(VIDEOS_DIR)
     loras: list[LoraChoice] = Field(default_factory=list)

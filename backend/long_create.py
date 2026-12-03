@@ -75,6 +75,14 @@ def create_long(request, prompt, images, update, make, destination, preview_dire
             part_images['first_frame'] = start
         if last and 'last_frame' in images:
             part_images['last_frame'] = images['last_frame']
+        guide = images.get('audio_guide')
+        if guide is not None:
+            # This part's piece of the user's soundtrack, from the frame the part starts at.
+            rate = int(guide['sample_rate'])
+            first = round(max(0, done - (1 if index else 0)) / FPS * rate)
+            piece = guide['waveform'][..., first:first + round(render / FPS * rate)]
+            if piece.shape[-1] > rate // 10:
+                part_images['audio_guide'] = {'waveform': piece, 'sample_rate': rate}
 
         def relay(**values):
             values.update(part=index + 1, total_parts=len(plan))
@@ -103,5 +111,7 @@ def create_long(request, prompt, images, update, make, destination, preview_dire
         del frames, kept, audio
         update(parts_saved=index + 1)
     sound = {'waveform': torch.cat(sounds, dim=-1), 'sample_rate': rate} if sounds and rate else None
+    if images.get('audio_guide') is not None:
+        sound = images['audio_guide']  # the user's file itself
     writer.finish(sound)
     return done, first_frame, sound is not None, writer.size, rate

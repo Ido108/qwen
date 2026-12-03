@@ -26,6 +26,8 @@ class MultiReferenceRequest(ImageLabels):
     reference_images: list[str] = Field(min_length=1, max_length=4)
     background: str | None = None
     audio_references: list[str | None] = Field(default_factory=list, max_length=2)
+    # The user's own soundtrack: the video is made to it and it is the video's sound (MiniMax H3 Ref2VA models).
+    audio_guide: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}\.(wav|mp3|m4a|flac|ogg)$')
     width: int = Field(default=768, ge=256, le=1536)
     height: int = Field(default=448, ge=256, le=1536)
     frames: int = Field(default=121, ge=22, le=362)
@@ -83,6 +85,8 @@ def required_ltx(request):
     for index, audio in enumerate(request.audio_references):
         if audio and index >= len(request.reference_images):
             raise ValueError('Each voice reference needs its matching subject image.')
+    if getattr(request, 'audio_guide', None) and not is_ref2va(item):
+        raise ValueError('Your own audio works with MiniMax H3 models. Choose one, or remove the audio.')
     if is_ref2va(item):
         if request.frames % 17 != 5:
             raise ValueError('MiniMax H3 uses 17n+5 frames. Choose a duration from the list.')

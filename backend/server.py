@@ -1861,6 +1861,8 @@ def generate_video(body: VideoRequest):
         for image_id in (body.first_frame,body.last_frame):
             if image_id:
                 resolve_image(image_id)
+        if body.audio_guide:
+            resolve_audio(body.audio_guide)
         destination=Path(body.output_dir.strip() or VIDEOS_DIR).expanduser().resolve()
         destination.mkdir(parents=True,exist_ok=True)
         probe=destination/f'.write-test-{uuid.uuid4().hex}'
