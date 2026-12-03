@@ -1,5 +1,4 @@
 import {useEffect,useRef,useState} from 'react';
-import {Loader2,Undo2,X} from 'lucide-react';
 
 type Box={x:number;y:number;w:number;h:number};
 const RED='rgb(239,68,68)';
@@ -28,12 +27,12 @@ export function BoxEditor({src,open,onClose,onApply,title='Mark the object to re
   }
   const shown=draft?[...boxes,draft]:boxes;
   return <dialog ref={dialog} className="box-editor" aria-label={title} onCancel={onClose}>
-    <div className="box-editor-head"><div><h2>{title}</h2><p>{hint}</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={20}/></button></div>
+    <div className="box-editor-head"><div><h2>{title}</h2><p>{hint}</p></div><button className="icon-button" onClick={onClose} aria-label="Close"><span className="glyph" aria-hidden="true">×</span></button></div>
     <div className="box-editor-stage"><div className="box-editor-frame" onPointerDown={down} onPointerMove={move} onPointerUp={up}>
       <img ref={image} src={src} alt="Image to mark" draggable={false} crossOrigin="anonymous"/>
       {shown.map((b,i)=><span key={i} className="box-editor-box" style={{left:`${b.x*100}%`,top:`${b.y*100}%`,width:`${b.w*100}%`,height:`${b.h*100}%`}}/>)}
     </div></div>
     {error?<div className="message error"><span>{error}</span></div>:null}
-    <div className="recent-inputs-actions"><span>{boxes.length?`${boxes.length} ${boxes.length===1?'box':'boxes'}`:'No box yet'}</span><button className="button secondary" disabled={!boxes.length} onClick={()=>setBoxes(b=>b.slice(0,-1))}><Undo2 size={16}/>Undo</button><button className="button primary" disabled={!boxes.length||saving} onClick={apply}>{saving?<Loader2 className="spin" size={16}/>:null}Use marked image</button></div>
+    <div className="recent-inputs-actions"><span>{boxes.length?`${boxes.length} ${boxes.length===1?'box':'boxes'}`:'No box yet'}</span><button className="button secondary" disabled={!boxes.length} onClick={()=>setBoxes(b=>b.slice(0,-1))}>Undo</button><button className="button primary" disabled={!boxes.length||saving} onClick={apply}>{saving?<span className="spinner-ring" aria-hidden="true"/>:null}Use marked image</button></div>
   </dialog>;
 }

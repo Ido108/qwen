@@ -4,5 +4,6 @@
 .use-image-as option{color:#201b35;background:#fff}
 .use-image-as small{max-width:260px;color:#b44124}
 .use-image-as.compact>label{padding:0 3px}.use-image-as.compact select{width:66px!important;font-size:11px;min-height:28px}
-.use-image-as.compact svg{display:none}
+.use-image-as .glyph{font-size:15px}
+.use-image-as.compact .glyph{display:none}
 @media(max-width:640px){.use-image-as select{min-height:44px}.mobile-result-card>.use-image-as{position:absolute;bottom:5px;left:5px;z-index:2}.mobile-result-card>.use-image-as select{min-height:32px}.mobile-result-card>.use-image-as small{position:fixed;left:12px;right:12px;bottom:12px;padding:10px;background:white;max-width:none;z-index:20}}

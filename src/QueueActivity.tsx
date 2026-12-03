@@ -1,5 +1,4 @@
 import {useEffect,useRef,useState} from 'react';
-import {Check,Clock,Loader2,ListOrdered,Pause,X,AlertCircle} from 'lucide-react';
 import {jobKindLabel,type QueueState,type SavedJob} from './JobQueue';
 import {formatDuration} from './duration';
 import {upscaleFraction,upscaleStageLabel} from './upscaleProgress';
@@ -58,7 +57,7 @@ export function QueueActivity({state,error,onOpen,onView,onResume,onStop,stoppin
   const elapsed=active?.started_at?Math.max(0,Math.floor(now/1000-active.started_at)):0;
   return <section className="queue-activity" aria-label="Generation status">
     {active||waiting||state.paused||error?<div className="queue-activity-main">
-      <span className="queue-activity-icon" aria-hidden="true">{active?<Loader2 size={20} className="spin"/>:state.paused?<Pause size={20}/>:<Clock size={20}/>}</span>
+      {active?<span className="queue-activity-icon" aria-hidden="true"><span className="spinner-ring"/></span>:null}
       <div className="queue-activity-copy">
         <div className="queue-activity-title"><strong role="status">{active?`${jobKindLabel(active)} · ${stage}`:stage}</strong><span>{steps}{steps&&elapsed?' · ':''}{elapsed?formatDuration(elapsed):''}</span></div>
         <div className="queue-activity-detail"><span>{waiting?`${waiting} waiting${state.paused?' · Queue paused':''}`:state.paused?(active?'Current job continues · New jobs wait':'New jobs wait until you resume the queue'):''}</span>{error?<span className="queue-reconnecting">Reconnecting · Last known progress</span>:null}</div>
@@ -66,12 +65,12 @@ export function QueueActivity({state,error,onOpen,onView,onResume,onStop,stoppin
       </div>
       {active&&onStop&&active.status==='running'?<button className="text-button queue-activity-stop" disabled={stopping} onClick={()=>onStop(active.id)} title="Stop the running job">{stopping?'Stopping…':'Stop'}</button>:null}
       {state.paused&&onResume?<button className="text-button queue-activity-resume" onClick={onResume}>Resume queue</button>:null}
-      <button className="button secondary queue-activity-open" onClick={onOpen}><ListOrdered size={16}/><span>Queue</span><b>{waiting+(active?1:0)}</b></button>
+      <button className="button secondary queue-activity-open" onClick={onOpen}><span>Queue</span><b>{waiting+(active?1:0)}</b></button>
     </div>:null}
     {finished?<div className={`queue-finished ${finished.status==='failed'?'failed':''}`}>
-      <span role="status">{finished.status==='succeeded'?<Check size={16}/>:finished.status==='failed'?<AlertCircle size={16}/>:<X size={16}/>} {jobKindLabel(finished)} {finished.status==='succeeded'?'ready':finished.status==='failed'?'failed':'cancelled'}</span>
+      <span role="status">{finished.status==='succeeded'?<span aria-hidden="true">✓</span>:finished.status==='cancelled'?<span aria-hidden="true">×</span>:null} {jobKindLabel(finished)} {finished.status==='succeeded'?'ready':finished.status==='failed'?'failed':'cancelled'}</span>
       <button className="text-button" onClick={()=>{if(finished.status==='succeeded')onView(finished);else onOpen();setFinished(null);}}>{finished.status==='succeeded'?'View result':'View details'}</button>
-      <button className="icon-button" aria-label="Dismiss job update" onClick={()=>setFinished(null)}><X size={15}/></button>
+      <button className="icon-button" aria-label="Dismiss job update" onClick={()=>setFinished(null)}><span className="glyph" aria-hidden="true">×</span></button>
     </div>:null}
   </section>;
 }

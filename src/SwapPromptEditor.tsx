@@ -1,6 +1,5 @@
 import {subjectLabel} from './ImageLabel';
 import {useEffect,useRef,useState} from 'react';
-import {Pencil,History,RotateCcw,X,Eye,Save} from 'lucide-react';
 import type {Api} from './ModelSettings';
 import type {ImageTool} from './ImageSettings';
 import type {SwapState} from './SwapPanel';
@@ -25,22 +24,22 @@ export function SwapPromptEditor({api,tool,value,onChange,disabled}:{api:Api;too
   const references=[0,1].map(i=>value.slots[i]??{id:`slot-${i}`,name:i?'Replacement person':'Scene',url:''});
   const mentions=[...imageMentionOptions(references),{tag:'@PoseSource',label:'Head pose and expression',detail:`Picture ${value.poseSource??1}`},{tag:'@StyleSource',label:'Color and style',detail:`Picture ${value.styleSource??1}`}];
   const version=saved?.versions.find(v=>v.id===chosen);
-  return <><button type="button" className="text-button swap-prompt-open" disabled={disabled} onClick={start}><Pencil size={14}/>Edit swap prompt</button>
+  return <><button type="button" className="text-button swap-prompt-open" disabled={disabled} onClick={start}>Edit swap prompt</button>
     <dialog ref={dialog} className="swap-prompt-dialog" onCancel={e=>{e.preventDefault();if(!busy)setOpen(false);}} aria-labelledby="swap-prompt-title">
-      <header><div><h2 id="swap-prompt-title">Swap prompt</h2><small>{tool.title}</small></div><button type="button" className="icon-button" disabled={busy} aria-label="Close prompt editor" onClick={()=>setOpen(false)}><X size={19}/></button></header>
+      <header><div><h2 id="swap-prompt-title">Swap prompt</h2><small>{tool.title}</small></div><button type="button" className="icon-button" disabled={busy} aria-label="Close prompt editor" onClick={()=>setOpen(false)}><span className="glyph" aria-hidden="true">×</span></button></header>
       <div className="swap-prompt-body">
         {!saved&&!error?<p>Loading saved prompt…</p>:null}
         {saved?<><label htmlFor="swap-template">Instructions</label><PromptInput id="swap-template" value={draft} onValueChange={text=>{setDraft(text);setPreview('');}} mentions={mentions} rows={9} maxLength={6000} disabled={busy} dir="auto"/>
           <p className="swap-editor-hint">PoseSource and StyleSource follow your picture choices. Face selections, image style and extra instructions are added to this prompt.</p>
-          <button type="button" className="text-button" disabled={busy||!value.selection} onClick={showPreview}><Eye size={15}/>View full prompt</button>
+          <button type="button" className="text-button" disabled={busy||!value.selection} onClick={showPreview}>View full prompt</button>
           {!value.selection?<small>Select the faces to view the full prompt.</small>:null}
           {preview?<pre className="swap-prompt-preview" aria-label="Full prompt sent to the model">{preview}</pre>:null}
-          <details className="swap-prompt-history"><summary><History size={15}/>Version history <span>{saved.versions.length}</span></summary>
+          <details className="swap-prompt-history"><summary>Version history <span>{saved.versions.length}</span></summary>
             <div className="swap-version-list">{saved.versions.map(v=><button type="button" key={v.id} aria-pressed={chosen===v.id} onClick={()=>setChosen(v.id)}><span>{v.label}</span><small>{v.created_at?new Date(v.created_at*1000).toLocaleString():''}{v.id===saved.current?' · Current':''}</small></button>)}</div>
-            {version?<div className="swap-version-preview"><p>{displayImageMentions(version.text)}</p><button type="button" className="button secondary" disabled={busy||version.id===saved.current} onClick={()=>save(version.id)}><RotateCcw size={14}/>Restore this version</button></div>:null}
+            {version?<div className="swap-version-preview"><p>{displayImageMentions(version.text)}</p><button type="button" className="button secondary" disabled={busy||version.id===saved.current} onClick={()=>save(version.id)}>Restore this version</button></div>:null}
           </details></>:null}
         {error?<div className="message error" role="alert">{error}<button type="button" className="text-button" disabled={busy} onClick={()=>load(true)}>Reload saved versions</button></div>:null}
       </div>
-      <footer><span>Saved for this swap type on all devices.</span><button type="button" className="button secondary" disabled={busy} onClick={()=>setOpen(false)}>Cancel</button><button type="button" className="button primary" disabled={busy||!saved||!draft.trim()} onClick={()=>save()}><Save size={15}/>{busy?'Saving…':'Save prompt'}</button></footer>
+      <footer><span>Saved for this swap type on all devices.</span><button type="button" className="button secondary" disabled={busy} onClick={()=>setOpen(false)}>Cancel</button><button type="button" className="button primary" disabled={busy||!saved||!draft.trim()} onClick={()=>save()}>{busy?'Saving…':'Save prompt'}</button></footer>
     </dialog></>;
 }

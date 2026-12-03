@@ -1,5 +1,4 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
-import {ArrowUpRight} from 'lucide-react';
 import type {InputImage} from './InputLibrary';
 import {apiRequest} from './session';
 import './use-image-as.css';
@@ -46,7 +45,7 @@ export function useImageDestination(id:Destination,handler:Handler){
 export function UseImageAs({jobId,disabled=false,compact=false}:{jobId:string;disabled?:boolean;compact?:boolean}){
   const router=useContext(Context);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   return <span className={`use-image-as ${compact?'compact':''}`}>
-    <label><ArrowUpRight size={15}/><select aria-label="Use image as" title="Use as" value="" disabled={disabled||busy||!router} onChange={async event=>{
+    <label><span className="glyph" aria-hidden="true">→</span><select aria-label="Use image as" title="Use as" value="" disabled={disabled||busy||!router} onChange={async event=>{
       const target=event.target.value as Destination;if(!target||!router)return;setBusy(true);setError('');
       try{await router.send(jobId,target);}catch(e){setError((e as Error).message);}finally{setBusy(false);}
     }}><option value="" disabled>{busy?'Opening…':'Use as'}</option>{Object.entries(destinations).map(([id,[label]])=><option key={id} value={id}>{label}</option>)}</select></label>

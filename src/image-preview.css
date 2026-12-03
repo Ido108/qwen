@@ -56,8 +56,7 @@ dialog.lightbox .preview-action-error{position:static;order:0;flex:none;margin:0
 dialog.lightbox[open]:focus{outline:none}
 dialog.lightbox .preview-actions .button,dialog.lightbox .preview-actions .use-image-as>label{box-sizing:border-box;height:36px;min-height:36px;padding:0 14px;border:1px solid #d3cbe6;border-radius:7px;background:#fff;color:#2a2238;font-size:13px;font-weight:600;line-height:1;gap:0;justify-content:center}
 dialog.lightbox .preview-actions .button:hover,dialog.lightbox .preview-actions .use-image-as>label:hover{background:#f3effb}
-dialog.lightbox .preview-actions .button>svg{display:none}
-dialog.lightbox .preview-actions .use-image-as>label>svg{display:none}
+dialog.lightbox .preview-actions .use-image-as>label>.glyph{display:none}
 dialog.lightbox .preview-actions .use-image-as select{width:64px!important;min-height:0;height:34px;padding:0 2px;color:inherit;font:inherit;font-weight:600}
 @media(max-width:759px),(max-width:1000px) and (pointer:coarse){
  dialog.lightbox .preview-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;padding:0 6px 6px;overflow:visible}

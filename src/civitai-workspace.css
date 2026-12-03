@@ -17,6 +17,7 @@ dialog.civitai-details[open]{display:flex;flex-direction:column;width:min(1100px
 .civitai-details-heading p{margin:5px 0 0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .civitai-details-heading a{display:inline-flex;align-items:center;gap:4px}
 .civitai-details-heading>.icon-button{flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:10px}
+.civitai-details-heading .glyph{font-size:22px}
 .civitai-details-body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);flex:1;min-height:0;min-width:0;overflow:hidden}
 .civitai-media{min-width:0;overflow:hidden}
 .civitai-preview{flex:1;position:relative;min-height:0;overflow:hidden}
@@ -34,6 +35,7 @@ dialog.civitai-details[open]{display:flex;flex-direction:column;width:min(1100px
 .civitai-file:focus-visible{outline:2px solid #7258e8;outline-offset:3px}
 .civitai-file-check{display:grid;place-items:center;flex:0 0 18px;width:18px;height:18px;margin-top:1px;border:1px solid #c9c1e2;border-radius:50%}
 .civitai-file[aria-checked=true] .civitai-file-check{background:#6c4ddd;border-color:#6c4ddd;color:white}
+.civitai-file-check .glyph{top:0;font-size:12px;font-weight:700}
 .civitai-file-copy{display:grid;gap:3px;min-width:0;flex:1;font-size:13px}
 .civitai-file-top{display:flex;align-items:baseline;gap:8px;min-width:0}
 .civitai-file-top>span{font-size:11px;color:#7d7492}

@@ -1,4 +1,3 @@
-import {ChevronLeft,ChevronRight} from 'lucide-react';
 import type {InputImage,Person} from './InputLibrary';
 
 export function inputPerson(image:InputImage,people:Person[]){
@@ -17,9 +16,9 @@ export function PersonPhotoCycle({image,people,onChange,disabled=false}:{image:I
     onChange({...image,id,name:person!.name,url:`/api/uploads/${id}`,personId:person!.id});
   }
   return <div className="person-photo-cycle" aria-label={`Photos of ${person.name}`}>
-    <button type="button" disabled={disabled} aria-label={`Previous photo of ${person.name}`} onClick={()=>move(-1)}><ChevronLeft size={16}/></button>
+    <button type="button" disabled={disabled} aria-label={`Previous photo of ${person.name}`} onClick={()=>move(-1)}><span className="glyph" aria-hidden="true">‹</span></button>
     <span aria-live="polite">{index+1}/{person.image_ids.length}</span>
-    <button type="button" disabled={disabled} aria-label={`Next photo of ${person.name}`} onClick={()=>move(1)}><ChevronRight size={16}/></button>
+    <button type="button" disabled={disabled} aria-label={`Next photo of ${person.name}`} onClick={()=>move(1)}><span className="glyph" aria-hidden="true">›</span></button>
   </div>;
 }
 

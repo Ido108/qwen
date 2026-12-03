@@ -93,7 +93,7 @@
   #root .mobile-results{margin:10px 0 12px;padding:10px 0}
   #root .mobile-result-card{flex-basis:132px;height:132px}
   #root .mobile-result-card>.use-image-as select{width:auto!important;field-sizing:content;min-width:58px;font-size:16px;padding:2px 0!important;min-height:32px}
-  #root .mobile-result-restore{width:36px;height:36px;border-radius:8px}
+  #root .mobile-result-restore{min-width:36px;height:36px;border-radius:8px}
 }
 #root .studio-controls .mode-label{white-space:nowrap}
 
@@ -312,5 +312,6 @@ dialog .resident-model #unload-model-help{flex-basis:100%;margin:0;font-size:12p
 .library-cell:hover .library-select.on{background:#b3263f}
 .library-tile.picked{outline:3px solid #b3263f;outline-offset:-3px}
 .library-order{position:absolute;top:4px;left:4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent,#6a4fd6);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.library-order .spinner-ring{font-size:13px}
 .library-select-hint{color:#6f6a85;font-size:12px}
 @media(pointer:coarse){.library-select{width:30px;height:30px}}

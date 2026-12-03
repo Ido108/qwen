@@ -1,5 +1,4 @@
 import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type MouseEvent as ReactMouseEvent} from 'react';
-import {Minus,Plus,Maximize} from 'lucide-react';
 import {ImageLoadState,useResultImage} from './ProgressiveImage';
 
 /** Image viewer: pinch, wheel, double-tap, pan and explicit zoom controls.
@@ -68,10 +67,10 @@ export function ZoomView({src,alt,className,onSwipe,separateControls=false,befor
     return()=>element.removeEventListener('wheel',wheel);
   },[]);
   const controls=<div className="zoom-controls" aria-label="Image zoom">
-    <button type="button" aria-label="Zoom out" disabled={view.scale<=1} {...control(()=>zoom(current.current.scale/1.5))}><Minus size={18}/></button>
+    <button type="button" aria-label="Zoom out" disabled={view.scale<=1} {...control(()=>zoom(current.current.scale/1.5))}><span className="glyph zoom-minus" aria-hidden="true">-</span></button>
     <output aria-live="polite">{Math.round(view.scale*100)}%</output>
-    <button type="button" aria-label="Zoom in" disabled={view.scale>=8} {...control(()=>zoom(current.current.scale*1.5))}><Plus size={18}/></button>
-    <button type="button" aria-label="Fit image" {...control(()=>zoom(1))}><Maximize size={17}/><span>Fit</span></button>
+    <button type="button" aria-label="Zoom in" disabled={view.scale>=8} {...control(()=>zoom(current.current.scale*1.5))}><span className="glyph" aria-hidden="true">+</span></button>
+    <button type="button" aria-label="Fit image" {...control(()=>zoom(1))}><span>Fit</span></button>
     {separateControls?<><ImageLoadState {...image} fullSize={view.scale>1}/>{failed?<p className="viewer-error" role="alert">The image could not load. Close and open it again.</p>:null}</>:null}
   </div>;
   const viewport=<div ref={box} className={`zoom-view ${view.scale>1?'zoomed':''} ${separateControls?'':className||''}`} tabIndex={0} aria-label="Image viewer"

@@ -1,5 +1,4 @@
 import {useEffect,useState} from 'react';
-import {Check,Download,Images,Loader2,Pencil,Search,Star,Upload,UserPlus,X} from 'lucide-react';
 import type {Api} from './ModelSettings';
 import {FilePicker} from './FilePicker';
 import {WebSearch} from './WebSearch';
@@ -93,8 +92,8 @@ export function InputLibrary({api,inputs,onChange,results,people,onPeople,revisi
   const tile=(key:string,thumb:string,title:string,at:number,onClick:()=>void,loading=false,label?:string,mark?:string)=>{
     const button=<button key={mark?undefined:key} type="button" className={`library-tile checker ${at>=0?'checked':''} ${mark&&picked.includes(mark)?'picked':''}`} disabled={disabled||loading||(inputs.length>=limit&&!swap&&(!multiple||at<0))} onClick={onClick} title={title} aria-pressed={at>=0}>
       <img src={thumb} alt="" loading="lazy"/>
-      {mark?(loading||at>=0?<span className="library-order">{loading?<Loader2 className="spin" size={13}/>:at+1}</span>:null)
-        :<span className="library-check">{loading?<Loader2 className="spin" size={13}/>:at>=0?at+1:<Check size={13}/>}</span>}
+      {mark?(loading||at>=0?<span className="library-order">{loading?<span className="spinner-ring" aria-hidden="true"/>:at+1}</span>:null)
+        :<span className="library-check">{loading?<span className="spinner-ring" aria-hidden="true"/>:at>=0?at+1:<span className="glyph" aria-hidden="true">✓</span>}</span>}
       {label?<span className="library-label">{label}</span>:null}
     </button>;
     if(!mark)return button;
@@ -110,8 +109,8 @@ export function InputLibrary({api,inputs,onChange,results,people,onPeople,revisi
       <button role="tab" aria-selected={tab==='results'} onClick={()=>setTab('results')}>Results <span>{shownResults.length}</span></button>
       <button role="tab" aria-selected={tab==='web'} onClick={()=>setTab('web')}>Web</button>
       {swap?<span className="library-replace">Replacing image {Math.min(target,inputs.length-1)+1}</span>:null}
-      <FilePicker className="text-button library-upload" disabled={disabled} multiple={!swap} onFiles={onUpload}><Upload size={14}/>Upload</FilePicker>
-      {onClose?<button type="button" className="icon-button library-close" onClick={()=>{setDrawer(null);onClose();}} aria-label="Close library" title="Close (Esc)"><X size={15}/></button>:null}
+      <FilePicker className="text-button library-upload" disabled={disabled} multiple={!swap} onFiles={onUpload}>Upload</FilePicker>
+      {onClose?<button type="button" className="icon-button library-close" onClick={()=>{setDrawer(null);onClose();}} aria-label="Close library" title="Close (Esc)"><span className="glyph" aria-hidden="true">×</span></button>:null}
     </div>
     {(()=>{const pool=tab==='uploads'?uploads.map(u=>u.id):tab==='results'?shownResults.map(r=>r.id):[];if(!pool.length)return null;const noun=tab==='results'?'result':'uploaded picture';
       return <><div className="library-select-bar">
@@ -124,26 +123,26 @@ export function InputLibrary({api,inputs,onChange,results,people,onPeople,revisi
       <button type="button" className="button danger" disabled={busy==='delete'} onClick={()=>void deletePicked()}>{busy==='delete'?'Deleting…':'Delete'}</button>
       <button type="button" className="text-button" onClick={()=>setConfirming(false)}>Keep</button></div>:null}</>;})()}
     {tab==='people'&&!editing?<div className="people-tools">
-      <label className="people-search"><Search size={13}/><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Find a person"/></label>
-      <button type="button" className="text-button" disabled={disabled} onClick={()=>{setDrawer(null);setEditing({start:inputs.map(i=>({id:i.id,url:i.url}))});}} title="New person: a name and photos from uploads, the checked inputs or the web"><UserPlus size={14}/>New</button>
-      <button type="button" className="text-button" disabled={importing?.state==='running'} onClick={importMoise} title="Import contacts and photos from Moise">{importing?.state==='running'?<Loader2 className="spin" size={14}/>:<Download size={14}/>}Moise</button>
+      <label className="people-search"><input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Find a person"/></label>
+      <button type="button" className="text-button" disabled={disabled} onClick={()=>{setDrawer(null);setEditing({start:inputs.map(i=>({id:i.id,url:i.url}))});}} title="New person: a name and photos from uploads, the checked inputs or the web">New</button>
+      <button type="button" className="text-button" disabled={importing?.state==='running'} onClick={importMoise} title="Import contacts and photos from Moise">{importing?.state==='running'?<span className="spinner-ring" aria-hidden="true"/>:null}Moise</button>
     </div>:null}
     {importing?.state==='running'?<div className="people-progress"><progress value={importing.done||0} max={importing.total||1}/><span>{importing.message}{importing.total?` · ${importing.done}/${importing.total}`:''}</span></div>:message?<p className="people-message">{message}</p>:null}
     {tab==='people'&&editing?<PersonEditor key={editing.person?.id??'new'} api={api} person={editing.person} start={editing.start} startName={editing.name} checked={inputs} onPeople={onPeople}
       onDone={made=>{setEditing(null);if(made&&!editing.person&&!multiple&&inputs.length<limit)add({id:made.image_id,name:made.name,url:made.url,personId:made.id});}}/>:null}
     {tab==='people'&&!opened&&!editing?<div className="people-grid">{shown.map(p=>{const at=personAt(p);return <div key={p.id} className={`person ${at>=0?'checked':''}`}>
       <button type="button" className="person-face" disabled={disabled||(inputs.length>=limit&&!swap&&!(multiple&&at>=0))} onClick={()=>togglePerson(p)} aria-label={`Use ${p.name}`} title={`${p.name} · ${p.image_ids.length} photo${p.image_ids.length>1?'s':''}`} aria-pressed={at>=0}>
-        <img src={p.thumb_url} alt="" loading="lazy"/><span className="library-check">{at>=0?at+1:<Check size={12}/>}</span></button>
+        <img src={p.thumb_url} alt="" loading="lazy"/><span className="library-check">{at>=0?at+1:<span className="glyph" aria-hidden="true">✓</span>}</span></button>
       <button type="button" className="person-name" dir="auto" disabled={disabled||(inputs.length>=limit&&!swap&&!(multiple&&at>=0))} onClick={()=>togglePerson(p)}>{p.name}</button>
-      {p.image_ids.length>1?<button type="button" className={`person-photos ${drawer===p.id?'open':''}`} onClick={()=>setDrawer(p.id)} aria-label={`Choose photo of ${p.name}`} title={`Choose one of ${p.image_ids.length} photos`} aria-expanded={drawer===p.id}><Images size={14}/>{p.image_ids.length} photos</button>:null}
-      <span className="person-actions"><button type="button" onClick={()=>{setDrawer(null);setEditing({person:p});}} aria-label={`Edit ${p.name}`} title="Name and photos"><Pencil size={11}/></button></span>
+      {p.image_ids.length>1?<button type="button" className={`person-photos ${drawer===p.id?'open':''}`} onClick={()=>setDrawer(p.id)} aria-label={`Choose photo of ${p.name}`} title={`Choose one of ${p.image_ids.length} photos`} aria-expanded={drawer===p.id}>{p.image_ids.length} photos</button>:null}
+      <span className="person-actions"><button type="button" onClick={()=>{setDrawer(null);setEditing({person:p});}} aria-label={`Edit ${p.name}`} title="Name and photos">Edit</button></span>
     </div>;})}{!shown.length?<p className="library-empty">{people.length?'No match.':'No people yet. Import your contacts from Moise, or check photos and click New.'}</p>:null}</div>:null}
     {tab==='people'&&opened&&!editing?<div className="person-drawer">
       <div className="person-drawer-head"><button type="button" className="text-button" onClick={()=>setDrawer(null)}>Back to people</button><b dir="auto">{opened.name}</b><span>{opened.image_ids.length} photos</span></div>
       <div className="person-drawer-grid">{opened.image_ids.map((id,n)=>{const used=inputs.findIndex(i=>i.id===id);return <div key={id} className={`person-photo ${used>=0?'checked':''}`}>
         <button type="button" className={`library-tile checker ${used>=0?"checked":""}`} disabled={disabled} onClick={()=>pickPhoto(opened,id)} aria-label={`Use photo ${n+1} of ${opened.name}`} aria-pressed={used>=0} title={multiple&&used>=0?'Remove from inputs':'Use this photo'}>
-          <img src={`/api/uploads/${id}/thumb`} alt="" loading="lazy"/><span className="library-check">{used>=0?used+1:<Check size={13}/>}</span></button>
-        {n===0?<span className="person-main">Main</span>:<button type="button" className="person-main-set" onClick={()=>makeMain(opened,id)} title="Make this the main photo and avatar"><Star size={10}/>Main</button>}
+          <img src={`/api/uploads/${id}/thumb`} alt="" loading="lazy"/><span className="library-check">{used>=0?used+1:<span className="glyph" aria-hidden="true">✓</span>}</span></button>
+        {n===0?<span className="person-main">Main</span>:<button type="button" className="person-main-set" onClick={()=>makeMain(opened,id)} title="Make this the main photo and avatar">Main</button>}
       </div>;})}</div>
     </div>:null}
     {tab==='web'?<WebSearch api={api} disabled={disabled} onUse={add} onPeople={onPeople} onPerson={(image,query)=>{setTab('people');setDrawer(null);setEditing({start:[{id:image.id,url:image.url}],name:query});}}/>:null}

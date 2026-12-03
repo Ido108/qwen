@@ -1,5 +1,4 @@
 import {useEffect,useRef} from 'react';
-import {Download,Loader2,X} from 'lucide-react';
 import type {Api,ModelState} from './ModelSettings';
 
 const gb=(bytes:number)=>`${(bytes/1e9).toFixed(bytes>=1e10?0:1)} GB`;
@@ -14,11 +13,11 @@ function PillRow({api,item}:{api:Api;item:Running}){
   const left=speed>0&&total?Math.round((total-done)/speed):0;
   const percent=total?Math.round(100*done/total):0;
   return <div className="download-pill" role="status" aria-live="polite">
-    {item.stage==='downloading'?<Download size={14}/>:<Loader2 className="spin" size={14}/>}
+    {item.stage==='downloading'?<span className="glyph" aria-hidden="true">↓</span>:<span className="spinner-ring" aria-hidden="true"/>}
     <div className="download-pill-text"><b title={item.name}>{item.name}</b>
       <span>{item.stage==='verifying'?'Checking file':item.stage==='preparing'||!total?'Starting':`${percent}% · ${gb(done)} of ${gb(total)}${speed>0?` · ${(speed/1e6).toFixed(0)} MB/s · ${left>=60?`${Math.floor(left/60)}m ${String(left%60).padStart(2,'0')}s`:`${left}s`} left`:''}`}</span>
       <progress value={done} max={total||1}/></div>
-    <button type="button" className="icon-button" aria-label={`Cancel download of ${item.name}`} title="Cancel download" onClick={()=>api(item.cancel,{method:'POST'}).catch(()=>{})}><X size={14}/></button>
+    <button type="button" className="icon-button" aria-label={`Cancel download of ${item.name}`} title="Cancel download" onClick={()=>api(item.cancel,{method:'POST'}).catch(()=>{})}><span className="glyph" aria-hidden="true">×</span></button>
   </div>;
 }
 
@@ -29,5 +28,5 @@ export function DownloadPill({api,state}:{api:Api;state:ModelState|null}){
     ...(transfer?.status==='running'?[{key:'models',name:transfer.title||state?.models.find(m=>m.id===transfer.model_id)?.title||'Model',stage:transfer.stage,completed_bytes:transfer.completed_bytes,total_bytes:transfer.total_bytes,cancel:'/api/models/download/cancel'}]:[]),
     ...(state?.downloads||[]).filter(d=>d.status==='running').map(d=>({key:d.requested_id,name:d.title||'Civitai model',stage:d.stage,completed_bytes:d.completed_bytes,total_bytes:d.total_bytes,cancel:`/api/civitai/install/${d.version_id??d.requested_id.split(':')[1]}/cancel${d.file_id?`?file_id=${d.file_id}`:''}`}))];
   if(!running.length)return null;
-  return <details className="download-pills"><summary><Download size={14}/>{running.length} {running.length===1?'download':'downloads'} in progress</summary>{running.map(item=><PillRow key={item.key} api={api} item={item}/>)}</details>;
+  return <details className="download-pills"><summary>{running.length} {running.length===1?'download':'downloads'} in progress</summary>{running.map(item=><PillRow key={item.key} api={api} item={item}/>)}</details>;
 }

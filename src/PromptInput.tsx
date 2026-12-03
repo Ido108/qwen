@@ -1,5 +1,4 @@
 import {forwardRef,useId,useImperativeHandle,useRef,useState,type ReactNode,type TextareaHTMLAttributes} from 'react';
-import {AtSign,Image as ImageIcon} from 'lucide-react';
 import {mentionAt,type MentionOption} from './promptMentions';
 import './prompt-input.css';
 
@@ -40,9 +39,9 @@ export const PromptInput=forwardRef<HTMLTextAreaElement,Props>(function PromptIn
         onKeyDown?.(e);
       }}/>
     {match?<div ref={menu} id={id} className="prompt-mentions" role="listbox" aria-label="Images and people">
-      <div className="prompt-mentions-heading"><AtSign size={14}/>Images and people</div>
+      <div className="prompt-mentions-heading">Images and people</div>
       {choices.length?choices.map((option,index)=><button type="button" id={`${id}-${index}`} key={option.key||option.tag} role="option" aria-selected={index===active} disabled={props.disabled} onPointerDown={e=>{selecting.current=true;e.preventDefault();}} onPointerCancel={()=>{selecting.current=false;}} onMouseDown={e=>e.preventDefault()} onClick={()=>choose(option)}>
-        {option.image?<img src={option.image} alt="" loading="lazy" decoding="async"/>:<span className="mention-placeholder"><ImageIcon size={18}/></span>}
+        {option.image?<img src={option.image} alt="" loading="lazy" decoding="async"/>:<span className="mention-placeholder"/>}
         <span><strong>{option.label}</strong><small>{option.detail||option.tag}</small></span><b>{option.badge??option.tag}</b>
       </button>):<p>{mentions.length?'No matching image or person.':'Add an image or a person to mention it here.'}</p>}
     </div>:null}
@@ -50,6 +49,6 @@ export const PromptInput=forwardRef<HTMLTextAreaElement,Props>(function PromptIn
       const el=field.current;if(!el)return;const start=el.selectionStart??value.length,end=el.selectionEnd??start;
       const prefix=start>0&&!/\s/.test(value[start-1])?' @':'@';const next=value.slice(0,start)+prefix+value.slice(end);
       onValueChange(next);requestAnimationFrame(()=>{el.focus({preventScroll:true});el.setSelectionRange(start+prefix.length,start+prefix.length);track(next,start+prefix.length);});
-    }}><AtSign size={14}/>Mention</button>{tools}{used.length?<div className="prompt-used-mentions">{used.map(m=><button type="button" key={m.tag} title={`${m.tag}: ${m.label}`} disabled={props.disabled} onClick={()=>{const at=value.toLowerCase().indexOf(m.tag.toLowerCase());field.current?.focus({preventScroll:true});field.current?.setSelectionRange(at,at+m.tag.length);}}>{m.image?<img src={m.image} alt=""/>:null}<span>{m.label}</span><small>{m.tag}</small></button>)}</div>:null}</div>
+    }}>Mention</button>{tools}{used.length?<div className="prompt-used-mentions">{used.map(m=><button type="button" key={m.tag} title={`${m.tag}: ${m.label}`} disabled={props.disabled} onClick={()=>{const at=value.toLowerCase().indexOf(m.tag.toLowerCase());field.current?.focus({preventScroll:true});field.current?.setSelectionRange(at,at+m.tag.length);}}>{m.image?<img src={m.image} alt=""/>:null}<span>{m.label}</span><small>{m.tag}</small></button>)}</div>:null}</div>
   </div>;
 });
