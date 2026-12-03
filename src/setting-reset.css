@@ -33,3 +33,5 @@
 .setting-save .save-short{display:none}
 @media(max-width:600px){.setting-save .save-full{display:none}.setting-save .save-short{display:inline}.studio-settings .setting-heading>label{font-size:14px}.setting-save{padding:2px 3px}.setting-reset{min-width:30px;padding:2px}}
 @media(max-width:360px){.setting-heading{flex-wrap:wrap}.setting-heading>label{white-space:normal;overflow:visible}}
+.setting-reset{font-size:15px;line-height:1;min-width:20px;padding:2px}
+.setting-save{padding:2px 2px}

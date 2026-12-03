@@ -7,7 +7,7 @@ export function ResetButton({label,value,onReset,disabled=false,withSave=true}:{
   const button=<button type="button" className="setting-reset" disabled={disabled}
     aria-label={`Reset ${label}`} title={saved?`Reset ${label} to your saved default`:`Reset ${label}${value===undefined?'':` to ${value}`}`}
     onClick={event=>{event.preventDefault();event.stopPropagation();if(saved&&binding)binding.apply(saved);else onReset();}}>
-    Reset
+    ↺
   </button>;
   return withSave&&binding?<span className="setting-actions"><SaveDefaultButton label={label} disabled={disabled} onRecommended={onReset}/>{button}</span>:button;
 }

@@ -40,6 +40,8 @@ export const pageTitle=(m:ModelEntry,task:VideoTask)=>task==='create'&&m.family=
 export function groupByFamily(models:ModelEntry[],first?:string){
   const groups=new Map<string,ModelEntry[]>();
   for(const m of models){const key=familyLabel(m);groups.set(key,[...(groups.get(key)||[]),m]);}
+  // Installed models first in each family; the catalog order stays inside each half.
+  for(const [key,items] of groups)groups.set(key,[...items.filter(m=>m.ready),...items.filter(m=>!m.ready)]);
   return Array.from(groups.entries()).sort(([a],[b])=>Number(b===first)-Number(a===first));
 }
 

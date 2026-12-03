@@ -26,7 +26,8 @@ import {useLastSeed} from './lastSeed';
 import {ShowInFolder} from './ShowInFolder';
 
 type Params={model_id:string;prompt:string;reference_images:string[];reference_labels:string[];background_label:string;background:string|null;audio_references:(string|null)[];width:number;height:number;frames:number;fps:24|25;seed:number;randomize_seed:boolean;reference_strength:number;lora_strength:number;reference_frames:25|33;refine:boolean;audio:boolean;enhance:false;output_dir:string;steps:number|null;quality:'standard'|'turbo'|null;loras:LoraChoice[]};
-const initial:Params={model_id:'ltx25-msr-q4_k_m',prompt:'',reference_images:[],reference_labels:[],background_label:'background',background:null,audio_references:[],width:768,height:448,frames:121,fps:24,seed:0,randomize_seed:true,reference_strength:1,lora_strength:1,reference_frames:33,refine:false,audio:true,enhance:false,output_dir:'',steps:null,quality:null,loras:[]};
+// MiniMax H3 Ref2VA follows the prompt for clothing and place; LTX 2.5 MSR carries the whole reference picture over.
+const initial:Params={model_id:'h3-ref-turbo-int8',prompt:'',reference_images:[],reference_labels:[],background_label:'background',background:null,audio_references:[],width:768,height:448,frames:124,fps:24,seed:0,randomize_seed:true,reference_strength:1,lora_strength:1,reference_frames:33,refine:false,audio:true,enhance:false,output_dir:'',steps:null,quality:null,loras:[]};
 function loadDraft():Params{try{return {...initial,...JSON.parse(localStorage.getItem('qwen-multi-reference-v1')||'{}'),randomize_seed:true};}catch{return initial;}}
 const allSizes=[[768,448],[448,768],[640,640],[1024,576],[576,1024],[768,768],[1280,704],[704,1280],[1024,1024],[1344,768],[768,1344]] as const;
 const LTX_REFERENCE_FRAMES=[73,121,193,241,361];
@@ -95,7 +96,7 @@ export function MultiReferenceTab({onImageUse,modelChoice,addLora,library,api,on
     <div className="vs-controls">
       <div className="vs-scroll">
       <section className="panel vs-panel msr-inputs"><h2 title="Use people, objects or places from your images in a new video. Describe their action and the scene.">Reference images</h2>
-      {onImageUse?<ImageUse value="reference" onChange={onImageUse}/>:null}<div className="field msr-model"><label htmlFor="msr-model">Model</label><select id="msr-model" aria-label="Reference images model" value={params.model_id} onChange={e=>change('model_id',e.target.value)}>{groupByFamily(options,'LTX 2.5').map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{m.title}{m.ready?'':' · download needed'}</option>)}</optgroup>)}</select>{selected?<small className="vs-model-supports">Supports: {supports(selected).join(', ')}</small>:null}</div>
+      {onImageUse?<ImageUse value="reference" onChange={onImageUse}/>:null}<div className="field msr-model"><label htmlFor="msr-model">Model</label><select id="msr-model" aria-label="Reference images model" value={params.model_id} onChange={e=>change('model_id',e.target.value)}>{groupByFamily(options,'MiniMax H3 Ref2VA').map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{m.title}{m.ready?'':' · download needed'}</option>)}</optgroup>)}</select>{selected?<small className="vs-model-supports">Supports: {supports(selected).join(', ')}</small>:null}</div>
       {!running&&!models?.remote?<VramFitHint resident={models?.resident} models={models?.models||[]} selected={selected} gpu={gpu} onUse={id=>change('model_id',id)}/>:null}
       <div className="section-heading"><h2>References</h2><span>Up to 4 subjects + background</span></div>
       <div className="msr-reference-list">{params.reference_images.map((id,index)=><div className="msr-image-slot" key={index}>
