@@ -9,7 +9,6 @@
  #root .header{height:auto;min-height:0;padding:10px 12px 0;gap:8px}
  #root .header .app-tabs{width:100%;justify-content:space-between;overflow:visible;gap:0}
  #root .header .app-tabs button{min-width:0;padding:12px 5px;font-size:12px;gap:4px}
- #root .header .app-tabs button svg{width:16px;height:16px}
  #root .video-workflow-nav{margin:0;padding:0 12px;width:100%;max-width:100%;justify-content:stretch;white-space:normal}
  #root .video-workflow-nav[aria-label="Video tools"]{display:none}
  #root .video-workflow-nav[aria-label="Image tools"] button{flex:1;min-height:44px}

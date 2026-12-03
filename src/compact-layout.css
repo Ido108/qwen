@@ -115,12 +115,17 @@ dialog .resident-model #unload-model-help{flex-basis:100%;margin:0;font-size:12p
 .queue-activity-stop:hover:not(:disabled){background:#fff1ef;border-radius:7px}
 @media(max-width:600px){.queue-activity-stop{min-height:40px}}
 
-/* Field headers: "Set default" shows when the field is hovered or focused (a mouse); touch keeps it visible. */
+/* Field headers and checkbox rows: "Set default" shows when the field is hovered or focused (a mouse); touch keeps it visible.
+   While hidden it takes no width, so the label keeps the whole line. */
 @media(hover:hover) and (pointer:fine){
-  .setting-heading .setting-save:not(.saved),.setting-heading .setting-default-menu{opacity:0;transition:opacity .12s}
+  .setting-heading .setting-save:not(.saved),.setting-heading .setting-default-menu,.setting-toggle .setting-save:not(.saved),.setting-toggle .setting-default-menu{opacity:0;max-width:0;overflow:hidden;transition:opacity .12s}
+  .setting-heading .setting-save:not(.saved),.setting-toggle .setting-save:not(.saved){padding-inline:0}
   .field:hover .setting-heading .setting-save,.field:focus-within .setting-heading .setting-save,.setting-heading:hover .setting-save,
   .field:hover .setting-heading .setting-default-menu,.field:focus-within .setting-heading .setting-default-menu,.setting-heading:hover .setting-default-menu,
-  .setting-heading .setting-save:focus-visible{opacity:1}
+  .setting-heading .setting-save:focus-visible,
+  .setting-toggle:hover .setting-save,.setting-toggle:focus-within .setting-save,.setting-toggle:hover .setting-default-menu,.setting-toggle:focus-within .setting-default-menu{opacity:1;max-width:none;overflow:visible}
+  .field:hover .setting-heading .setting-save,.field:focus-within .setting-heading .setting-save,.setting-heading:hover .setting-save,.setting-heading .setting-save:focus-visible,
+  .setting-toggle:hover .setting-save,.setting-toggle:focus-within .setting-save{padding-inline:2px}
   .setting-save,.setting-reset{min-height:22px}
 }
 #root .studio-controls .field,.swap-panel .field{gap:3px}

@@ -33,8 +33,17 @@ export function videoModelsFor(models:ModelEntry[]|undefined,task:VideoTask){
   return (models||[]).filter(m=>videoTasks(m).includes(task));
 }
 
+/** A model title as the lists show it: without pictographs, and with a precision at its end in capitals (int8 is shown as INT8). */
+export const modelLabel=(title:string)=>{
+  if(!title)return title;
+  const parts=title.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu,'').split(' · ').map(part=>part.replace(/\s+/g,' ').trim()).filter(Boolean);
+  const last=parts.length-1;
+  if(last>0&&/^(nvfp4|mxfp8|fp8(_scaled)?|bf16|fp16|fp32|int[2-8])$/i.test(parts[last]))parts[last]=parts[last].toUpperCase();
+  return parts.join(' · ')||title;
+};
+
 /** Model title for a page: the LTX files are shared, so "MSR V2" only names them on Reference images. */
-export const pageTitle=(m:ModelEntry,task:VideoTask)=>task==='create'&&m.family==='ltx25-msr'?m.title.replace(/\s*MSR V2/,''):m.title;
+export const pageTitle=(m:ModelEntry,task:VideoTask)=>modelLabel(task==='create'&&m.family==='ltx25-msr'?m.title.replace(/\s*MSR V2/,''):m.title);
 
 /** Models grouped by family, in catalog order, for <optgroup>. `first` puts the page's main family on top. */
 export function groupByFamily(models:ModelEntry[],first?:string){
@@ -60,10 +69,15 @@ export const referenceRange=(m?:ModelEntry):FrameRange=>isRef2va(m)?{step:17,off
 export const snapFrames=(frames:number,r:FrameRange,limit=r.max)=>Math.min(limit-(limit-r.offset)%r.step,Math.max(r.min,r.offset+r.step*Math.round((frames-r.offset)/r.step)));
 export const validFrames=(frames:number,r:FrameRange,limit=r.max)=>frames>=r.min&&frames<=limit&&(frames-r.offset)%r.step===0;
 export const partCount=(frames:number,r:FrameRange)=>frames>r.pass?Math.ceil((frames-r.overlap)/(r.pass-r.overlap)):1;
-/** The longest video a followed audio can ask for: three minutes, as the server allows. */
-export const AUDIO_FRAMES_LIMIT=4322;
-/** The MiniMax H3 frame count (17n+5) that holds an audio of `seconds`. */
-export const framesForAudio=(seconds:number,r:FrameRange)=>Math.min(AUDIO_FRAMES_LIMIT,Math.max(r.min,r.offset+r.step*Math.ceil((Math.ceil(seconds*24)-r.offset)/r.step)));
+/** The longest video a followed audio can ask for: the longest MiniMax H3 length (17n+5) within ten minutes,
+ * which is also what the server allows (backend/common.py, backend/ltx_settings.py). */
+export const AUDIO_FRAMES_LIMIT=14387;
+/** The frame count on the model's grid that holds an audio of `seconds`. A longer audio gets the longest length on
+ * that grid within the limit. */
+export const framesForAudio=(seconds:number,r:FrameRange)=>Math.min(AUDIO_FRAMES_LIMIT-(AUDIO_FRAMES_LIMIT-r.offset)%r.step,Math.max(r.min,r.offset+r.step*Math.ceil((Math.ceil(seconds*24)-r.offset)/r.step)));
+/** Whether a job put back into the form follows its audio ("Video as long as the audio"). A job saved without the
+ * choice keeps its own length, unless that length is past the slider, which only a followed audio gives. */
+export const restoredAudioLength=(request:{audio_length?:boolean|null;audio_guide?:string|null;frames?:number},r:FrameRange):boolean=>request.audio_length??(!request.audio_guide||(request.frames??0)>r.max);
 
 /** Create video size rule for one model and input mode. LTX text and first-frame video runs a half-size
  * pass and a 2x refinement pass (multiples of 64); LTX first and last frame is one full-size pass. */

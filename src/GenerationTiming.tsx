@@ -8,6 +8,8 @@ import {ResultPrompt} from './ResultPrompt';
 import {SentPrompts,type SentPrompt} from './SentPrompts';
 import {resultSampling,scheduleLabel} from './resultSampling';
 import {PORTRAIT_KINDS,portraitModel} from './portraitControls';
+import {modelLabel} from './videoModels';
+import {videoSeconds} from './duration';
 
 export type Timing={stage_seconds?:Record<string,number>;encoder_load_seconds?:number;diffusion_load_seconds?:number;encoding_seconds?:number;model_reused?:boolean;conditioning_reused?:boolean;input_count?:number;input_cache_hits?:number;input_read_seconds?:number;input_preparation_reused?:boolean;cfg?:number;true_cfg_scale?:number;applied_lora?:string|null;sampler?:string;scheduler?:string;sampling?:string};
 type Run=Timing&{id:string;kind?:string;status:string;request:{prompt?:string;negative_prompt?:string;model_id?:string;steps?:number|null;seed?:number;randomize_seed?:boolean;execution?:string;workflow?:string;replace_subjects_first?:boolean;refine?:boolean};actual_prompt?:string;expanded_prompt?:string;rewritten_prompt?:string;seed?:number;seed_used?:boolean;elapsed_seconds?:number;started_at?:number;finished_at?:number;created_at?:number;width?:number;height?:number;actual_steps?:number;total_steps?:number;total_chunks?:number;fps?:number;frames?:number;duration_seconds?:number;peak_vram_gb?:number;sampler?:string;guidance?:number};
@@ -39,7 +41,7 @@ export function GenerationTiming({job,models,detailsOnly=false}:{job:Run;models?
   if(!live&&!['succeeded','failed','cancelled'].includes(job.status))return null;
   const elapsed=valid(job.elapsed_seconds)?job.elapsed_seconds:valid(job.started_at)&&valid(job.finished_at)&&job.finished_at>=job.started_at?job.finished_at-job.started_at:null;
   const portrait=PORTRAIT_KINDS.includes(job.kind||'');
-  const model=portrait?portraitModel(job):models?.models.find(item=>item.id===job.request.model_id)?.title||job.request.model_id;
+  const model=portrait?portraitModel(job):modelLabel(models?.models.find(item=>item.id===job.request.model_id)?.title||job.request.model_id||'');
   const seed=portrait||job.seed_used===false?null:valid(job.seed)?job.seed:job.request.randomize_seed===false&&valid(job.request.seed)?job.request.seed:null;
   const imageUpscale=job.kind==='image-upscale';
   const steps=job.kind==='upscale'?job.total_chunks:imageUpscale||portrait?undefined:[job.actual_steps,job.total_steps,job.request.steps].find(positive);
@@ -70,7 +72,7 @@ export function GenerationTiming({job,models,detailsOnly=false}:{job:Run;models?
   const source=job as {source_width?:number;source_height?:number};
   if(positive(source.source_width)&&positive(source.source_height))facts.push(['Source size',`${source.source_width} × ${source.source_height}`]);
   if(size)facts.push(['Output size',size]);
-  if(positive(job.duration_seconds))facts.push(['Video length',`${Number(job.duration_seconds.toFixed(2))}s`]);
+  if(positive(job.duration_seconds))facts.push(['Video length',videoSeconds(job.duration_seconds)]);
   if(positive(job.fps))facts.push(['Frame rate',`${job.fps} fps`]);
   if(positive(job.frames))facts.push(['Frames',String(job.frames)]);
   if(showSampling){facts.push(['Sampler',sampling.sampler??'Not saved']);facts.push(['Schedule',scheduleLabel(sampling.scheduler)]);}

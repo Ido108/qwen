@@ -15,9 +15,9 @@ const KEY='qwen-lipsync-draft';
 const blank=():Draft=>({video:'',settings:portraitDefaults('sync',{sync_model:'musetalk'}),audio:{mode:'file',file:null,video:null},start:0,duration:null,audio_start:0,output_dir:''});
 function load():Draft{try{const saved=JSON.parse(localStorage.getItem(KEY)||'{}');const base=blank();return {...base,...saved,settings:portraitDefaults('sync',{...base.settings,...saved.settings}),audio:{...base.audio,...saved.audio}};}catch{return blank();}}
 
-export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSendVideo,onQueued,restoreRequest}:{
+export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSendVideo,queueActive,onQueued,restoreRequest}:{
   api:Api;token:string;visible:boolean;models:ModelState|null;videoInput:VideoInput|null;audioInput:{audio:AudioUpload;key:number}|null;
-  onSendVideo:SendVideo;onQueued:()=>void;restoreRequest:{job:SavedJob;key:number}|null;
+  onSendVideo:SendVideo;queueActive:boolean;onQueued:()=>void;restoreRequest:{job:SavedJob;key:number}|null;
 }){
   const [draft,setDraft]=useState<Draft>(load),[video,setVideo]=useState<UploadedVideo|null>(null),[submitting,setSubmitting]=useState(false);
   const run=usePortraitJob(api,'lipsync',onQueued);
@@ -60,7 +60,7 @@ export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSen
       {run.notice?<div className="notice" role="status">{run.notice}</div>:null}
       <div className="vs-action-row"><span className="vs-summary">{!video?'Add a video':draft.audio.mode==='own'&&!video.has_audio?'This video has no audio':audioMissing?'Select the audio':syncTitle(String(draft.settings.sync_model))}<small>Local GPU</small></span>
         {run.busy?<button className="text-button" onClick={run.stop}>{run.job?.status==='queued'?'Remove from queue':'Stop this job'}</button>:null}
-        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={add}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}{run.busy?'Add to queue':'Generate video'}</button></div>
+        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={add}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}{run.busy||queueActive?'Add to queue':'Generate video'}</button></div>
     </div></div>
     <section className="panel vs-result"><VideoOutput job={run.job} result={run.result} busy={run.busy} clock={run.clock} models={models} onSendVideo={onSendVideo} frames/>
       {run.history.length?<details className="disclosure vs-history"><summary>Recent videos <span className="summary-hint">{run.history.length}</span></summary><div className="vs-history-grid">{run.history.slice(0,12).map(item=><button key={item.id} onClick={()=>run.setResult(item)}><img src={item.poster_url} alt=""/><span>{syncTitle(item.request.options?.sync_model||'musetalk')}</span></button>)}</div></details>:null}

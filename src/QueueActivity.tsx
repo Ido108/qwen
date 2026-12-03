@@ -4,13 +4,15 @@ import {jobKindLabel,type QueueState,type SavedJob} from './JobQueue';
 import {formatDuration} from './duration';
 import {upscaleFraction,upscaleStageLabel} from './upscaleProgress';
 import {PORTRAIT_KINDS} from './portraitControls';
-import {passSteps} from './VideoProgress';
+import {engineWhole,passSteps,phaseFrames,useHighest} from './VideoProgress';
+import {partView} from './partProgress';
 import './queue-activity.css';
 
 export function stageLabel(job:SavedJob){
-  const stage=jobStage(job);
-  // A long video runs in parts, and every part repeats the stages.
-  return job.status==='running'&&job.total_parts>1&&job.part?`Part ${job.part} of ${job.total_parts} · ${stage}`:stage;
+  // A long video runs in parts, and every part repeats the stages: the part and what happens to it, as on its card.
+  if(job.status!=='running'||!(job.total_parts>1)||!(job.part||job.parts_phase==='prepare'))return jobStage(job);
+  const view=partView(job);
+  return `Part ${view.part} of ${view.parts} · ${view.label}`;
 }
 function jobStage(job:SavedJob){
   if(job.status==='queued')return 'Waiting';
@@ -22,7 +24,7 @@ function jobStage(job:SavedJob){
 }
 export function stepLabel(job:SavedJob){
   if(job.kind==='image-upscale')return upscaleStageLabel(job);
-  if(PORTRAIT_KINDS.includes(job.kind||''))return job.stage==='processing'&&job.total_steps>0?`Frame ${job.step||0} of ${job.total_steps}`:'';
+  if(PORTRAIT_KINDS.includes(job.kind||''))return phaseFrames(job)?`Frame ${job.step||0} of ${job.total_steps}`:'';
   if(job.stage==='generating'&&job.total_steps>0&&passSteps(job).label){const view=passSteps(job);return `${view.label} · Step ${view.step} of ${view.steps}`;}
   return ['generating','upscaling','training','captioning'].includes(job.stage)&&job.total_steps>0
     ?`${job.kind==='upscale'?'Batch':job.stage==='captioning'?'Image':'Step'} ${job.step||0} of ${job.total_steps}`:'';
@@ -42,14 +44,17 @@ export function QueueActivity({state,error,onOpen,onView,onResume,onStop,stoppin
   },[state]);
   useEffect(()=>{if(!state.active)return;const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[state.active?.id]);
   const active=state.active,waiting=state.pending.length;
+  // The engine's position in its whole run moves the bar; the frames it counts restart in every phase of a lip sync.
+  const engine=active?engineWhole(active):null;
+  const position=useHighest(active?.id||'',engine??0);
   if(!active&&!waiting&&!state.paused&&!error&&!finished)return null;
   const stage=active?stageLabel(active):state.paused?'Queue paused':waiting?'Starting next job':error?'Connection lost':'';
   const steps=active?stepLabel(active):'';
   const download=active?.stage==='downloading_models';
   // An image upscale moves its bar by stage and by time inside the stage (upscaleProgress.ts).
   const upscale=active?.kind==='image-upscale'&&active.status==='running'&&!download&&active.progress!==undefined;
-  const maximum=active?(download?active.download_total_bytes:upscale?100:steps?active.total_steps:0):0;
-  const value=active?(download?active.download_completed_bytes:upscale?Math.round(upscaleFraction(active,now)*100):active.step):0;
+  const maximum=active?(download?active.download_total_bytes:engine!==null?1:upscale?100:steps?active.total_steps:0):0;
+  const value=active?(download?active.download_completed_bytes:engine!==null?position:upscale?Math.round(upscaleFraction(active,now)*100):active.step):0;
   const elapsed=active?.started_at?Math.max(0,Math.floor(now/1000-active.started_at)):0;
   return <section className="queue-activity" aria-label="Generation status">
     {active||waiting||state.paused||error?<div className="queue-activity-main">

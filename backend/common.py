@@ -156,7 +156,9 @@ class VideoRequest(BaseModel):
     # applies each family's own size, frame and pixel-count rules.
     width: int = Field(default=1344, ge=256, le=1536)
     height: int = Field(default=768, ge=256, le=1536)
-    frames: int = Field(default=124, ge=22, le=4322)  # over one pass of the model: made in parts (long_create), up to 3 minutes
+    # Over one pass of the model: made in parts (long_create), up to 10 minutes (a whole song). 14387 is the longest
+    # MiniMax H3 length (17n+5) within 10 minutes; the longest LTX 2.5 length (8n+1) under it is 14385.
+    frames: int = Field(default=124, ge=22, le=14387)
     seed: int = Field(default=0, ge=0, le=2147483647)
     randomize_seed: bool = True
     quality: Literal['standard', 'turbo'] | None = None
@@ -165,6 +167,8 @@ class VideoRequest(BaseModel):
     audio: bool = True
     # The user's own soundtrack (an uploaded audio file): the video is made to it and it is the video's sound.
     audio_guide: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}\.(wav|mp3|m4a|flac|ogg)$')
+    # The length of the video follows the length of that file (the page's choice, kept so a restored job shows it).
+    audio_length: bool = True
     enhance: bool = False
     output_dir: str = str(VIDEOS_DIR)
     loras: list[LoraChoice] = Field(default_factory=list)
@@ -364,6 +368,14 @@ def resolve_audio(audio_id: str) -> Path:
     if path.suffix.lower() not in {'.mp3', '.wav', '.m4a', '.flac', '.ogg'}:
         raise ValueError('Unsupported audio file.')
     return path
+
+
+def resolve_audio_guide(audio_id: str) -> Path:
+    """The file under Your audio (a request's audio_guide), named as the page names it when it is missing."""
+    try:
+        return resolve_audio(audio_id)
+    except ValueError:
+        raise ValueError('Your audio was not found. Add it again.') from None
 
 
 def model_status() -> dict:

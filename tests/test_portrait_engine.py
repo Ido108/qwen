@@ -175,5 +175,62 @@ class PortraitInputTests(unittest.TestCase):
                 self.assertEqual(engine.client.post.call_count, 4)
 
 
+class PortraitWorkerTests(unittest.TestCase):
+    def run_job(self, kind, data):
+        """Run a job with a stand-in engine; returns what happened in order."""
+        from backend import portrait_worker
+        events = []
+
+        class Engine:
+            def __init__(self, directory):
+                pass
+
+            def __enter__(self):
+                events.append(('engine', sorted(path.relative_to(data).as_posix() for path in data.rglob('*'))))
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def run(self, fields, update):
+                return {'stats': {}}
+
+            def output(self, result):
+                return data / 'result.mp4'
+
+        request = {'kind': kind, 'output_dir': str(data / 'output')}
+        with patch.object(portrait_engine, 'ENGINE_DATA', data), patch.object(portrait_engine, 'Engine', Engine), \
+                patch.object(portrait_engine, 'ensure', lambda update, request: events.append(('ensure',))), \
+                patch.object(portrait_engine, 'move_output', lambda output, destination: destination), \
+                patch.object(portrait_worker, 'fields', lambda *args: {}), patch.object(portrait_worker, 'finish_video'), \
+                patch.object(portrait_worker, 'write_json'):
+            portrait_worker.run(request, {'id': 'sample-job'}, data, lambda **values: events.append(('update', values)))
+        return events
+
+    def test_lip_sync_and_face_restore_do_not_promise_a_preview(self):
+        """Only the animation engines write preview frames; the result panel must not wait for one."""
+        for kind, unavailable in (('lipsync', True), ('face-restore', True), ('animate', False)):
+            with tempfile.TemporaryDirectory() as temporary:
+                events = self.run_job(kind, Path(temporary))
+            told = [event for event in events if event[0] == 'update' and 'preview_unavailable' in event[1]]
+            self.assertEqual(told, [('update', {'preview_unavailable': True})] if unavailable else [], kind)
+            if unavailable:
+                # Before the tools are installed or started, so the panel is right from the first moment.
+                self.assertEqual(events[0], told[0])
+
+    def test_work_folders_of_a_stopped_lip_sync_job_are_removed_before_the_next_job(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data = Path(temporary)
+            for name in ('jobs/old/lip-abc/results/v15/00000001.png', 'jobs/old/lip-abc/video.mkv',
+                         'jobs/older/tbdub-xyz/audio.wav', 'jobs/old/status.json', 'jobs/old/tbdub-input.mp4',
+                         'jobs/old/lip-notes.txt', 'uploads/lip-sync.mp4'):
+                (data / name).parent.mkdir(parents=True, exist_ok=True)
+                (data / name).write_bytes(b'data')
+            events = self.run_job('lipsync', data)
+        self.assertEqual(dict(event for event in events if event[0] == 'engine')['engine'],
+                         ['jobs', 'jobs/old', 'jobs/old/lip-notes.txt', 'jobs/old/status.json', 'jobs/old/tbdub-input.mp4',
+                          'jobs/older', 'uploads', 'uploads/lip-sync.mp4'])
+
+
 if __name__ == '__main__':
     unittest.main()

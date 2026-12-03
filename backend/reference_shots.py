@@ -169,10 +169,11 @@ def frames_with_person(source_path, clip_start: float, total_frames: int, faces,
 
 
 def nearest_grid(frames: int) -> int:
-    """The 17k+5 length nearest to frames (at least 22): a shot is resampled to it, not padded."""
-    up = grid_length(max(22, frames))
-    down = up - 17
-    return down if down >= 22 and frames - down < up - frames else up
+    """The 17k+5 length a shot is made at: the nearest one that holds all its frames (at least 22). The shot is
+    resampled to it, not padded. A shorter length made the shot with fewer frames, and the way back to the shot's
+    length showed frames twice (2026-12-03: a 113-frame shot made as 107 frames had 6 frozen frames, and after a
+    join the first frame repeated the last frame of the part before)."""
+    return grid_length(max(22, frames))
 
 
 def resample_frames(frames, length: int):
@@ -229,7 +230,11 @@ def swap_by_shot(request, prompt, images, progress, generate, preview_directory=
     # The people chosen for replacement (chosen_faces); a shot without any of them keeps its source frames.
     chosen = images.get('chosen_faces') or []
     images = {name: value for name, value in images.items() if name != 'chosen_faces'}
-    plan = [(start, end, end - start >= 5 and has_face(source[start:end]) and (not chosen or has_person(source[start:end], chosen)))
+    # A part of a long video is read to a 17k+5 length, up to 16 frames past its own end (used_frames). A shot that
+    # starts there is not in the video: it keeps its source frames and gets no pass (it took a 22-frame pass).
+    used = int(request.get('used_frames') or 0)
+    plan = [(start, end, (not used or start < used) and end - start >= 5 and has_face(source[start:end])
+             and (not chosen or has_person(source[start:end], chosen)))
             for start, end in shots]
     swapped = [shot for shot in plan if shot[2]]
     if (len(shots) == 1 or not swapped) and not (chosen and len(swapped) < len(shots)):
@@ -253,7 +258,7 @@ def swap_by_shot(request, prompt, images, progress, generate, preview_directory=
             if values.get('stage') == 'generating':
                 values['step'] = values.get('step', 0) + offset
             progress(**values)
-        # The shot is resampled evenly to the nearest 17k+5 length and the result back to the shot's length. Padded
+        # The shot is resampled evenly up to its 17k+5 length and the result back to the shot's length. Padded
         # with its last frame repeated, the model spread the motion over the frozen end: a 125-frame walk padded to
         # 141 came out 9 to 13 frames behind its source in four runs (2026-12-02); shots padded by 5 or 6 frames kept
         # time. The FaceSwap author's preprocessor never pads either.

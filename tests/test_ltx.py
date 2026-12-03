@@ -153,3 +153,152 @@ class LtxTests(unittest.TestCase):
                 self.assertIn(expected,models.transfer['message'])
                 # The token saved in the app is the one the download sends
                 self.assertEqual(access.call_args.kwargs['token'],token)
+
+
+class _Engine:
+    """Stands in for video_engine: no model runs. It records what the encoder and each part were given."""
+
+    def __init__(self, fail_part=None):
+        import torch
+        self.torch, self.fail_part = torch, fail_part
+        self.encoders, self.prepared, self.encoded, self.parts, self.events, self.left_in_memory = 0, [], [], [], [], []
+        self.last = None
+        engine = self
+
+        class Encoder:
+            def __init__(self, progress):
+                engine.encoders += 1
+
+            def prepare(self, request, prompt, images):
+                engine.prepared.append((request['frames'], images.get('audio_guide')))
+                return {'frames': request['frames'], 'number': len(engine.prepared)}
+
+            def encode_all(self, units):
+                engine.encoded.append([(unit['part'], unit['parts']) for unit in units])
+                return [f"positive {unit['number']}" for unit in units]
+
+        self.ReferenceEncoder = Encoder
+
+    def generate(self, request, prompt, images, progress, preview_directory=None):
+        import weakref
+        number = len(self.parts) + 1
+        if self.last is not None:
+            self.left_in_memory.append(self.last() is not None)
+        if number == self.fail_part:
+            raise RuntimeError('This part failed.')
+        self.events.append(('generate', number))
+        self.parts.append({'frames': request['frames'], 'positive': images.get('precomputed_positive'), 'tail': images.get('continuity_guide')})
+        frames = self.torch.stack([self.torch.full((32, 32, 3), number / 10 + i / 10000) for i in range(request['frames'])])
+        self.last = weakref.ref(frames)
+        return frames, {'waveform': self.torch.ones(1, 2, round(request['frames'] / 24 * 8000)), 'sample_rate': 8000}
+
+
+class Ref2vaPartsTests(unittest.TestCase):
+    """Character reference with MiniMax H3 Ref2VA, longer than one pass: 481 frames are 2 parts of 243."""
+
+    def make(self, folder, engine, **extra):
+        from PIL import Image
+        from backend import ltx_worker, video_engine, long_faceswap
+        settings = MultiReferenceRequest(model_id='h3-ref-turbo-int8', prompt='Image 1 waves.', reference_images=['a.png'],
+                                         frames=481, output_dir=folder, **extra)
+        add = long_faceswap.Mp4PartWriter.add
+
+        def recorded(writer, frames):
+            engine.events.append(('write', len(frames)))
+            return add(writer, frames)
+
+        with patch.object(video_engine, 'generate', engine.generate), \
+             patch.object(video_engine, 'ReferenceEncoder', engine.ReferenceEncoder), \
+             patch.object(long_faceswap.Mp4PartWriter, 'add', recorded):
+            return ltx_worker.run_ref2va(settings, {'pic1': Image.new('RGB', (32, 32))}, {}, lambda **values: None,
+                                         Path(folder), Path(folder) / 'out.mp4')
+
+    def test_each_part_is_written_when_it_is_made_and_the_references_are_encoded_once(self):
+        import av
+        engine = _Engine()
+        with tempfile.TemporaryDirectory() as folder:
+            frames, audio, prompt, written = self.make(folder, engine)
+            with av.open(str(Path(folder) / 'out.mp4')) as media:
+                saved = sum(1 for _ in media.decode(video=0))
+            self.assertEqual(sorted(path.name for path in Path(folder).iterdir()), ['out.mp4'])
+        count, first, size = written
+        self.assertIsNone(frames)  # nothing is left for the caller to save
+        self.assertEqual((count, saved, size), (481, 481, (32, 32)))
+        self.assertAlmostEqual(float(first[0, 0, 0]), 0.1, places=5)
+        # Part 1 is in the file before part 2 is made, and its frames do not wait in memory for the end. Only its
+        # last 5 frames wait: they are written as the join, a move to part 2's own version of them.
+        self.assertEqual(engine.events, [('generate', 1), ('write', 238), ('generate', 2), ('write', 5), ('write', 238)])
+        self.assertEqual(engine.left_in_memory, [False])
+        # One load of the encoders for the whole video: every part runs from the same ready conditioning.
+        self.assertEqual((engine.encoders, [frames for frames, _ in engine.prepared], engine.encoded), (1, [243], [[(1, 2)]]))
+        self.assertEqual([(part['frames'], part['positive']) for part in engine.parts], [(243, 'positive 1'), (243, 'positive 1')])
+        # Part 2 continues the last 5 frames part 1 kept.
+        self.assertIsNone(engine.parts[0]['tail'])
+        self.assertEqual([round(float(frame[0, 0, 0]), 4) for frame in engine.parts[1]['tail']], [0.1238, 0.1239, 0.124, 0.1241, 0.1242])
+        self.assertEqual((audio['sample_rate'], audio['waveform'].shape[-1]), (8000, round(481 / 24 * 8000)))
+
+    def test_each_part_is_prepared_with_its_own_piece_of_the_users_audio(self):
+        import torch
+        from backend import ltx_worker, reference_media
+        # A soundtrack whose sample value is its own time in seconds, at 24000 samples per second (1000 per frame).
+        guide = {'waveform': (torch.arange(481 * 1000) / 24000).floor().view(1, 1, -1).repeat(1, 2, 1), 'sample_rate': 24000}
+        engine = _Engine()
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.object(ltx_worker, 'resolve_audio_guide', return_value=Path(folder) / 'song.wav'), \
+             patch.object(reference_media, 'read_audio', return_value=guide):
+            frames, audio, prompt, written = self.make(folder, engine, audio_guide='a' * 32 + '.wav')
+        self.assertIs(audio, guide)  # the user's file itself is the sound
+        self.assertEqual(written[0], 481)
+        # Part 2 renders from frame 238 (it starts with the 5 frames it continues), 9.9 s into the soundtrack.
+        self.assertEqual([round(float(piece['waveform'][0, 0, 0])) for _, piece in engine.prepared], [0, 9])
+        self.assertEqual((engine.encoders, engine.encoded), (1, [[(1, 2), (2, 2)]]))
+        self.assertEqual([part['positive'] for part in engine.parts], ['positive 1', 'positive 2'])
+
+    def test_a_failed_part_leaves_no_unfinished_file_in_the_output_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(RuntimeError, 'This part failed.'):
+                self.make(folder, _Engine(fail_part=2))
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_the_job_of_a_video_in_parts_reports_the_written_file(self):
+        from PIL import Image
+        from backend import ltx_worker, video_engine
+        engine, status = _Engine(), {}
+        with tempfile.TemporaryDirectory() as folder:
+            picture = Path(folder) / 'a.png'
+            Image.new('RGB', (32, 32)).save(picture)
+            job_folder = Path(folder) / 'job'; job_folder.mkdir()
+            output = Path(folder) / 'videos'; output.mkdir()
+            request = MultiReferenceRequest(model_id='h3-ref-turbo-int8', prompt='Image 1 waves.', reference_images=['a.png'],
+                                            frames=481, output_dir=str(output)).model_dump()
+            with patch.object(video_engine, 'generate', engine.generate), \
+                 patch.object(video_engine, 'ReferenceEncoder', engine.ReferenceEncoder), \
+                 patch.object(ltx_worker, 'resolve_image', return_value=picture), \
+                 patch('torch.cuda.is_available', return_value=True), patch('torch.set_num_threads'):
+                ltx_worker.run(request, {'id': 'c' * 32, 'started_at': 0}, job_folder, lambda **values: status.update(values))
+            self.assertEqual(sorted(path.suffix for path in output.iterdir()), ['.json', '.mp4'])
+            self.assertTrue(Path(status['output_path']).is_file())
+            self.assertTrue((job_folder / 'poster.png').is_file())
+        self.assertEqual((status['status'], status['frames'], status['duration_seconds'], status['width'], status['height'], status['has_audio']),
+                         ('succeeded', 481, round(481 / 24, 3), 32, 32, True))
+
+
+class FrameLimitTests(unittest.TestCase):
+    def test_the_longest_video_the_server_takes_is_a_length_minimax_h3_makes(self):
+        from pydantic import ValidationError
+        from backend.common import VideoRequest
+
+        def longest(make):
+            for frames in range(14500, 14300, -1):
+                try:
+                    make(frames)
+                    return frames
+                except ValidationError:
+                    pass
+
+        # A followed audio of 10 minutes or more asks for the longest length: it has to be on the 17n+5 grid.
+        self.assertEqual(longest(lambda frames: VideoRequest(prompt='Scene', frames=frames)), 14387)
+        self.assertEqual(longest(lambda frames: MultiReferenceRequest(prompt='Scene', reference_images=['a.png'], frames=frames)), 14387)
+        self.assertEqual(14387 % 17, 5)
+        request = MultiReferenceRequest(model_id='h3-ref-turbo-int8', prompt='Scene', reference_images=['a.png'], frames=14387, width=768, height=448)
+        self.assertIn('h3-ref-turbo-int8', required_ltx(request))

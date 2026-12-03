@@ -59,5 +59,36 @@ class RepairRequestTests(unittest.TestCase):
         self.assertIsNone(self.queued[2].repair_of)
 
 
+class RepairPartLengthTests(unittest.TestCase):
+    """The real queue step of a repair; only the queue itself is replaced, so no model runs."""
+
+    def test_a_repair_of_a_video_made_before_the_part_length_choice_keeps_its_parts_of_124_frames(self):
+        from backend.long_faceswap import is_long_faceswap
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            video = root / 'original.mp4'; video.write_bytes(b'mp4')
+            # 362 frames in 3 parts of 124, saved with no part_frames (as job 3493b846 of the owner's library).
+            request = {'workflow': 'faceswap', 'model_id': 'h3-ref-turbo-int8', 'source_video': 'e77f93ddcfdb474ba09947d7f596d93e.mp4',
+                       'frames': 362, 'reference_images': ['person.png'], 'prompt': 'the person', 'output_dir': folder}
+            repair = 'f' * 32
+            for job_id, saved, status in ((ORIGINAL, request, {'status': 'succeeded', 'total_parts': 3, 'output_path': str(video)}),
+                                          (repair, {**request, 'repair_of': ORIGINAL, 'repair_from_part': 2}, {'status': 'failed'})):
+                (root / job_id).mkdir()
+                write_json(root / job_id / 'status.json', {'id': job_id, 'kind': 'reference-video', 'seed': 7, 'request': saved, **status})
+            queued = []
+            with patch.object(server, 'JOBS_DIR', root), patch.object(server.cloud, 'settings', return_value={'mode': 'local'}),                  patch.object(server, 'resolve_video', return_value=video), patch.object(server, 'resolve_image', return_value=root / 'person.png'),                  patch.object(server, 'probe_video_duration', return_value=20.0),                  patch.object(server, 'enqueue_locked', side_effect=lambda job, data: queued.append(data)):
+                server.repair_job(ORIGINAL, server.RepairRequest(from_part=2))
+                server.retry_job(repair)
+                server.retry_job(ORIGINAL)
+        # The repair, and a retry of a repair, run in the parts of the original: with the longest pass as the part
+        # length, 362 frames were one pass, and the parts before the repaired one were made again.
+        for data in queued[:2]:
+            self.assertEqual((data['repair_of'], data['repair_from_part'], data['frames'], data['part_frames']), (ORIGINAL, 2, 362, 124))
+            self.assertTrue(is_long_faceswap(data))
+        # A whole video made again gets the longest pass, as every whole video does.
+        self.assertEqual((queued[2]['repair_of'], queued[2]['part_frames']), (None, 362))
+        self.assertFalse(is_long_faceswap(queued[2]))
+
+
 if __name__ == '__main__':
     unittest.main()

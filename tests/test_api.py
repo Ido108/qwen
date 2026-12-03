@@ -225,6 +225,28 @@ class AppTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_audio('../voice.wav')
 
+    def test_a_missing_file_under_your_audio_is_named_as_the_page_names_it(self):
+        from backend import server
+        from backend.common import resolve_audio, resolve_audio_guide
+        missing = 'a' * 32 + '.wav'
+        # A voice reference keeps its own text.
+        with self.assertRaisesRegex(ValueError, 'Voice reference not found'):
+            resolve_audio(missing)
+        with self.assertRaisesRegex(ValueError, 'Your audio was not found. Add it again.'):
+            resolve_audio_guide(missing)
+        with tempfile.TemporaryDirectory() as folder:
+            image = Path(folder) / 'a.png'; image.write_bytes(png())
+            video = Path(folder) / 'source.mp4'; video.write_bytes(b'mp4')
+            with patch.object(server, 'resolve_image', return_value=image), patch.object(server, 'resolve_video', return_value=video),                  patch.object(server, 'probe_video_duration', return_value=20.0),                  patch.object(server, 'enqueue_locked', side_effect=AssertionError('A job with a missing file was queued')):
+                answers = [self.client.post(route, json={**body, 'audio_guide': missing, 'output_dir': folder}, headers=self.headers) for route, body in (
+                    ('/api/video/generate', {'model_id': 'h3-int8', 'prompt': 'A scene'}),
+                    ('/api/reference-video/generate', {'workflow': 'faceswap', 'model_id': 'h3-ref-turbo-int8', 'source_video': 'b' * 32 + '.mp4',
+                                                       'reference_images': ['a.png'], 'prompt': 'the person'}),
+                    ('/api/multi-reference/generate', {'model_id': 'h3-ref-turbo-int8', 'prompt': 'Image 1 waves.', 'reference_images': ['a.png'],
+                                                       'frames': 124}))]
+        for answer in answers:
+            self.assertEqual((answer.status_code, answer.json()['detail']), (400, 'Your audio was not found. Add it again.'))
+
     def test_invalid_batch_leaves_no_partial_files(self):
         before = set(UPLOADS_DIR.iterdir())
         response = self.client.post('/api/uploads', files=[('files',('a.png',png(),'image/png')),('files',('bad.png',b'not an image','image/png'))], headers=self.headers)
@@ -398,6 +420,44 @@ class AppTests(unittest.TestCase):
             self.assertEqual(self.client.post(f'/api/jobs/{job_id}/reuse',headers=self.headers).status_code,404)
         finally:
             (directory/'status.json').unlink();directory.rmdir();output.unlink()
+
+    def test_a_stopped_video_in_parts_leaves_no_unfinished_file_in_the_output_folder(self):
+        """Stop kills the worker, so the worker cannot remove <name>.video.mp4 itself; the file can still be locked
+        for a moment after the kill."""
+        from collections import deque
+        from backend import server
+        job_id = 'c' * 32
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder) / 'jobs' / job_id; directory.mkdir(parents=True)
+            videos = Path(folder) / 'videos'; videos.mkdir()
+            unfinished = videos / '2026-12-03_10-00-00_cccccccc.video.mp4'
+            kept = [videos / '2026-12-03_09-00-00_cccccccc.mp4', videos / '2026-12-03_09-30-00_dddddddd.video.mp4', videos / 'holiday.video.mp4']
+            for file in kept:
+                file.write_bytes(b'video')
+            request = {'kind': 'multi-reference', 'execution': 'local', 'output_dir': str(videos)}
+            write_json(directory / 'request.json', request)
+            write_json(directory / 'status.json', {'id': job_id, 'kind': 'multi-reference', 'status': 'running', 'request': request})
+            held = []
+
+            class Worker:
+                def wait(self):
+                    held.append(unfinished.open('wb'))
+                    threading.Timer(0.4, held[0].close).start()
+                    server.cancelled_jobs.add(job_id)
+                    return 1
+
+            with patch.multiple(server, JOBS_DIR=Path(folder) / 'jobs', active_job=job_id, active_process=None, active_remote=None,
+                                cancelled_jobs=set(), recent_jobs=deque(), image_idle_since=0.0, prepare_job_models=Mock(),
+                                save_queue_locked=Mock(), start_next_locked=Mock()),                  patch.object(server.image_worker, 'close'), patch.object(server.subprocess, 'Popen', return_value=Worker()):
+                server.run_job(job_id)
+            self.assertEqual(read_json(directory / 'status.json')['status'], 'cancelled')
+            self.assertFalse(unfinished.exists(), 'the unfinished video file is removed')
+            self.assertEqual([file.exists() for file in kept], [True, True, True])
+            # A job with no output folder is left alone, and so are the files of a job that succeeded.
+            server.remove_unfinished_video(job_id, {'status': 'failed', 'request': {}})
+            unfinished.write_bytes(b'video')
+            server.remove_unfinished_video(job_id, {'status': 'succeeded', 'request': request})
+            self.assertTrue(unfinished.exists())
 
     def test_original_png_download_and_metadata(self):
         job_id='a'*32

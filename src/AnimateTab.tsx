@@ -27,8 +27,8 @@ function load():Draft{
   }catch{return blank();}
 }
 
-export function AnimateTab({api,token,visible,models,videoInput,audioInput,onSendVideo,onQueued,restoreRequest,library}:{
-  api:Api;token:string;visible:boolean;models:ModelState|null;videoInput:VideoInput|null;audioInput:{audio:AudioUpload;key:number}|null;onSendVideo:SendVideo;onQueued:()=>void;
+export function AnimateTab({api,token,visible,models,videoInput,audioInput,onSendVideo,queueActive,onQueued,restoreRequest,library}:{
+  api:Api;token:string;visible:boolean;models:ModelState|null;videoInput:VideoInput|null;audioInput:{audio:AudioUpload;key:number}|null;onSendVideo:SendVideo;queueActive:boolean;onQueued:()=>void;
   restoreRequest:{job:SavedJob;key:number}|null;library:{people:Person[];onPeople:()=>void;results:{id:string;request:{prompt:string}}[]};
 }){
   const [draft,setDraft]=useState<Draft>(load),[video,setVideo]=useState<UploadedVideo|null>(null),[uploading,setUploading]=useState(false),[submitting,setSubmitting]=useState(false);
@@ -95,7 +95,7 @@ export function AnimateTab({api,token,visible,models,videoInput,audioInput,onSen
       <div className="vs-action-row"><span className="vs-summary">{!draft.image?'Add a picture':!video?'Add a driving video':audioMissing?'Select the audio':'Ready'}<small>Local GPU</small></span>
         {run.busy?<button className="text-button" onClick={run.stop}>{run.job?.status==='queued'?'Remove from queue':'Stop this job'}</button>:null}
         <button className="button secondary" disabled={!ready||submitting} onClick={()=>add(true)} title="The first 3 seconds">Preview 3 s</button>
-        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={()=>add(false)}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}{run.busy?'Add to queue':'Generate video'}</button></div>
+        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={()=>add(false)}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}{run.busy||queueActive?'Add to queue':'Generate video'}</button></div>
     </div></div>
     <section className="panel vs-result"><VideoOutput job={run.job} result={run.result} busy={run.busy} clock={run.clock} models={models} onSendVideo={onSendVideo} frames/>
       {framing?<details className="disclosure portrait-framing"><summary>Crop preview</summary>

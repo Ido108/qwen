@@ -26,7 +26,7 @@ export function PortraitFields({groups,settings,onChange,prefix,skip=[]}:{groups
   return <>
     {main.map(group=><section key={group.title} className="panel vs-panel portrait-panel"><div className="section-heading"><h2>{group.title}</h2></div><PortraitGroupFields group={group} settings={settings} onChange={onChange} prefix={prefix}/></section>)}
     {advanced.length?<details className="disclosure portrait-advanced"><summary>Advanced settings <small className="summary-hint">{values}</small></summary><div className="details-body">
-      {advanced.map(group=><div key={group.title} className="portrait-advanced-group"><h3>{group.title}</h3><PortraitGroupFields group={group} settings={settings} onChange={onChange} prefix={prefix}/></div>)}
+      {advanced.map(group=><div key={group.title} className="portrait-advanced-group">{advanced.length>1?<h3>{group.title}</h3>:null}<PortraitGroupFields group={group} settings={settings} onChange={onChange} prefix={prefix}/></div>)}
     </div></details>:null}
   </>;
 }

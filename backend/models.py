@@ -262,7 +262,7 @@ def required_video(request):
             ids.append('ltx25-spatial-upscaler')
         return list(dict.fromkeys(ids+video_loras(item,request)+video_rewriters(request)))
     if request.frames%17!=5:
-        raise ValueError('MiniMax H3 uses 17n+5 frames. Choose a duration from the list.')
+        raise ValueError('Choose a supported video duration.')
     if request.width>1344 or request.height>1344 or request.width*request.height>1344*768:
         raise ValueError('The video size must not exceed 1344 × 768 pixels.')
     ids=[item['id'],*item['dependencies']]

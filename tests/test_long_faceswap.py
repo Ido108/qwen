@@ -382,9 +382,14 @@ class FaceGuardTests(unittest.TestCase):
         self.assertEqual(made, [(124, 100, 'positive-1', False), (124, 100, 'positive-2', False),
                                 (124, 100, 'positive-4', True), (175, 100, 'positive-3', False)])
         self.assertEqual([u['part_retries'] for u in updates if 'part_retries' in u], [1])
-        # The log says which part was made again and which check did not hold.
+        # The log says which part was made again, which try comes and which check did not hold.
         self.assertEqual([u['part_retry'] for u in updates if 'part_retry' in u],
-                         [{'part': 2, 'face_kept': False, 'scene_change': 0.0, 'timing_lag': 0}])
+                         [{'part': 2, 'attempt': 2, 'face_kept': False, 'scene_kept': True, 'timing_kept': True,
+                           'scene_change': 0.0, 'timing_lag': 0}])
+        # It says so when the part is sent back, before the part is prepared again.
+        sent_back = next(i for i, u in enumerate(updates) if 'part_retry' in u)
+        prepared_again = [i for i, u in enumerate(updates) if u.get('stage') == 'preparing_parts' and u['preparing_part'] == 2][-1]
+        self.assertLess(sent_back, prepared_again)
 
     def test_a_part_that_is_lost_twice_is_not_made_a_third_time(self):
         made = []
@@ -569,7 +574,7 @@ class SeamTests(unittest.TestCase):
         self.assertTrue(all(a < b for a, b in zip(seam, seam[1:])), seam)
         self.assertTrue(0.2 < seam[0] < 0.35 and 0.45 < seam[-1] < 0.6, seam)
 
-    def test_a_part_that_started_from_the_part_before_joins_with_no_morph(self):
+    def test_a_part_that_started_from_the_part_before_joins_with_a_morph_too(self):
         import av
         import torch
         from PIL import Image
@@ -595,13 +600,15 @@ class SeamTests(unittest.TestCase):
                 with av.open(str(destination)) as container:
                     return [float(frame.to_ndarray(format='rgb24').mean()) / 255 for frame in container.decode(container.streams.video[0])]
 
-        # Part 2 started from the last frames of part 1: frames 119-123 are part 1's own, then part 2 goes on.
+        # Part 2 started from the last frames of part 1 and rendered its own version of them: frames 119-123 go from
+        # part 1's version to part 2's version, then part 2 goes on.
         continued = levels()
         self.assertEqual(len(continued), 243)
-        for frame in continued[119:124]:
-            self.assertAlmostEqual(frame, 0.2, delta=0.02)
+        seam = continued[119:124]
+        self.assertTrue(0.2 < seam[0] < 0.35 and 0.45 < seam[-1] < 0.6, seam)
+        self.assertTrue(all(a < b for a, b in zip(seam, seam[1:])), seam)
         self.assertAlmostEqual(continued[124], 0.6, delta=0.03)
-        # Parts made on their own: the 5 seam frames go from part 1's version to part 2's version.
+        # Parts made on their own join the same way.
         apart = levels(long_parts='follow')[119:124]
         self.assertTrue(0.2 < apart[0] < 0.35 and 0.45 < apart[-1] < 0.6, apart)
 
@@ -827,6 +834,10 @@ class OtherSceneTests(unittest.TestCase):
         # The same change with no cut in the source (one shot that zooms, 2026-12-03) is one scene: part 2 follows
         # part 1 and starts from its last frames.
         self.assertEqual(run([]), (True, True, True))
+        # A cut inside part 2 (frame 180, too far from the border at 124 to move it there) counts as well: the part,
+        # all of it in the other place here, gets neither the frame of part 1 nor the follow sentence. It has no cut
+        # at its start, so it still starts from the last frames of part 1.
+        self.assertEqual(run([180]), (False, True, False))
 
 
 class CutPlanTests(unittest.TestCase):
@@ -891,4 +902,349 @@ class ChosenPersonTests(unittest.TestCase):
         self.assertAlmostEqual(levels[60], 0.2, delta=0.02)    # part 1: the source
         self.assertAlmostEqual(levels[180], 0.8, delta=0.02)   # part 2: made
         self.assertAlmostEqual(levels[300], 0.2, delta=0.02)   # part 3: the source
+
+
+class JoinTests(unittest.TestCase):
+    """What a part takes from the part before it, and which frames the checks of a part look at."""
+
+    REQUEST = {'kind': 'reference-video', 'workflow': 'faceswap', 'steps': 8, 'source_start_seconds': 0, 'source_audio': False,
+               'output_audio': 'mute', 'width': 16, 'height': 16, 'reference_images': ['a.png'], 'seed': 100}
+
+    def swap(self, request, generate, read_frames=None, patches=(), encoder=None, updates=None, written=None):
+        """swap_long with a flat source, one shot per part and no file written; written collects the frames of the
+        video in order."""
+        import torch
+        from contextlib import ExitStack
+        from PIL import Image
+        from backend import long_faceswap
+
+        class Writer:
+            def __init__(self, destination):
+                self.frames, self.size = 0, (request['width'], request['height'])
+
+            def add(self, frames):
+                self.frames += frames.shape[0]
+                if written is not None:
+                    written.append(frames.clone())
+
+            def finish(self, audio):
+                pass
+
+        def flat(path, count, start_seconds, end_seconds, progress=None):
+            return torch.full((count, request['height'], request['width'], 3), 0.5)
+
+        with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
+            for patch in (mock.patch('backend.reference_media.read_frames', read_frames or flat),
+                          mock.patch('backend.reference_shots.shot_bounds', lambda frames: [(0, frames.shape[0])]),
+                          mock.patch.object(long_faceswap, 'Mp4PartWriter', Writer),
+                          mock.patch.object(long_faceswap, '_save_part', lambda *a: None),
+                          mock.patch.object(long_faceswap, 'face_lost', lambda *a, **k: False), *patches):
+                stack.enter_context(patch)
+            references = {'ref_image_1': Image.new('RGB', (8, 8), 'blue')} if request.get('reference_images') else {}
+            return long_faceswap.swap_long(request, 'Faceswap', references, Path('source.mp4'),
+                                           lambda **values: updates.append(values) if updates is not None else None,
+                                           generate, Path(folder) / 'out.mp4', encoder=encoder)[0]
+
+    @staticmethod
+    def picked(frames, reference):
+        from PIL import Image
+        return Image.new('RGB', (8, 8), 'red'), 40, 0.7
+
+    def test_parts_start_from_the_part_before_also_when_no_frame_of_part_1_is_picked(self):
+        from backend import long_faceswap
+        made = []
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            made.append(('continuity_guide' in images, 'ref_image_2' in images, prompt))
+            return images['source_video'].clone(), None
+
+        def no_face(frames, reference):
+            return None
+
+        def broken(frames, reference):
+            raise RuntimeError('no face model')
+
+        later = 'Faceswap' + long_faceswap.QUALITY_PROMPT
+        for pick in (no_face, broken):
+            made.clear()
+            self.assertEqual(self.swap({**self.REQUEST, 'frames': 400}, generate,
+                                       patches=[mock.patch.object(long_faceswap, 'best_reference_frame', pick)]), 400)
+            # The later parts keep the input image alone, and each one still starts from the last frames of the part
+            # before it, with the prompt that goes with that start.
+            self.assertEqual(made, [(False, False, 'Faceswap'), (True, False, later), (True, False, later)])
+
+    def test_a_continued_part_that_only_runs_off_time_keeps_its_start_and_gets_the_next_seed(self):
+        import torch
+        from backend import long_faceswap
+        made, written, updates, lags = [], [], [], iter([0, -9, 0])
+
+        def read_frames(path, count, start_seconds, end_seconds, progress=None):
+            return torch.full((count, 16, 16, 3), 0.2 if start_seconds == 0 else 0.6)
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            made.append((request['seed'], 'continuity_guide' in images))
+            return images['source_video'].clone(), None
+
+        self.swap({**self.REQUEST, 'frames': 243}, generate, read_frames, updates=updates, written=written, patches=[
+            mock.patch.object(long_faceswap, 'best_reference_frame', self.picked),
+            mock.patch.object(long_faceswap, 'timing_lag', lambda made_frames, source: next(lags))])
+        # The first try of part 2 ends 9 frames behind its source: once more from the same last frames of part 1, with
+        # the next seed.
+        self.assertEqual(made, [(100, False), (100, True), (101, True)])
+        self.assertEqual([u['part_retry']['timing_lag'] for u in updates if 'part_retry' in u], [-9])
+        levels = torch.cat(written).mean(dim=(1, 2, 3)).tolist()
+        self.assertEqual(len(levels), 243)
+        # The join goes from part 1's version of frames 119 to 123 to part 2's version, and part 2 goes on after them.
+        seam = levels[119:124]
+        self.assertTrue(0.2 < seam[0] < 0.35 and 0.45 < seam[-1] < 0.6 and all(a < b for a, b in zip(seam, seam[1:])), seam)
+        self.assertAlmostEqual(levels[124], 0.6, delta=0.01)
+
+    def test_the_look_match_of_a_continued_part_comes_in_over_its_first_second(self):
+        import torch
+        from backend import long_faceswap
+
+        def apply(matcher, frames, source):
+            # Part 1 sets the look; the match moves every later part down by 0.1.
+            if matcher.reference is None:
+                matcher.reference = True
+                return frames
+            return frames - 0.1
+
+        def levels(part_2):
+            written = []
+
+            def generate(request, prompt, images, progress, preview_directory=None):
+                return torch.full_like(images['source_video'], part_2 if 'continuity_guide' in images else 0.4), None
+
+            self.swap({**self.REQUEST, 'frames': 243}, generate, written=written, patches=[
+                mock.patch.object(long_faceswap, 'best_reference_frame', self.picked),
+                mock.patch.object(long_faceswap.LookMatcher, 'apply', apply),
+                mock.patch.object(long_faceswap, 'SCENE_LIMIT', 1e9)])
+            return torch.cat(written).mean(dim=(1, 2, 3)).tolist()
+
+        # Part 2 goes on from the last frames of part 1 at their level (0.4), and the match moves it to 0.3: the move
+        # comes in over 24 frames, with no step between the seam (119 to 123, part 1's frames) and frame 124.
+        eased = levels(0.4)
+        for level in eased[119:125]:
+            self.assertAlmostEqual(level, 0.4, places=4)
+        self.assertLess(max(abs(b - a) for a, b in zip(eased, eased[1:])), 0.005)
+        self.assertAlmostEqual(eased[136], 0.35, places=3)
+        # From one second on the part is at the matched level, the frames a next part would start from included.
+        for level in eased[148:]:
+            self.assertAlmostEqual(level, 0.3, places=4)
+        # Part 2 came out lighter (0.5) than the frames it was given, and the match brings it back to them: the whole
+        # part is matched from its first frame.
+        for level in levels(0.5)[119:]:
+            self.assertAlmostEqual(level, 0.4, places=4)
+
+    def test_a_part_in_another_place_is_found_when_every_part_is_prepared_before_part_1_is_made(self):
+        import torch
+        from backend import long_faceswap
+        updates, written = [], []
+
+        class Encoder:
+            def prepare(self, request, prompt, images):
+                return {'frames': request['frames']}
+
+            def encode_all(self, units):
+                return ['positive'] * len(units)
+
+        def read_frames(path, count, start_seconds, end_seconds, progress=None):
+            frames = torch.full((count, 64, 64, 3), 0.2)
+            if start_seconds > 0:
+                frames[:, :, 32:] = 0.9  # another place after a cut
+            return frames
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            return images['source_video'] + 0.05, None
+
+        # Two input images: no part follows a frame of part 1, so all parts are prepared in one go.
+        self.swap({**self.REQUEST, 'frames': 243, 'width': 64, 'height': 64, 'reference_images': ['a.png', 'b.png']}, generate,
+                  read_frames, encoder=Encoder(), updates=updates, written=written,
+                  patches=[mock.patch.object(long_faceswap, 'source_cuts', lambda *a, **k: [119])])
+        self.assertEqual([u['other_scene_parts'] for u in updates if 'other_scene_parts' in u], [[2]])
+        # A part in another place is not matched to the look of part 1: it stays as it was made.
+        self.assertAlmostEqual(float(torch.cat(written)[119:].mean()), 0.6, places=3)
+
+    def repair(self, cuts, read_frames, generate, updates=None):
+        """A repair from part 2 of a 400-frame video of three parts (124, 119 and 157 frames)."""
+        import json
+        import torch
+        from backend import long_faceswap
+        from backend.video_worker import save_mp4
+        with tempfile.TemporaryDirectory() as folder:
+            jobs = Path(folder) / 'jobs'
+            (jobs / ('a' * 32)).mkdir(parents=True)
+            save_mp4(Path(folder) / 'original.mp4', torch.full((400, 64, 64, 3), 0.2), None)
+            parts = [{'index': index + 1, 'start_seconds': start / 24, 'end_seconds': end / 24}
+                     for index, (start, end) in enumerate(((0, 124), (124, 243), (243, 400)))]
+            (jobs / ('a' * 32) / 'status.json').write_text(json.dumps({
+                'status': 'succeeded', 'output_path': str(Path(folder) / 'original.mp4'), 'has_audio': False, 'total_parts': 3,
+                'parts': parts, 'request': {'frames': 400}}), encoding='utf-8')
+            request = {**self.REQUEST, 'frames': 400, 'width': 64, 'height': 64, 'repair_of': 'a' * 32, 'repair_from_part': 2}
+            return self.swap(request, generate, read_frames, updates=updates, patches=[
+                mock.patch('backend.common.JOBS_DIR', jobs),
+                mock.patch.object(long_faceswap, 'source_cuts', lambda *a, **k: cuts),
+                mock.patch.object(long_faceswap, 'best_reference_frame', self.picked)])
+
+    def test_a_repaired_part_in_another_place_is_not_anchored_to_the_kept_part_1(self):
+        import torch
+        seen, updates = [], []
+
+        def read_frames(path, count, start_seconds, end_seconds, progress=None):
+            frames = torch.full((count, 64, 64, 3), 0.2)
+            if start_seconds > 0:
+                frames[:, :, 32:] = 0.9  # another place after the cut at frame 124
+            return frames
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            seen.append(('ref_image_2' in images, 'exactly as in <Picture 2>' in prompt))
+            return images['source_video'].clone(), None
+
+        self.assertEqual(self.repair([124], read_frames, generate, updates), 400)
+        # Parts 2 and 3 are made again in the other place: neither gets the frame of part 1 or the follow sentence.
+        self.assertEqual(seen, [(False, False), (False, False)])
+        self.assertEqual([u['other_scene_parts'] for u in updates if 'other_scene_parts' in u], [[2], [2, 3]])
+
+    def test_a_repair_keeps_a_border_that_the_original_video_has_one_frame_after_its_cut(self):
+        import torch
+        reads, made = [], []
+
+        def read_frames(path, count, start_seconds, end_seconds, progress=None):
+            reads.append(round(start_seconds * 24))
+            return torch.full((count, 64, 64, 3), 0.2)
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            made.append(('continuity_guide' in images, request['frames']))
+            return images['source_video'].clone(), None
+
+        # The original plan has the border of part 2 at frame 124; the cut is read at frame 123.
+        self.assertEqual(self.repair([123], read_frames, generate), 400)
+        # Part 2 is read from its border with no overlap frames, as it was made; part 3 (no cut) starts 5 frames early.
+        self.assertIn(124, reads)
+        self.assertNotIn(119, reads)
+        self.assertIn(238, reads)
+        self.assertEqual(made, [(False, 124), (True, 175)])
+
+    def test_the_checks_of_a_part_look_at_its_own_frames_and_not_at_the_frames_read_past_its_end(self):
+        from backend import long_faceswap
+        made, timed, faces = [], [], []
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            made.append((request['frames'], request['used_frames']))
+            return images['source_video'].clone(), None
+
+        def timing_lag(made_frames, source):
+            timed.append((made_frames.shape[0], source.shape[0]))
+            return 0
+
+        def face_lost(frames, source, reference, count=12):
+            faces.append((frames.shape[0], source.shape[0]))
+            return False
+
+        self.swap({**self.REQUEST, 'frames': 250}, generate, patches=[
+            mock.patch.object(long_faceswap, 'best_reference_frame', lambda frames, reference: None),
+            mock.patch.object(long_faceswap, 'timing_lag', timing_lag),
+            mock.patch.object(long_faceswap, 'face_lost', face_lost)])
+        # Part 2 is frames 124 to 250 and its 5 overlap frames: 131 frames of its own, read and made as 141.
+        self.assertEqual(made, [(124, 124), (141, 131)])
+        self.assertEqual(timed, [(124, 124), (131, 131)])
+        self.assertEqual(faces, [(124, 124), (131, 131)])
+
+
+class PartProgressTests(unittest.TestCase):
+    """What a run in parts reports while it works: a stage for every step of a part, and which parts count as work."""
+
+    REQUEST = JoinTests.REQUEST
+    swap = JoinTests.swap
+    repair = JoinTests.repair
+    picked = staticmethod(JoinTests.picked)
+
+    class Encoder:
+        def prepare(self, request, prompt, images):
+            return {'frames': request['frames']}
+
+        def encode_all(self, units):
+            return ['positive'] * len(units)
+
+    @staticmethod
+    def generate(request, prompt, images, progress, preview_directory=None):
+        return images['source_video'].clone(), None
+
+    def test_the_scan_of_the_source_and_the_check_and_the_save_of_a_part_are_stages(self):
+        from backend import long_faceswap
+        updates = []
+        self.swap({**self.REQUEST, 'frames': 243}, self.generate, updates=updates, patches=[
+            mock.patch.object(long_faceswap, 'best_reference_frame', self.picked)])
+        staged = [u for u in updates if 'stage' in u]
+        # The source is scanned for cuts and people before part 1; then each part starts, is checked and is saved.
+        self.assertEqual([(u['stage'], u['message']) for u in staged], [
+            ('decoding_source', 'Reading the source video…'),
+            ('decoding_source', 'Starting part 1 of 2…'), ('checking_part', 'Checking part 1 of 2…'), ('saving_part', 'Saving part 1 of 2…'),
+            ('decoding_source', 'Starting part 2 of 2…'), ('checking_part', 'Checking part 2 of 2…'), ('saving_part', 'Saving part 2 of 2…'),
+            ('saving', 'Saving MP4…')])
+        self.assertNotIn('part', staged[0])
+        for number in (1, 2):
+            saving = next(i for i, u in enumerate(updates) if u.get('stage') == 'saving_part' and str(number) + ' of 2' in u['message'])
+            self.assertLess(saving, next(i for i, u in enumerate(updates) if u.get('parts_saved') == number))
+
+    def test_part_1_is_saved_before_the_other_parts_are_prepared(self):
+        from backend import long_faceswap
+        updates = []
+        self.swap({**self.REQUEST, 'frames': 400}, self.generate, updates=updates, encoder=self.Encoder(), patches=[
+            mock.patch.object(long_faceswap, 'best_reference_frame', self.picked)])
+        saved = next(i for i, u in enumerate(updates) if u.get('parts_saved') == 1)
+        prepared = [i for i, u in enumerate(updates) if u.get('stage') == 'preparing_parts']
+        self.assertEqual([updates[i]['preparing_part'] for i in prepared], [1, 2, 3])
+        self.assertLess(prepared[0], saved)
+        self.assertLess(saved, prepared[1])
+        # While a part is prepared it is the part the status names, so its stage times are kept under it.
+        self.assertEqual([updates[i]['part'] for i in prepared], [1, 2, 3])
+        # The parts that follow are generated after their preparation.
+        self.assertEqual([u['part'] for u in updates if u.get('stage') == 'decoding_source' and 'part' in u], [1, 2, 3])
+
+    def test_the_time_range_of_every_part_is_reported_before_the_parts_are_prepared(self):
+        from backend import long_faceswap
+        updates = []
+        # Cuts at frames 102 and 227 move the borders off the planned ones (124 and 243).
+        self.swap({**self.REQUEST, 'frames': 362}, self.generate, updates=updates, encoder=self.Encoder(), patches=[
+            mock.patch.object(long_faceswap, 'source_cuts', lambda *a, **k: [102, 227]),
+            mock.patch.object(long_faceswap, 'best_reference_frame', self.picked)])
+        reported = [i for i, u in enumerate(updates) if 'part_ranges' in u]
+        self.assertEqual([updates[i]['part_ranges'] for i in reported], [[[0.0, 4.25], [4.25, 9.458], [9.458, 15.083]]])
+        self.assertLess(reported[0], next(i for i, u in enumerate(updates) if u.get('stage') == 'preparing_parts'))
+        # Each part is saved with the range that was reported for it.
+        saved = [u['parts'] for u in updates if 'parts' in u][-1]
+        self.assertEqual([[part['start_seconds'], part['end_seconds']] for part in saved], updates[reported[0]]['part_ranges'])
+
+    def test_only_generated_parts_count_as_work(self):
+        from backend import long_faceswap, reference_shots
+        updates = []
+        # One chosen person, seen only in part 2 of 3 (frames 124 to 243): parts 1 and 3 stay the source.
+        self.swap({**self.REQUEST, 'frames': 362}, self.generate, updates=updates, encoder=self.Encoder(), patches=[
+            mock.patch.object(reference_shots, 'chosen_faces', lambda request, path: ['face']),
+            mock.patch.object(reference_shots, 'frames_with_person', lambda path, start, total, faces: list(range(130, 232, 6))),
+            mock.patch.object(reference_shots, 'has_face', lambda frames: True),
+            mock.patch.object(reference_shots, 'has_person', lambda frames, faces: True),
+            mock.patch.object(long_faceswap, 'best_reference_frame', self.picked)])
+        self.assertEqual([u['parts_to_generate'] for u in updates if 'parts_to_generate' in u], [[2]])
+        self.assertEqual([u['parts_saved'] for u in updates if 'parts_saved' in u], [1, 2, 3])
+        # The time of a part left as the source is not a time of a generated part.
+        self.assertEqual(len([u['part_seconds'] for u in updates if 'part_seconds' in u][-1]), 1)
+        self.assertEqual({u['preparing_part'] for u in updates if 'preparing_part' in u}, {2})
+
+    def test_the_kept_parts_of_a_repair_are_saved_and_not_counted_as_generated(self):
+        import torch
+        updates = []
+
+        def read_frames(path, count, start_seconds, end_seconds, progress=None):
+            return torch.full((count, 64, 64, 3), 0.2)
+
+        self.assertEqual(self.repair([], read_frames, self.generate, updates), 400)
+        self.assertEqual([u['parts_to_generate'] for u in updates if 'parts_to_generate' in u], [[2, 3]])
+        self.assertEqual(len([u['part_seconds'] for u in updates if 'part_seconds' in u][-1]), 2)
+        kept = next(u for u in updates if u.get('part') == 1 and 'stage' in u)
+        self.assertEqual((kept['stage'], kept['message']), ('saving_part', 'Saving part 1 of 3…'))
+        # A repair reports the borders of the original video.
+        self.assertEqual([u['part_ranges'] for u in updates if 'part_ranges' in u], [[[0.0, 5.167], [5.167, 10.125], [10.125, 16.667]]])
 

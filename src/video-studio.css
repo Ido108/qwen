@@ -43,8 +43,9 @@
 /* Shared controls. */
 main.video-studio .vs-panel{padding:12px;margin:0}
 main.video-studio .vs-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-main.video-studio .vs-wide{grid-column:1/-1}
-main.video-studio .vs-fields .field>label{font-size:12px}
+main.video-studio .vs-wide,main.video-studio .vs-fields>.audio-guide{grid-column:1/-1}
+main.video-studio .vs-fields .field>label,main.video-studio .msr-model>label,main.video-studio .orbit-settings .field>label,main.video-studio.upscale-page .field>label,main.video-studio .audio-guide>label{font-size:12px}
+main.video-studio .setting-heading>label{font-size:12px;font-weight:550}
 main.video-studio .vs-fields select{padding:7px 9px;font-size:13px}
 main.video-studio .disclosure{margin-top:0}
 main.video-studio .disclosure summary{min-height:38px;padding:8px 12px;font-size:13px}
@@ -134,7 +135,12 @@ main.video-studio .reference-resolution{grid-template-columns:1fr 1fr;margin:0;p
 main.video-studio .reference-resolution .field>label{font-size:11px}
 main.video-studio .reference-advanced{border:1px solid var(--line);border-radius:7px;background:#f8f7fc66}
 main.video-studio .reference-advanced>summary{padding:8px 12px;font-size:13px}
-main.video-studio .reference-settings{grid-template-columns:1fr 1fr;padding:6px 12px 12px;gap:10px}
+main.video-studio .reference-settings{grid-template-columns:1fr 1fr;padding:6px 12px 12px;gap:10px;align-items:start}
+main.video-studio .reference-settings>.setting-toggle,main.video-studio .msr-settings>.setting-toggle{align-self:end;min-height:39px}
+main.video-studio .msr-settings>.msr-seed{grid-column:1}
+main.video-studio .reference-settings input,main.video-studio .reference-settings select,main.video-studio .reference-resolution .field select{font-size:14px}
+main.video-studio .reference-settings select{padding:9px 12px;line-height:normal}
+main.video-studio .reference-settings .checkbox-label{font-size:13px}
 main.video-studio .camera-controls{gap:8px}
 main.video-studio .camera-control{padding:8px 10px}
 main.video-studio .reference-extra-instructions{margin-top:10px}
@@ -151,6 +157,9 @@ main.video-studio .vs-result .reference-empty{padding:16px}
 /* Reference images tab. */
 main.video-studio.msr-workbench{color:#211732}
 main.video-studio .msr-model{margin-bottom:4px}
+main.video-studio .msr-inputs .video-mode{margin-bottom:10px}
+main.video-studio .msr-inputs>.audio-guide{margin-top:10px}
+.msr-workbench .audio-guide>label:first-child{display:block}
 main.video-studio .msr-inputs .section-heading{margin:10px 0 8px}
 main.video-studio .msr-reference-list{gap:6px;margin-bottom:6px}
 main.video-studio .msr-reference-card,main.video-studio .msr-background,main.video-studio .msr-add{width:70px;height:84px;min-height:84px}
@@ -203,5 +212,13 @@ main.video-studio .video-size-error{color:#9b3850}
 
 .vs-spinner{display:inline-block;width:14px;height:14px;border:2px solid #cfc8e6;border-top-color:var(--accent,#6a4fd6);border-radius:50%;animation:spin .8s linear infinite;flex:none}@media(prefers-reduced-motion:reduce){.vs-spinner{animation:none}}
 .vs-glyph{font-size:18px;line-height:1}.vs-glyph-large{font-size:25px}
-.disclosure summary>.vs-chevron{display:inline-block;font-size:17px;line-height:1;transition:transform .15s}.disclosure[open]>summary>.vs-chevron{transform:rotate(90deg)}[dir=rtl] .disclosure summary>.vs-chevron{transform:rotate(180deg)}[dir=rtl] .disclosure[open]>summary>.vs-chevron{transform:rotate(90deg)}
-.audio-guide>label small{font-weight:400;color:#655f78;margin-left:6px}.audio-guide-file{display:flex;align-items:center;gap:6px}.audio-guide-file audio{flex:1;min-width:0;height:34px}.audio-guide-add{display:inline-flex;width:max-content;cursor:pointer}.audio-guide-add input{display:none}.audio-guide-error{color:#b44124}
+/* One marker for every collapsible row of the video pages (the "Set default" menu keeps its own). */
+main.video-studio details:not(.setting-default-menu)>summary{list-style:none}
+main.video-studio details:not(.setting-default-menu)>summary::-webkit-details-marker{display:none}
+main.video-studio details:not(.setting-default-menu)>summary::before{content:'\203A';display:inline-block;flex:none;font-size:17px;line-height:1;transition:transform .15s}
+main.video-studio details:not(.setting-default-menu)[open]>summary::before{transform:rotate(90deg)}
+main.video-studio details:not(.disclosure):not(.setting-default-menu)>summary::before{margin-inline-end:6px}
+main.video-studio.msr-workbench .video-model-settings summary{gap:0}
+[dir=rtl] main.video-studio details:not(.setting-default-menu)>summary::before{transform:rotate(180deg)}
+[dir=rtl] main.video-studio details:not(.setting-default-menu)[open]>summary::before{transform:rotate(90deg)}
+.audio-guide>label small{font-weight:400;color:#655f78;margin-left:6px}.audio-guide-file{display:flex;align-items:center;gap:6px}.audio-guide-file audio{flex:1;min-width:0;height:34px}.audio-guide-add{display:inline-flex;width:max-content;cursor:pointer}.audio-guide-error{color:#b44124}

@@ -1,10 +1,12 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {SavedJob} from './JobQueue';
 import type {Api,ModelEntry} from './ModelSettings';
 import {ModelDownloadProgress} from './ModelDownloadProgress';
 import {formatDuration as time} from './duration';
 import {formatClipTime} from './referenceTiming';
 import {PORTRAIT_KINDS} from './portraitControls';
+import {inParts,partRanges,partRetryNote,partStateSeconds,partView} from './partProgress';
+import './video-progress.css';
 
 type Step={label:string;stages:string[]};
 // Up to 2.9 GB of H3 weights in RAM did not change the step time on the RTX 5090 (10.13 s per step with 2.9 GB
@@ -23,16 +25,17 @@ function stagePlan(job:SavedJob):Step[]{
     return plan;
   }
   if(job.kind==='multi-reference'){
-    add('Prepare inputs',[...START,'reading_references']);add('Load text encoder',['loading_encoder']);
-    add('Encode prompt and voices',['encoding_text','loading_video_vae','encoding_audio']);
-    add('Load model and references',['loading_model','encoding_references']);
+    // The stage names of both engines of this page: LTX 2.5 (ltx_engine) and MiniMax H3 (video_engine).
+    add('Prepare inputs',[...START,'reading_references']);add('Load text encoder',['loading_encoder','initializing_video','loading_encoder_gpu']);
+    add('Encode prompt and voices',['encoding_text','loading_video_vae','encoding_audio','loading_vae_gpu','preparing_conditioning','encoding_prompt','encoding_reference_image','encoding_guide','encoding_source_video','loading_audio_vae','loading_audio_encoder_gpu','encoding_source_audio']);
+    add('Load model and references',['loading_model','encoding_references','loading_model_gpu']);
     add(r.refine?'Generate and refine':'Generate',['generating','upscaling_latent']);
-    add('Decode',['decoding','decoding_audio']);add('Save video',SAVE);
+    add('Decode',['decoding','decoding_audio','releasing_model','loading_video_decoder','loading_decoder_gpu','loading_audio_decoder','loading_audio_decoder_gpu']);add('Save video',SAVE);
     return plan;
   }
   if(PORTRAIT_KINDS.includes(job.kind||'')){
     add('Install tools',['installing'],job.stage==='installing'||!!job.stage_seconds?.installing);add('Prepare',START.filter(stage=>stage!=='processing'));
-    add(job.kind==='animate'?'Animate':job.kind==='lipsync'?'Lip sync':job.kind==='face-restore'?'Restore faces':'Extract audio',['processing']);add('Save',SAVE);
+    add(job.kind==='animate'?(job.engine_stage==='lip_sync'?'Lip sync':'Animate'):job.kind==='lipsync'?'Lip sync':job.kind==='face-restore'?'Restore faces':'Extract audio',['processing']);add('Save',SAVE);
     return plan;
   }
   const reference=job.kind==='reference-video';
@@ -42,8 +45,8 @@ function stagePlan(job:SavedJob):Step[]{
   add('Build camera guide',['camera_depth','camera_warp'],reference&&r.workflow==='crossview'&&!r.warp_video);
   add('Load text encoder',['initializing_video','loading_encoder','loading_encoder_gpu']);
   add(reference?'Encode prompt and video':r.mode==='image'?'Encode prompt and images':'Encode prompt',
-    ['loading_video_vae','loading_vae_gpu','preparing_conditioning','encoding_prompt','encoding_reference_image','loading_audio_vae','loading_audio_encoder_gpu','encoding_source_video','encoding_source_audio']);
-  add('Load video model',['loading_model','loading_model_gpu']);add('Generate',['generating']);add('Decode',['releasing_model','loading_video_decoder','loading_decoder_gpu','loading_audio_decoder','loading_audio_decoder_gpu','decoding','decoding_audio']);add('Save video',SAVE);
+    ['loading_video_vae','loading_vae_gpu','preparing_conditioning','encoding_prompt','encoding_reference_image','loading_audio_vae','loading_audio_encoder_gpu','encoding_source_video','encoding_source_audio','encoding_guide','preparing_parts']);
+  add('Load video model',['loading_model','loading_model_gpu']);add('Generate',['generating']);add('Decode',['releasing_model','loading_video_decoder','loading_decoder_gpu','loading_audio_decoder','loading_audio_decoder_gpu','decoding','decoding_audio','checking_part','saving_part']);add('Save video',SAVE);
   return plan;
 }
 
@@ -79,7 +82,25 @@ function partEdges(total:number,parts:number,part:number){
   return current.length-1===parts?current:partPlanEdges(total,part,17,Infinity);
 }
 
+/** Where a portrait engine job is in its whole run, 0 to 1, while the engine works; null for every other job. */
+export const engineWhole=(job:SavedJob)=>job.stage==='processing'&&PORTRAIT_KINDS.includes(job.kind||'')&&typeof job.engine_progress==='number'?job.engine_progress as number:null;
+
+/** The engine counts the frames of the phase that runs now. The lip sync pass of an animation opens with a count of
+ *  0 of all frames that most lip sync models never move: that count is left out. */
+export const phaseFrames=(job:SavedJob)=>job.stage==='processing'&&job.total_steps>0&&PORTRAIT_KINDS.includes(job.kind||'')&&!(job.kind==='animate'&&job.engine_stage==='lip_sync'&&!job.step);
+
+/** The highest value seen for one job, so the bar that shows it only moves forward: a part that is made again starts
+ *  over, and a phase inside the lip sync counts from 0 again. Kept while the component is mounted. */
+export function useHighest(id:string,value:number){
+  const high=useRef({id:'',value:0});
+  if(high.current.id!==id)high.current={id,value:0};
+  return high.current.value=Math.max(high.current.value,value);
+}
+
 export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
+  const view=inParts(job)?partView(job):null;
+  const engine=engineWhole(job);
+  const highest=useHighest(job.id,view?view.saved+view.inPart:engine??0);
   const end=job.finished_at?job.finished_at*1000:clock;
   const total=job.started_at?Math.max(0,(end-job.started_at*1000)/1000):0;
   const stageTime=job.stage_started_at?Math.max(0,(end-job.stage_started_at*1000)/1000):0;
@@ -107,7 +128,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
   if(job.stage==='decoding_source'&&job.input_frames_total)counter={done:job.input_frames_done||0,total:job.input_frames_total,unit:'frames read'};
   else if(job.stage==='generating'&&steps>0)counter={done:step,total:steps,unit:'steps'};
   else if(upscale&&['encoding','upscaling','decoding','saving'].includes(job.stage)&&steps>1)counter={done:step,total:steps,unit:'batches'};
-  else if(job.stage==='processing'&&steps>0&&PORTRAIT_KINDS.includes(job.kind||''))counter={done:step,total:steps,unit:'frames'};
+  else if(phaseFrames(job))counter={done:step,total:steps,unit:'frames'};
   // Steps finished before this stage started (second pass, or LTX refinement after the first 8 steps).
   const base=job.stage!=='generating'?0:pass===2?steps/2:job.kind==='multi-reference'&&job.request?.refine&&step>8?8:0;
   const measured=counter&&['generating','upscaling'].includes(job.stage)?counter.done-base:0;
@@ -116,52 +137,41 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
   const offloaded=Number(job.model_offloaded_weight_gb)||0;
   const onGpu=Number(job.model_gpu_weight_gb)||0;
   const chunk=upscale&&job.total_chunks>1&&job.chunk?`Clip ${job.chunk} of ${job.total_chunks}`:job.total_parts>1&&job.part?`Part ${job.part} of ${job.total_parts}${job.total_shots>1&&job.shot?` · Shot ${job.shot} of ${job.total_shots}`:''}`:job.total_shots>1&&job.shot?`Shot ${job.shot} of ${job.total_shots}`:'';
-  if(job.kind==='reference-video'&&job.total_parts>1&&job.parts_phase==='prepare'){
-    // Before the parts are generated, every part's source video and prompt are encoded, each in one pass.
-    const parts=job.total_parts,at=Number(job.preparing_part)||0;
-    const pass=['loading_encoder','loading_encoder_gpu','encoding_prompt'].includes(job.stage)?2:1;
-    const done=pass===2?parts+at-1:at-1;
-    return <div className="vp-card vp-compact" role="status" aria-live="polite" aria-label={`Preparing the ${parts} parts: pass ${pass} of 2, part ${at}`}>
-      <div className="vp-row"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Preparing {parts} parts</span><strong>{pass===1?'Reading the source video':'Reading the prompt and the reference images'} · part {at} of {parts}</strong><span className="vp-muted vp-right">{time(total)}</span></div>
-      <progress aria-label="Preparing progress" max={2*parts} value={Math.max(0,done)}/>
-    </div>;
-  }
-  if((job.kind==='reference-video'||job.kind==='video'||job.kind==='multi-reference')&&job.total_parts>1&&job.part){
+  if(view){
     // A long video runs in parts; every part goes through all the stages, so the part leads and the stage is secondary.
-    const parts=job.total_parts,part=job.part,frames=Number(job.request?.frames)||0;
+    // Preparing parts is the first step of the part that is made next (partView).
+    const {part,parts,saved}=view,frames=Number(job.request?.frames)||0;
     const edges=job.kind!=='reference-video'?Array.from({length:parts+1},(_,i)=>Math.round(frames*i/parts)):partEdges(frames,parts,Number(job.request?.part_frames)||124);
-    const range=(n:number)=>`${formatClipTime((edges[n-1]??0)/24)} to ${formatClipTime((edges[n]??frames)/24)}`;
-    const clipStart=Number(job.request?.source_start_seconds)||0;
-    const from=job.part_start_seconds!=null?job.part_start_seconds-clipStart:(edges[part-1]??0)/24;
-    const to=job.part_end_seconds!=null?job.part_end_seconds-clipStart:(edges[part]??frames)/24;
-    const generate=plan.findIndex(item=>item.label==='Generate');
-    const inPart=index>generate?1:job.stage==='generating'&&steps>0?step/steps:0;
-    const done=part-1+inPart;
+    const ranges=partRanges(job,edges,frames);
+    const range=(n:number)=>`${formatClipTime(ranges[n-1][0])} to ${formatClipTime(ranges[n-1][1])}`;
+    const reached=saved+view.inPart;
+    // part_seconds has the time of every generated part; the worker of Text / Image to video does not send it.
     const times:number[]=Array.isArray(job.part_seconds)?job.part_seconds:[];
-    const perPart=times.length?times.reduce((sum,value)=>sum+value,0)/times.length:part>2?total/done:0;
-    const wholeLeft=perPart?perPart*(parts-done):0;
-    const generating=job.stage==='generating'&&steps>0;
+    const perPart=times.length?times.reduce((sum,value)=>sum+value,0)/times.length:!Array.isArray(job.part_seconds)&&part>2&&reached?total/reached:0;
+    const wholeLeft=perPart?perPart*view.left:0;
+    const generating=view.state===1&&job.stage==='generating'&&steps>0;
     const partLeft=generating&&perStep?perStep*(steps-step):0;
-    const view=passSteps(job);
-    const saved=Number(job.parts_saved)||0;
-    const percent=Math.floor(100*done/parts);
+    const shot=passSteps(job);
+    const percent=Math.floor(100*highest/parts);
+    const again=partRetryNote(job,view);
     return <div className="vp-card vp-compact" role="status" aria-live="polite" aria-label={`Part ${part} of ${parts}, ${percent}% of the whole video done`}>
-      <div className="vp-row"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Part {part} of {parts}</span><strong>Clip {formatClipTime(from)} to {formatClipTime(to)}</strong><span className="vp-muted">of {formatClipTime(frames/24)}</span>
+      <div className="vp-row"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Part {part} of {parts}</span><strong>Clip {range(part)}</strong><span className="vp-muted">of {formatClipTime(frames/24)}</span>
         <span className="vp-right"><span className="vp-count">{percent}%</span> · {time(total)}{wholeLeft?<span className="vp-eta"> · about {time(wholeLeft)} left</span>:null}</span></div>
-      <ol className="vp-parts" aria-label="Parts of the video">{Array.from({length:parts},(_,i)=>{const n=i+1;const state=n<part?'done':n===part?'current':'';const word=n<part?'done':n===part?'in progress':'waiting';return <li key={n} className={state} title={`Part ${n}: ${range(n)} (${word})`}><span className="sr-only">Part {n}, {range(n)}, {word}</span></li>;})}</ol>
-      <div className="vp-row vp-now" title={message}><span className="vp-muted">Now:</span><strong>{index<generate?'Getting this part ready':index===generate?'Generating':'Finishing this part'}</strong>
-        {generating?<><span className="vp-count">{view.label?`${view.label} · `:''}step {view.step} of {view.steps}</span><progress className="vp-inline" aria-label={`Step ${view.step} of ${view.steps}${view.label?`, ${view.label.toLowerCase()}`:''} in part ${part}`} max={view.steps} value={view.step}/>{partLeft?<span className="vp-muted">about {time(partLeft)} left in this part</span>:null}</>
-          :null}
-        {saved?<span className="vp-muted vp-right" title={job.parts_folder||''}>{saved} part{saved>1?'s':''} saved</span>:null}</div>
+      <ol className="vp-parts" aria-label="Parts of the video">{Array.from({length:parts},(_,i)=>{const n=i+1;const state=n<=saved?'done':n===part?'current':'';const word=n<=saved?'done':n===part?'in progress':'waiting';return <li key={n} className={state} title={`Part ${n}: ${range(n)} (${word})`}><span className="sr-only">Part {n}, {range(n)}, {word}</span></li>;})}</ol>
+      <div className="vp-row vp-now" title={message}><span className="vp-muted">Now:</span><strong>{view.label}</strong>
+        {generating?<><span className="vp-count">{shot.label?`${shot.label} · `:''}step {shot.step} of {shot.steps}</span><progress className="vp-inline" aria-label={`Step ${shot.step} of ${shot.steps}${shot.label?`, ${shot.label.toLowerCase()}`:''} in part ${part}`} max={shot.steps} value={shot.step}/>{partLeft?<span className="vp-muted">about {time(partLeft)} left in this part</span>:null}</>
+          :<span className="vp-muted">{time(partStateSeconds(job,view,end/1000))}</span>}
+        {saved&&job.kind!=='multi-reference'?<span className="vp-muted vp-right" title={job.parts_folder||''}>{saved} part{saved>1?'s':''} saved</span>:null}</div>
+      {again?<p className="vp-again">{again}</p>:null}
       {generating&&offloaded>=OFFLOAD_WARNING_GB?<p className="vp-warning"><span>{offloaded.toFixed(1)} GB of model weights are in RAM.{onGpu?` ${onGpu.toFixed(1)} GB is on the GPU.`:''} Transfers can increase generation time.</span></p>:null}
     </div>;
   }
   return <div className="vp-card" role="status" aria-live="polite">
     <div className="vp-head"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Stage {index+1} of {plan.length}</span><strong>{current.label}</strong>{pass?<span className="vp-badge vp-pass">Pass {pass} of 2</span>:null}{chunk?<span className="vp-badge vp-pass">{chunk}</span>:null}</div>
     <p className="vp-message" title={message}>{message}</p>
-    {job.stage==='downloading_models'?<ModelDownloadProgress job={job}/>:<progress aria-label={`${current.label} progress`} max={counter?.total||1} value={counter?counter.done:job.stage==='processing'&&typeof job.engine_progress==='number'?job.engine_progress:undefined}/>}
+    {job.stage==='downloading_models'?<ModelDownloadProgress job={job}/>:<progress aria-label={`${current.label} progress`} max={engine!==null?1:counter?.total||1} value={engine!==null?highest:counter?counter.done:undefined}/>}
     <div className="vp-times">
-      {counter?<span className="vp-count">{job.stage==='generating'&&passSteps(job).label?`${passSteps(job).label} · step ${passSteps(job).step} of ${passSteps(job).steps}`:`${counter.done} / ${counter.total} ${counter.unit}`} · {Math.floor(100*counter.done/counter.total)}%</span>:null}
+      {engine!==null?<><span className="vp-count">{Math.floor(100*highest)}%</span>{counter?<span>{counter.done} / {counter.total} {counter.unit}</span>:null}</>:counter?<span className="vp-count">{job.stage==='generating'&&passSteps(job).label?`${passSteps(job).label} · step ${passSteps(job).step} of ${passSteps(job).steps}`:`${counter.done} / ${counter.total} ${counter.unit}`} · {Math.floor(100*counter.done/counter.total)}%</span>:null}
       <span>{time(stageTime)} this stage</span><span>{time(total)} total</span>
       {left?<span className="vp-eta">About {time(left)} left · {time(perStep)} per {upscale?'batch':'step'}</span>:null}
     </div>

@@ -13,8 +13,8 @@ const check=(key:string,label:string,value:boolean,hint=''):PortraitField=>({key
 
 export const SYNC_MODELS:Choice[]=[
   ['musetalk','MuseTalk 1.5: fast, 256 px'],
-  ['tbdub','TBDub Student: 2 steps'],
-  ['tbdub_teacher','TBDub Teacher: 30 steps'],
+  ['tbdub','TBDub Student: 2 steps, 512 px'],
+  ['tbdub_teacher','TBDub Teacher: 30 steps, 512 px'],
   ['latentsync','LatentSync 1.6: detailed, 512 px'],
   ['wav2lip_gan','Wav2Lip GAN: original, 96 px'],
   ['wav2lip','Wav2Lip: original, 96 px'],

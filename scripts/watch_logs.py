@@ -28,7 +28,15 @@ STAGES.update(initializing_video='Start video tools', loading_video_vae='Load vi
     loading_prompt_model='Load prompt model',loading_vae='Load image encoder',sampling='Create sample images',
     loading_audio_encoder_gpu='Move audio encoder to GPU', loading_audio_decoder='Prepare audio decoder',
     loading_audio_decoder_gpu='Move audio decoder to GPU',
-    decoding_audio='Decode audio', preview='Prepare preview', releasing_model='Release video model')
+    decoding_audio='Decode audio', preview='Prepare preview', releasing_model='Release video model',
+    decoding_source='Read source video', encoding_guide='Encode guide frames')
+# A video made in parts repeats every stage in each part. Its rows are the three steps the page shows for a part.
+PART_GENERATE=('generating','upscaling_latent')
+PART_FINISH=('releasing_model','loading_video_decoder','loading_decoder_gpu','loading_audio_decoder','loading_audio_decoder_gpu',
+    'decoding','decoding_audio','checking_part','saving_part')
+WHOLE_VIDEO=('saving','muxing_audio','complete')
+# total_steps counts something else than steps for these kinds (as src/JobQueue.tsx).
+COUNTED={'animate':'frames','lipsync':'frames','face-restore':'frames','extract-audio':'frames','upscale':'batches','captioning':'images'}
 
 
 def duration(seconds):
@@ -57,6 +65,29 @@ def pass_steps(job):
     return min(each,max(0,step-index*each)),each
 
 
+def part_rows(job):
+    """The row a stage belongs to: (part, step, try) in a video made in parts, (None, stage, 1) for a stage of the
+    whole job. A part that is made again gets its own rows: every try of a part ends with one check
+    (backend/long_faceswap.py, stage checking_part), and the save belongs to the try that was checked last."""
+    in_parts=(job.get('total_parts') or 0)>1
+    checked={}
+    def row(stage,part):
+        if not in_parts or not part or stage in WHOLE_VIDEO:return None,stage,1
+        done=checked.get(part,0)
+        if stage=='checking_part':checked[part]=done+1
+        step='Generating' if stage in PART_GENERATE else 'Finishing' if stage in PART_FINISH else 'Getting ready'
+        return part,step,max(1,done) if stage=='saving_part' else done+1
+    return row
+
+
+def retry_note(retry):
+    """Why a part of a long video is made again (backend/long_faceswap.py, part_retry)."""
+    lag=retry.get('timing_lag') or 0
+    why=('the face did not come out right' if retry.get('face_kept') is False else 'the background changed' if retry.get('scene_kept') is False
+        else f"it ran {abs(lag)} frames {'behind' if lag<0 else 'ahead of'} the source video" if retry.get('timing_kept') is False else '')
+    return f"Making part {retry['part']} again (try {retry.get('attempt') or 2})"+(f': {why}' if why else '')
+
+
 def render_activity(job,snapshot,rows,online=True,now=None,history_limit=None,history_offset=0):
     """Keep completed timings visible. Unknown progress never gets a made-up percent."""
     now=time.time() if now is None else now
@@ -76,50 +107,54 @@ def render_activity(job,snapshot,rows,online=True,now=None,history_limit=None,hi
         profile=' | '.join(str(v) for v in (
             f"{request['width']} x {request['height']}" if request.get('width') else None,
             f"{request['frames']} frames" if request.get('frames') else None,
-            f"{request.get('steps') or job.get('total_steps')} steps" if job.get('total_steps') or request.get('steps') else None) if v)
+            f"{request.get('steps') or job.get('total_steps')} {'steps' if request.get('steps') else COUNTED.get(job.get('kind'),'steps')}" if job.get('total_steps') or request.get('steps') else None) if v)
         parts.append(Text(profile,style='dim',overflow='ellipsis',no_wrap=True))
         if not ended and job.get('total_parts',0)>1 and job.get('part'):
             where=f"Part {job['part']} of {job['total_parts']}"
             if job.get('total_shots',0)>1 and job.get('shot'):where+=f" · Shot {job['shot']} of {job['total_shots']}"
             parts.append(Text(where,style='bold'))
+            retry=job.get('part_retry') or {}
+            if retry.get('part')==job['part'] and (job.get('parts_saved') or 0)<job['part']:parts.append(Text(retry_note(retry),style='yellow'))
         table=Table(expand=True,box=None,padding=(0,1),show_header=True)
         table.add_column('Stage',ratio=4);table.add_column('Time',justify='right',width=12)
         table.add_column('Progress',ratio=3);table.add_column('State',width=18)
         history=job.get('stage_history') or [{'stage':key,'seconds':value} for key,value in (job.get('stage_seconds') or {}).items()]
-        grouped={}
+        grouped={};row=part_rows(job)
         for entry in history:
-            # A long video repeats every stage in each part: each part keeps its own times.
-            key=(entry.get('part'),entry.get('phase',''),entry['stage'])
-            if key not in grouped:grouped[key]={**entry,'seconds':0,'_order':entry.get('started_at',len(grouped)),'_measured':False}
+            part,name,attempt=row(entry['stage'],entry.get('part'))
+            key=(part,entry.get('phase',''),name,attempt)
+            if key not in grouped:grouped[key]={**entry,'seconds':0,'_order':entry.get('started_at',len(grouped)),'_measured':False,'_part':part,'_name':name,'_try':attempt}
             if entry['seconds']>=.1 and not grouped[key]['_measured']:
                 grouped[key]['_order']=entry.get('started_at',grouped[key]['_order']);grouped[key]['_measured']=True
             grouped[key]['seconds']+=entry['seconds']
         # A stage can pause for GPU placement and then resume. Display one total
         # for that stage, rather than calling its first fragment complete.
-        active_key=(job.get('part'),job.get('phase',''),job.get('stage'))
-        prior_active=grouped.pop(active_key,None) if not ended else None
+        active_part,active_name,active_try=row(job.get('stage'),job.get('part'))
+        prior_active=grouped.pop((active_part,job.get('phase',''),active_name,active_try),None) if not ended else None
         entries=sorted(grouped.values(),key=lambda entry:entry['_order'])
         if history_limit is not None and len(entries)>history_limit:
             offset=min(max(0,history_offset),len(entries)-history_limit)
             stop=len(entries)-offset;start=max(0,stop-history_limit)
             entries=entries[start:stop]
-            parts.append(Text(f'Stages {start+1}–{stop} of {len(grouped)} | ↑ / ↓ scroll stages | End: latest',style='dim'))
+            parts.append(Text(f'Stages {start+1}-{stop} of {len(grouped)} | ↑ / ↓ scroll stages | End: latest',style='dim'))
         for entry in entries:
             label=STAGES.get(entry['stage'],entry['stage'].replace('_',' ').capitalize())
             if entry['stage']=='generating' and job.get('kind') in ('video','reference-video') and not job.get('stage_history'):
                 label='Generate + GPU load + preview'
+            if entry['_part']:label=entry['_name']+(f" (try {entry['_try']})" if entry['_try']>1 else '')
             if entry.get('phase'):label=entry['phase']+' / '+label
-            if entry.get('part') and job.get('total_parts',0)>1:label=f"Part {entry['part']} / "+label
+            if entry['_part']:label=f"Part {entry['_part']} / "+label
             steps=job.get('total_steps',0)
-            details=f'{steps}/{steps} steps' if entry['stage']=='generating' and steps else ''
+            details=f'{steps}/{steps} steps' if entry['_name'] in ('generating','Generating') and steps else ''
             table.add_row(Text(label),duration(entry['seconds']),Text('Complete',style='green'),details)
         if not ended:
             stage=job.get('stage','preparing');step=job.get('step',0);total=job.get('total_steps',0)
             measured=stage in ('generating','training','upscaling') and total>0
             bar=ProgressBar(total=total,completed=min(step,total)) if measured else ProgressBar(total=None,pulse=True)
             label=STAGES.get(stage,stage.replace('_',' ').capitalize())
+            if active_part:label=active_name+(f' (try {active_try})' if active_try>1 else '')
             if job.get('phase'):label=job['phase']+' / '+label
-            if job.get('part') and job.get('total_parts',0)>1:label=f"Part {job['part']} / "+label
+            if active_part:label=f"Part {active_part} / "+label
             elapsed=now-job.get('stage_started_at',now)+(prior_active or {}).get('seconds',0)
             shown,shown_total=pass_steps(job) if stage=='generating' else (step,total)
             table.add_row(Text(label,style='bold cyan'),duration(elapsed),bar,

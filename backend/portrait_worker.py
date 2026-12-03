@@ -1,6 +1,7 @@
 """Animate image, Lip sync, Extract audio and Face restore jobs in the single-use worker (see portrait_engine)."""
 from __future__ import annotations
 
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -44,6 +45,14 @@ def fields(kind, request, engine, update):
             'enhance_scale': request['enhance_scale'], **clip}
 
 
+def clear_stale_work():
+    """Remove the work folders of lip sync jobs that were cancelled or killed: the engine process ends inside its
+    work folder and never removes it. One engine runs one job, so none of these is in use when a job starts."""
+    for stale in (portrait_engine.ENGINE_DATA / 'jobs').glob('*/*-*'):
+        if stale.is_dir() and stale.name.startswith(('lip-', 'tbdub-')):
+            shutil.rmtree(stale, ignore_errors=True)
+
+
 def run(request, job, directory, update):
     kind = request['kind']
     name = time.strftime('%Y-%m-%d_%H-%M-%S') + '_' + job['id'][:8] + '_' + SUFFIX[kind]
@@ -53,7 +62,11 @@ def run(request, job, directory, update):
         details = {'engine_stats': {'engine': 'ffmpeg'}}
         finish_audio(job, directory, destination, update, details)
     else:
+        if kind in ('lipsync', 'face-restore'):
+            # These jobs write no preview frame, so the result panel must not wait for one.
+            update(preview_unavailable=True)
         portrait_engine.ensure(update, request)
+        clear_stale_work()
         with portrait_engine.Engine(directory) as engine:
             result = engine.run(fields(kind, request, engine, update), update)
             output = engine.output(result)

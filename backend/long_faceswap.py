@@ -117,7 +117,8 @@ def seam_morph(held, ahead):
     """The seam frames between two parts: held is the previous part's version of the overlap frames, ahead the new
     part's version of the same frames ([N, H, W, 3] in 0..1). Each output frame moves both versions toward each other
     along the motion measured between them (dense optical flow) and then mixes them, from held to ahead. A plain mix
-    of two versions that differ showed two faces at once, and a cut showed a jump (2026-11-15)."""
+    of two versions that differ showed two faces at once, and a cut showed a jump (2026-11-15). The mix keeps the
+    detail of the two versions (_with_detail)."""
     import cv2
     import numpy as np
     import torch
@@ -137,8 +138,30 @@ def seam_morph(held, ahead):
                                 borderMode=cv2.BORDER_REFLECT)
         moved_second = cv2.remap(second[index], xs + (1 - weight) * flow[..., 0], ys + (1 - weight) * flow[..., 1],
                                  cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-        out[index] = cv2.addWeighted(moved_first, 1 - weight, moved_second, weight, 0)
+        mixed = cv2.addWeighted(moved_first, 1 - weight, moved_second, weight, 0)
+        out[index] = _with_detail(mixed, first[index], second[index], weight)
     return torch.from_numpy(out.astype(np.float32) / 255).to(held.dtype)
+
+
+# The most a detail band of a mixed frame is raised to the level of the two versions it mixes.
+MIX_DETAIL_GAIN = 1.6
+
+
+def _with_detail(mixed, first, second, weight):
+    """mixed (uint8 RGB): the mix of two versions of one frame, weight of it from second. Two versions differ in
+    their fine texture, so their mix has less detail than either: 10 to 14 percent less in the middle of a join,
+    seen as five soft frames (2026-11-16, 2026-12-03). Each detail band of the lightness (LookMatcher._split) is
+    raised to the level the two versions have at this weight. Detail is never turned down here."""
+    import cv2
+    import numpy as np
+    lab = lambda image: cv2.cvtColor(image, cv2.COLOR_RGB2LAB).astype(np.float32)
+    mixed_lab = lab(mixed)
+    bands, rest = LookMatcher._split(mixed_lab[..., 0])
+    of_first, of_second = LookMatcher._split(lab(first)[..., 0])[0], LookMatcher._split(lab(second)[..., 0])[0]
+    gains = [float(np.clip(((1 - weight) * float(a.std()) + weight * float(b.std())) / max(float(band.std()), 1e-3),
+                           1.0, MIX_DETAIL_GAIN)) for a, b, band in zip(of_first, of_second, bands)]
+    mixed_lab[..., 0] = np.clip(rest + sum(gain * band for gain, band in zip(gains, bands)), 0, 255)
+    return cv2.cvtColor(mixed_lab.round().astype(np.uint8), cv2.COLOR_LAB2RGB)
 
 
 def _face_embedder():
@@ -552,20 +575,28 @@ def source_cuts(path, clip_start: float, total_frames: int) -> list[int]:
     import av
     import numpy as np
     import torch
+    from .reference_media import frame_clock, slots_filled
     from .reference_shots import shot_bounds
     try:
         small = []
         with av.open(str(path)) as media:
             stream = media.streams.video[0]
+            rate, origin = frame_clock(stream)
             for frame in media.decode(stream):
-                if frame.time is None or frame.time < clip_start - 0.5 / FPS:
+                if frame.time is None:
                     continue
-                index = round((frame.time - clip_start) * FPS)
-                if index >= total_frames:
-                    break
+                # The slot rule of read_frames, so a cut index is the frame a part reads at that index. With its own
+                # rule (the frame nearest to the index, the stream's start time not taken off) a cut of a 25 fps
+                # source was planned one frame late at 4 of 7 borders: the part before ended with one frame of
+                # the next shot, left as the source or made as a shot of its own (2026-12-03).
+                filled = min(slots_filled(frame.time - origin, rate, clip_start, 1 / FPS), total_frames)
+                if filled <= len(small):
+                    continue
                 picture = np.asarray(frame.to_image().resize((36, 64)), dtype=np.float32) / 255
-                while len(small) <= index:
+                while len(small) < filled:
                     small.append(picture)
+                if len(small) >= total_frames:
+                    break
         if len(small) < 2:
             return []
         return [start for start, _ in shot_bounds(torch.from_numpy(np.stack(small)))][1:]
@@ -695,6 +726,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
 
     clip_start = float(request.get('source_start_seconds') or 0)
     total = int(request['frames'])
+    # The cuts and the chosen people are found in the whole selection before the first part is read.
+    update(stage='decoding_source', message='Reading the source video…')
     # Parts end on source cuts near their planned borders (cut_plan); a repair keeps its original parts below.
     cuts = set(source_cuts(source_path, clip_start, total))
     plan = cut_plan(total, part_frames(request), cuts)
@@ -703,6 +736,12 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         # A repair: the parts before repair_from_part are taken from the original video as they are, the others are
         # made again with the original settings, on the original part boundaries.
         plan, first_new, kept_frames, kept_audio = _original_parts(request, total)
+        # The original video can have a border one frame after its cut (its plan counted the cuts of a source that
+        # is not 24 fps up to one frame late, until 2026-12-03). Such a border stays a border on a cut: the part
+        # starts there with no overlap, as it was made.
+        cuts |= {start for start, _ in plan if start - 1 in cuts}
+    # Sent once the plan is final, so a part that has not started is shown with its real borders.
+    update(part_ranges=[[round(start / FPS, 3), round(end / FPS, 3)] for start, end in plan])
     writer = Mp4PartWriter(destination)
     # Every finished part is also saved as a playable MP4 with its sound and a poster, next to the whole video:
     # a stopped run keeps its work, and each part can be watched on its own.
@@ -736,7 +775,9 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
     # Parts made since the last part that was made on its own, that part included.
     in_a_row = 0
     independent = mode != 'chain'
-    current = {'references': references, 'prompt': prompt}
+    # Parts that start from the frames of the part before get QUALITY_PROMPT, also when no frame of part 1 is picked
+    # (follow_part_1 sets the prompt when one is).
+    current = {'references': references, 'prompt': prompt + (QUALITY_PROMPT if continued else '')}
     base = {'references': references, 'prompt': prompt}
     first_plate, same_scene = {}, {}
 
@@ -746,10 +787,10 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         if index <= first_made:
             return base
         if index not in same_scene:
-            # Another scene needs a cut in the source on the way to this part. One shot that changes slowly (a zoom
-            # from a full figure to a close-up measured over the limit, 2026-12-03) is one scene: its parts were
-            # made on their own, without the frames of the part before, and each join showed a jump.
-            cut_between = any(plan[first_made][0] < cut <= plan[index][0] for cut in cuts)
+            # Another scene needs a cut in the source on the way to this part or inside it. One shot that changes
+            # slowly (a zoom from a full figure to a close-up measured over the limit, 2026-12-03) is one scene: its
+            # parts were made on their own, without the frames of the part before, and each join showed a jump.
+            cut_between = any(plan[first_made][0] < cut < plan[index][1] for cut in cuts)
             same_scene[index] = (not first_plate or frames is None or not cut_between
                                  or float(np.abs(scene_plate(frames) - first_plate['plate']).mean()) <= SOURCE_SCENE_LIMIT)
             if not same_scene[index]:
@@ -845,8 +886,11 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
     measured = {}
 
     def part_request(index):
-        _, length, part_start, part_end = bounds(index)
-        part = {**request, 'frames': length, 'source_start_seconds': part_start, 'source_end_seconds': part_end}
+        lead, length, part_start, part_end = bounds(index)
+        # used_frames: where the part's own frames end. The read goes on to a 17k+5 length, up to 16 frames past the
+        # part's end; a shot that starts there is not made (reference_shots.swap_by_shot).
+        part = {**request, 'frames': length, 'source_start_seconds': part_start, 'source_end_seconds': part_end,
+                'used_frames': lead + plan[index][1] - plan[index][0]}
         if index and 'frame' in current and same_scene.get(index, True):
             # The frame of part 1 is the second picture of the later parts.
             part['reference_images'] = [*request['reference_images'], 'frame-of-part-1']
@@ -868,7 +912,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         for index, (frames, source_audio) in source_parts(wanted):
             if index < first_new:
                 continue
-            update(parts_phase='prepare', preparing_part=index + 1, total_parts=len(plan), stage='preparing_parts',
+            # part: the stage times of a preparation are kept under the part that is prepared (worker.update).
+            update(parts_phase='prepare', preparing_part=index + 1, part=index + 1, total_parts=len(plan), stage='preparing_parts',
                    message=f'Preparing part {index + 1} of {len(plan)}: reading and encoding the source video…')
 
             def prepare(shot_request, shot_prompt, shot_images, progress, preview_directory=None):
@@ -876,10 +921,13 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                 return torch.zeros(shot_request['frames'], shot_request['height'], shot_request['width'], 3), None
 
             def relay_prepare(**values):
-                values.update(parts_phase='prepare', preparing_part=index + 1, total_parts=len(plan))
+                values.update(parts_phase='prepare', preparing_part=index + 1, part=index + 1, total_parts=len(plan))
                 values.pop('step', None)
                 update(**values)
 
+            if index == first_made and not first_plate:
+                # anchor() compares every later part with this picture, also the parts prepared in this same call.
+                first_plate['plate'] = scene_plate(frames)
             followed = anchor(index, frames)
             by_shot(part_request(index), (followed['prompt'] if index else prompt) + extra,
                     part_images(index, frames, source_audio), relay_prepare, prepare)
@@ -895,12 +943,18 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         return any(start - bounds(index)[0] <= frame < end for frame in seen)
 
     new_parts = [index for index in range(first_new, len(plan)) if present(index)]
+    # The other parts are kept (the source, or the original video of a repair) and take about a second each.
+    update(parts_to_generate=[index + 1 for index in new_parts])
     # The part the later parts follow (its look, scene and picked frame): part 1, or the first part with a chosen
     # person when the parts before it are left as the source.
     first_made = 0 if first_new or not new_parts else new_parts[0]
     if first_new:
         # A repair keeps part 1, so the new parts follow the kept part 1.
         follow_part_1(kept_frames[plan[0][0]:plan[0][1]].float() / 255)
+        # The kept part 1 is not read as a part to make, so its source picture (scene_plate) is read here: without
+        # it every part made again counted as part 1's scene.
+        _, length, part_start, part_end = bounds(0)
+        first_plate['plate'] = scene_plate(read_frames(source_path, length, start_seconds=part_start, end_seconds=part_end))
     # Without a kept part 1, the later parts are prepared once part 1 is made (their input image comes from it), so
     # part 1 is prepared alone and starts first. (Until 2026-11-16 all parts were also prepared before part 1 and
     # that work was thrown away: 186 s of a 17-part video, before its first step. Prepared alone, the same seed can
@@ -927,9 +981,11 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         began = time.monotonic()
         keep = end - start
         lead, length, part_start, part_end = bounds(index)
-        update(part=index + 1, total_parts=len(plan), stage='decoding_source', parts_phase='generate',
+        # The source of the part is read by now (source_parts). A part kept from the original video is only saved.
+        update(part=index + 1, total_parts=len(plan), stage='saving_part' if index < first_new else 'decoding_source',
+               parts_phase='generate',
                part_start_seconds=round(clip_start + start / FPS, 3), part_end_seconds=round(clip_start + end / FPS, 3),
-               message=f'Decoding source video, part {index + 1} of {len(plan)}…')
+               message=f"{'Saving' if index < first_new else 'Starting'} part {index + 1} of {len(plan)}…")
         if index < first_new:
             # Kept from the original video, frames and sound as they are.
             pixels = kept_frames[start:end].float() / 255
@@ -961,7 +1017,6 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             else:
                 sounds.append((keep, None))
             _save_part(parts_folder, index, pixels, sounds[-1][1], rate)
-            durations.append(round(time.monotonic() - began, 1))
             saved_parts.append({'index': index + 1, 'start_seconds': round(start / FPS, 3), 'end_seconds': round(end / FPS, 3)})
             update(parts_saved=index + 1, parts_folder=str(parts_folder), part_seconds=durations, parts=saved_parts)
             continue
@@ -980,9 +1035,10 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         images = part_images(index, frames, source_audio)
         # Camera view anchors its camera guide on every frame; the other workflows start from the previous part's end,
         # unless they follow a frame of part 1.
-        # A part of another scene that does not start at a cut continues the part before it in that scene too.
-        starts_from_before = (continued and ('frame' in followed or not same_scene.get(index, True))
-                              and (not run_limit or in_a_row < run_limit))
+        # A part of another scene that does not start at a cut continues the part before it in that scene too, and so
+        # does a part without a frame of part 1 (no face found in part 1's stillest frames): the face and scene
+        # checks below cover it as well.
+        starts_from_before = continued and (not run_limit or in_a_row < run_limit)
         if tail is not None and lead and request['workflow'] != 'crossview' and (
                 starts_from_before or ('frame' not in followed and not independent)):
             images['continuity_guide'] = tail
@@ -1001,20 +1057,24 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
 
         attempt, part_prompt, retried, best = part_request(index), followed['prompt'] if index > first_made else prompt, False, None
         shot_plan, tries = [], 0
+        # The checks look at the part's own frames. The frames read past its end are cut away below, and where they
+        # are a shot of their own they are source frames, which would count as a kept scene and as in time.
+        own = lead + keep
         while not passed:
             used.clear()
             shot_plan.clear()
             made, audio = by_shot(attempt, part_prompt, images, relay, run, preview_directory=preview_directory)
+            update(stage='checking_part', message=f'Checking part {index + 1} of {len(plan)}…')
             # Shots of this part that were left as the source (no chosen person in them) are not checked: there the
             # face is the source face by design.
-            checked = [i for shot in shot_plan if shot['swap'] for i in range(shot['start'], min(shot['end'], made.shape[0]))] if shot_plan else None
+            checked = [i for shot in shot_plan if shot['swap'] for i in range(shot['start'], min(shot['end'], own))] if shot_plan else None
             face_kept = not (guard and (checked is None or checked) and face_lost(
-                made if checked is None else made[checked], frames if checked is None else frames[checked], references['ref_image_1']))
-            change = scene_change(made, frames) if guard and scene and same_scene.get(index, True) else 0.0
+                made[:own] if checked is None else made[checked], frames[:own] if checked is None else frames[checked], references['ref_image_1']))
+            change = scene_change(made[:own], frames[:own]) if guard and scene and same_scene.get(index, True) else 0.0
             scene_kept = change <= SCENE_LIMIT
             # Only a face swap keeps the rest of the frame, so only there does the frame match measure time reliably:
             # a Reference-guided close-up in sync by eye measured 8 frames behind (2026-12-02).
-            lag = timing_lag(made, frames) if request['workflow'] == 'faceswap' else 0
+            lag = timing_lag(made[:own], frames[:own]) if request['workflow'] == 'faceswap' else 0
             timing_kept = abs(lag) <= TIMING_LIMIT
             rank = (face_kept and scene_kept and timing_kept, face_kept, timing_kept, -change, -abs(lag))
             if best is None or rank > best[0]:
@@ -1027,8 +1087,17 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             # The face or the scene of part 1 is lost in this part: the part one more time (see FACE_LOST).
             retried = True
             tries += 1
-            if 'continuity_guide' in images:
-                # It started from the frames of the part before and did not hold: once more on its own.
+            retries += 1
+            # Why the part is made again: which check did not hold, with the measured scene change and lag. Reported
+            # here, before the part is prepared again (17 s in one run), and kept in the log.
+            update(part_retries=retries, part_retry={
+                'part': index + 1, 'attempt': tries + 1, 'face_kept': face_kept, 'scene_kept': scene_kept,
+                'timing_kept': timing_kept, 'scene_change': round(change, 2), 'timing_lag': lag})
+            if 'continuity_guide' in images and not (face_kept and scene_kept):
+                # It started from the frames of the part before and lost the face or the scene: once more on its own.
+                # A part that only runs off time keeps that start and gets another seed (the last branch): the start
+                # has nothing to do with the lag at its end, and without it the two versions of the join frames are
+                # made apart and differ far more.
                 images = {name: value for name, value in images.items() if name != 'continuity_guide'}
                 replay[:] = list(used)
                 in_a_row = 1
@@ -1041,35 +1110,42 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             else:
                 attempt = {**attempt, 'seed': int(request['seed']) + tries}
                 replay[:] = list(used)
-            retries += 1
-            # The log keeps why the part is made again: which check did not hold, and the measured scene change.
-            update(part_retries=retries, part_retry={'part': index + 1, 'face_kept': face_kept, 'scene_change': round(change, 2),
-                                                     'timing_lag': lag})
         best = None
         if passed:
             from_before = False
         if index == first_made and guard and not scene and not passed:
-            scene.update(made=scene_plate(made), source=scene_plate(frames))
+            scene.update(made=scene_plate(made[:own]), source=scene_plate(frames[:own]))
         if same_scene.get(index, True) and not passed:
-            made = looks.apply(made, frames[:made.shape[0]])
+            matched = looks.apply(made, frames[:made.shape[0]])
+            ease = min(FPS, keep - OVERLAP_FRAMES)
+            if (from_before and held is not None and lead and ease > 0
+                    and (held - made[:lead]).abs().mean() < (held - matched[:lead]).abs().mean()):
+                # The part continues the frames of the part before at their level, and the match then moves the whole
+                # part by one correction: a step between the last frame of the seam and the part's first frame
+                # (2026-12-03, made-up frames of a zoom with lighter clothing: 23 levels of 255 where a normal step
+                # is under 1). Where the unmatched overlap frames are the ones nearer to the held frames, the
+                # correction comes in over the first second. The last frames stay fully matched: the next part
+                # starts from them.
+                weight = torch.cat([torch.zeros(lead), torch.linspace(0, 1, ease + 1)[:-1]]).view(-1, 1, 1, 1)
+                matched[:lead + ease] = made[:lead + ease] * (1 - weight) + matched[:lead + ease] * weight
+            made = matched
         pixels = made[lead:lead + keep]
         if index == first_made and split and not passed:
             follow_part_1(pixels)
-            if encoder is not None:
-                ready = prepare_parts(new_parts[1:])
+        update(stage='saving_part', message=f'Saving part {index + 1} of {len(plan)}…')
         if first_frame is None:
             first_frame = pixels[0].clone()
         if held is not None and not lead:
             writer.add(held)
         if held is not None and lead:
-            # The seam. A part that started from the frames of the part before continues them: the seam frames
-            # are the previous part's own and this part goes on after them (the 5 frames of a morph there were
-            # softer than the frames around them, 2026-11-16). Else the previous part's version of the overlap
-            # frames morphs into this part's version.
+            # The seam: the previous part's version of the overlap frames morphs into this part's version. Also in
+            # a part that started from those frames: it renders its own version of them and goes on from that one,
+            # so the previous part's frames followed by this part's next frame were a jump (4.1 and 4.5 levels of
+            # 255 where the steps around were 2.9 and 3.3, 2026-12-03).
             ahead = made[:lead].to(held.dtype)
             # The version that follows the source wins whole when the other one does not (closer_to_source).
             better = closer_to_source(held, ahead, frames[:lead])
-            writer.add(ahead if better == 'ahead' else held if better == 'held' or from_before else seam_morph(held, ahead))
+            writer.add(ahead if better == 'ahead' else held if better == 'held' else seam_morph(held, ahead))
             if better:
                 update(seam_choice={'part': index + 1, 'version': better})
         last = index == len(plan) - 1
@@ -1098,11 +1174,17 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         else:
             sounds.append((keep, None))
         _save_part(parts_folder, index, pixels, sounds[-1][1], rate)
-        durations.append(round(time.monotonic() - began, 1))
+        if not passed:
+            # part_seconds: the time of each generated part. A part left as the source takes about a second and
+            # would pull the estimate of the time left down (8 s shown with 442 s to go).
+            durations.append(round(time.monotonic() - began, 1))
         saved_parts.append({'index': index + 1, 'start_seconds': round(start / FPS, 3), 'end_seconds': round(end / FPS, 3)})
         update(parts_saved=index + 1, parts_folder=str(parts_folder), part_seconds=durations, parts=saved_parts)
         del frames, made, pixels, images, source_audio, audio
         torch.cuda.empty_cache()
+        if index == first_made and split and not passed and encoder is not None and new_parts[1:]:
+            # After part 1 is saved: a run stopped while the other parts are prepared keeps its finished part 1.
+            ready = prepare_parts(new_parts[1:])
     combined = None
     if rate:
         pieces = [piece if piece is not None else torch.zeros(1, 2, round(keep / FPS * rate)) for keep, piece in sounds]

@@ -31,7 +31,7 @@ from .reference_timing import probe_video_duration, resolve_reference_clip
 from . import models, cloud, civitai, people, training, moise_remote, parts_video
 from .resident_worker import ImageWorker
 
-from .common import AUDIO_UPLOADS_DIR, resolve_audio
+from .common import AUDIO_UPLOADS_DIR, resolve_audio, resolve_audio_guide
 from .portrait_settings import (AUDIO_KINDS, PORTRAIT_KINDS, AnimateRequest, ExtractAudioRequest, FaceRestoreRequest,
                                 LipSyncRequest)
 from .ltx_settings import MultiReferenceRequest, required_ltx, is_ref2va, media_inputs as ltx_media_inputs
@@ -199,6 +199,25 @@ def parts_so_far(job) -> Path | None:
     except (OSError, subprocess.CalledProcessError):
         logging.exception('Could not join the finished parts of %s', job.get('id'))
         return None
+
+
+def remove_unfinished_video(job_id: str, job: dict) -> None:
+    """A video in parts is written to <name>.video.mp4 in the output folder until its last part (Mp4PartWriter).
+    Stop kills the worker (stop_worker), so the worker cannot remove that file itself: a job that did not succeed
+    has it removed here."""
+    folder = (job.get('request') or {}).get('output_dir')
+    if not folder or job.get('status') == 'succeeded':
+        return
+    for unfinished in Path(folder).glob(f'*_{job_id[:8]}.video.mp4'):
+        for attempt in range(20):
+            try:
+                unfinished.unlink(missing_ok=True)
+                break
+            except PermissionError:
+                # Windows keeps the file locked until the killed worker is gone.
+                if attempt == 19:
+                    raise
+                time.sleep(0.25)
 
 
 def gallery_job(job):
@@ -476,6 +495,10 @@ def run_job(job_id):
             active_remote = None
             image_idle_since = time.monotonic()
             cancelled_jobs.discard(job_id)
+        try:
+            remove_unfinished_video(job_id, read_json(directory / 'status.json'))
+        except Exception:
+            logging.exception('Could not remove the unfinished video of %s', job_id)
         try:
             parts_so_far(read_json(directory / 'status.json'))
         except Exception:
@@ -1868,7 +1891,7 @@ def generate_video(body: VideoRequest):
             if image_id:
                 resolve_image(image_id)
         if body.audio_guide:
-            resolve_audio(body.audio_guide)
+            resolve_audio_guide(body.audio_guide)
         destination=Path(body.output_dir.strip() or VIDEOS_DIR).expanduser().resolve()
         destination.mkdir(parents=True,exist_ok=True)
         probe=destination/f'.write-test-{uuid.uuid4().hex}'
@@ -1918,11 +1941,13 @@ def queue_reference_video(body: ReferenceVideoRequest):
         duration=metadata.get('duration_seconds') or probe_video_duration(source)
         maximum=models.entry(body.model_id).get('generation_defaults',{}).get('max_frames',362)
         if body.audio_guide:
-            resolve_audio(body.audio_guide)
-        from .long_faceswap import runs_in_parts
+            resolve_audio_guide(body.audio_guide)
+        from .long_faceswap import runs_in_parts, PART_FRAMES
         # Parts as long as the user chose with the Part length slider; by default the model's longest pass, so a
         # selection up to that length is one pass. On the model's 17k+5 frame grid.
-        chosen=min(body.part_frames or maximum,maximum)
+        # A repair with no part length is of a video made before the choice existed: that video ran in parts of
+        # PART_FRAMES, and the repair keeps them (with the longest pass it would be one pass, a whole other video).
+        chosen=min(body.part_frames or (PART_FRAMES if body.repair_of else maximum),maximum)
         body.part_frames=max(22,chosen-(chosen-5)%17)
         resolve_reference_clip(body,duration,maximum,unlimited=runs_in_parts({**body.model_dump(),'kind':'reference-video'}))
         if body.person_assignments and body.workflow=='crossview' and not body.replace_subjects_first:
@@ -2177,6 +2202,8 @@ def generate_multi_reference(body: MultiReferenceRequest):
         from .prompt_mentions import image_mentions
         body.prompt = image_mentions(body.prompt, len(body.reference_images) + bool(body.background), 'plain', body.image_labels)
         required_ltx(body)
+        if body.audio_guide:
+            resolve_audio_guide(body.audio_guide)
         for media, value in ltx_media_inputs(body.model_dump()):
             (resolve_audio if media == 'audio' else resolve_image)(value)
         destination = Path(body.output_dir.strip() or VIDEOS_DIR).expanduser().resolve()

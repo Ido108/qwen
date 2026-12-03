@@ -67,8 +67,8 @@ class SingleUseEncoder:
 
 class ProgressVAE:
     """Report actual upstream VAE calls without changing their tensors or device."""
-    def __init__(self, vae, progress, *, audio=False):
-        self.vae, self.progress, self.audio = vae, progress, audio
+    def __init__(self, vae, progress, *, audio=False, guide=False):
+        self.vae, self.progress, self.audio, self.guide = vae, progress, audio, guide
 
     def __getattr__(self, name):
         return getattr(self.vae, name)
@@ -76,6 +76,9 @@ class ProgressVAE:
     def encode(self, pixels, *args, **kwargs):
         if self.audio:
             stage, message = 'encoding_source_audio', 'Encoding source audio on GPU…'
+        elif self.guide:
+            # The last frames of the part before, or the camera guide: the source video is encoded elsewhere.
+            stage, message = 'encoding_guide', 'Encoding guide frames on GPU…'
         elif pixels.shape[0] > 1:
             stage, message = 'encoding_source_video', f'Encoding source video on GPU ({pixels.shape[0]} frames)…'
         else:

@@ -4,3 +4,5 @@ export function formatDuration(seconds:number){
   const pad=(n:number)=>String(n).padStart(2,'0');
   return hours?`${hours}h ${pad(minutes)}m ${pad(rest)}s`:minutes?`${minutes}m ${pad(rest)}s`:`${rest}s`;
 }
+/** A video length: 5.2 s. */
+export const videoSeconds=(seconds:number)=>`${seconds.toFixed(1)} s`;

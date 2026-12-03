@@ -67,6 +67,14 @@ def _shared_video_vae(read_weights):
     return _SHARED_VAE['video']
 
 
+def _conditioning_stage(cached, precomputed):
+    """The stage and message that open the conditioning of a pass. A part of a long video arrives encoded
+    (precomputed) and a repeat reuses saved data (cached): neither loads the text encoder."""
+    if precomputed is not None:
+        return 'preparing_conditioning', 'Preparing video conditioning…'
+    return 'loading_encoder', 'Using saved prompt and keyframe data.' if cached is not None else 'Loading the video text encoder…'
+
+
 def generate(request, prompt, images, progress, preview_directory=None):
     path_of, read_weights, release = _runtime(progress)
     import torch
@@ -103,7 +111,8 @@ def generate(request, prompt, images, progress, preview_directory=None):
     prefetch(*(path_of(i) for i in ([] if cached is not None or precomputed is not None else ['h3-encoder']) + (['h3-video-vae'] if images or reference else [])
                + (['h3-audio-vae'] if reference else [])), path_of(selected['id']), *(path_of(i) for i in lora_ids if i),
              path_of('h3-video-vae'), path_of('h3-audio-vae'))
-    progress(stage='loading_encoder', message='Using saved prompt and keyframe data.' if cached is not None else 'Loading the video text encoder…',
+    stage, message = _conditioning_stage(cached, precomputed)
+    progress(stage=stage, message=message,
              total_steps=steps, text_encoder_id='h3-encoder', vae_id='h3-video-vae', audio_vae_id='h3-audio-vae',
              conditioning_reused=cached is not None, fps=24, frames=request['frames'], width=request['width'], height=request['height'])
     decoder = None
@@ -152,7 +161,7 @@ def _from_precomputed(request, positive, images, read_weights, progress):
     shared = _shared_video_vae(read_weights)
     shared.qwen_timing = lambda stage, message: gpu_load_stage(memory, progress, torch.cuda.synchronize,
         'loading_vae_gpu', 'Moving video encoder to GPU…', stage, message)
-    vae = ProgressVAE(shared, progress)
+    vae = ProgressVAE(shared, progress, guide=True)
     # The anchored soundtrack (ReferenceEncoder.prepare) stays the last guide, as in one pass.
     sound = list(positive[0][1].get('minimax_keyframes') or [])
     if sound:
@@ -182,6 +191,19 @@ class _RecordingClip:
     def encode_from_tokens_scheduled(self, tokens):
         import torch
         return [[torch.zeros(1, 1, 1), {}]]
+
+
+def _same_input(first, second) -> bool:
+    """Whether two inputs of the text encoder (reference items: lists and dicts of tensors and plain values) are equal."""
+    import torch
+    if isinstance(first, torch.Tensor) or isinstance(second, torch.Tensor):
+        return (isinstance(first, torch.Tensor) and isinstance(second, torch.Tensor)
+                and (first is second or (first.shape == second.shape and bool(torch.equal(first, second)))))
+    if isinstance(first, dict) and isinstance(second, dict):
+        return first.keys() == second.keys() and all(_same_input(first[key], second[key]) for key in first)
+    if isinstance(first, (list, tuple)) and isinstance(second, (list, tuple)):
+        return len(first) == len(second) and all(_same_input(a, b) for a, b in zip(first, second))
+    return type(first) is type(second) and first == second
 
 
 class ReferenceEncoder:
@@ -265,19 +287,27 @@ class ReferenceEncoder:
         scratch = 4 * GIB
         clip.cond_stage_model.memory_estimation_function = lambda tokens, device=None: scratch
         positives = []
+        # The part before: a part with the same prompt and the same references gets the same conditioning, so the
+        # text encoder runs once for them (a Character reference video with the user's audio prepared every part:
+        # 33 runs of one prompt, 38 s, 2026-12-03). Each part's own values are set on a copy below.
+        before = None
         try:
             with torch.no_grad():
                 for index, unit in enumerate(units):
-                    number, total = unit.get('part', index + 1), unit.get('parts', len(units))
-                    progress(stage='encoding_prompt', preparing_part=number,
-                             message=f'Encoding the prompt and references of part {number} of {total}…')
-                    tokens = clip.tokenize(unit['prompt'], minimax_ref_items=unit['items'])
-                    if index == 0:
-                        with gpu_load_stage(memory, progress, torch.cuda.synchronize, 'loading_encoder_gpu', 'Moving text encoder to GPU…',
-                                            'encoding_prompt', 'Encoding prompt and visual references on GPU…'):
-                            cond = clip.encode_from_tokens_scheduled(tokens)
+                    if before is not None and unit['prompt'] == before[0] and _same_input(unit['items'], before[1]):
+                        cond = before[2]
                     else:
-                        cond = clip.encode_from_tokens_scheduled(tokens)
+                        number, total = unit.get('part', index + 1), unit.get('parts', len(units))
+                        progress(stage='encoding_prompt', preparing_part=number,
+                                 message=f'Encoding the prompt and references of part {number} of {total}…')
+                        tokens = clip.tokenize(unit['prompt'], minimax_ref_items=unit['items'])
+                        if index == 0:
+                            with gpu_load_stage(memory, progress, torch.cuda.synchronize, 'loading_encoder_gpu', 'Moving text encoder to GPU…',
+                                                'encoding_prompt', 'Encoding prompt and visual references on GPU…'):
+                                cond = clip.encode_from_tokens_scheduled(tokens)
+                        else:
+                            cond = clip.encode_from_tokens_scheduled(tokens)
+                        before = (unit['prompt'], unit['items'], cond)
                     if unit['refs']:
                         cond = node_helpers.conditioning_set_values(cond, {'minimax_refs': unit['refs']})
                     if unit.get('audio_keyframes'):
@@ -351,11 +381,12 @@ def _encode(request, prompt, images, reference, keyframes, read_weights, release
                 ref_image_size=request['reference_image_size'],vae=vae,audio_vae=audio_vae,
                 ref_images=references,ref_videos={'ref_video_1':source} if source is not None else None,
                 ref_video_audios=video_audios,ref_audios=voices or None)
+            guide_vae=ProgressVAE(vae.vae,progress,guide=True)
             if request['workflow']=='crossview':
-                positive=MiniMaxH3AddGuide.execute(positive,latent,0,vae=vae,image=images['warp_video'])[0]
+                positive=MiniMaxH3AddGuide.execute(positive,latent,0,vae=guide_vae,image=images['warp_video'])[0]
             # A part of a long video starts from the last frames of the part before it (long_faceswap.py).
             if images.get('continuity_guide') is not None:
-                positive=MiniMaxH3AddGuide.execute(positive,latent,0,vae=vae,image=images['continuity_guide'])[0]
+                positive=MiniMaxH3AddGuide.execute(positive,latent,0,vae=guide_vae,image=images['continuity_guide'])[0]
         else:
             positive, latent = MiniMaxH3ImageToVideo.execute(encoder, vae, prompt,
                 request['width'], request['height'], request['frames'], **tensors)

@@ -1,7 +1,7 @@
 """Reference images media preparation (LTX 2.5 MSR or MiniMax H3 Ref2VA) and common MP4 output."""
 from pathlib import Path
 import time
-from .common import resolve_image, resolve_audio, write_json
+from .common import resolve_image, resolve_audio, resolve_audio_guide, write_json
 
 
 def run(request, job, directory, update):
@@ -44,25 +44,36 @@ def run(request, job, directory, update):
     update(lora_prompt_words=lora_words)
     from . import sent_prompts
     sent_prompts.clear()
+
+    def output_path():
+        return Path(settings.output_dir) / (time.strftime('%Y-%m-%d_%H-%M-%S') + '_' + job['id'][:8] + '.mp4')
+
+    written = None
     if is_ref2va(entry(settings.model_id)):
-        frames, audio, prompt = run_ref2va(settings, images, voices, update, directory)
+        destination = output_path()
+        frames, audio, prompt, written = run_ref2va(settings, images, voices, update, directory, destination)
     else:
         from .ltx_engine import generate
         frames, audio = generate(settings.model_dump(), images, voices, update, directory)
         prompt = settings.prompt
     update(sent_prompt={'label': 'Prompt sent to the video model (after LoRA words)', 'text': prompt})
     sent_prompts.flush(update)
-    if len(frames) != settings.frames:
-        raise RuntimeError(f'The decoder returned {len(frames)} frames; expected {settings.frames}.')
-    update(stage='saving', message='Saving MP4...')
-    destination = Path(settings.output_dir) / (time.strftime('%Y-%m-%d_%H-%M-%S') + '_' + job['id'][:8] + '.mp4')
-    save_mp4(destination, frames, audio, settings.fps)
-    Image.fromarray((frames[0].numpy().clip(0, 1)*255).round().astype('uint8')).save(directory/'poster.png')
+    if written:
+        # Made in parts: run_ref2va wrote the MP4 part by part and checked its length.
+        count, first_frame, (width, height) = written
+    else:
+        if len(frames) != settings.frames:
+            raise RuntimeError(f'The decoder returned {len(frames)} frames; expected {settings.frames}.')
+        update(stage='saving', message='Saving MP4...')
+        destination = output_path()
+        save_mp4(destination, frames, audio, settings.fps)
+        count, first_frame, width, height = len(frames), frames[0], int(frames.shape[2]), int(frames.shape[1])
+    Image.fromarray((first_frame.numpy().clip(0, 1)*255).round().astype('uint8')).save(directory/'poster.png')
     update(status='succeeded', stage='complete', message='Video saved.', output_path=str(destination),
         video_url=f'/api/jobs/{job["id"]}/video', poster_url=f'/api/jobs/{job["id"]}/poster',
         finished_at=time.time(), elapsed_seconds=round(time.time()-job['started_at'], 1),
-        duration_seconds=round(len(frames)/settings.fps, 3), fps=settings.fps, frames=len(frames),
-        width=int(frames.shape[2]), height=int(frames.shape[1]), has_audio=audio is not None,
+        duration_seconds=round(count/settings.fps, 3), fps=settings.fps, frames=count,
+        width=width, height=height, has_audio=audio is not None,
         actual_prompt=prompt, model_revision=entry(settings.model_id)['revision'])
     write_json(destination.with_suffix('.json'), job)
 
@@ -72,8 +83,12 @@ LONGEST_PASS = 362
 CONTINUE_FRAMES = 5
 
 
-def run_ref2va(settings, images, voices, update, directory):
-    """MiniMax H3 Ref2VA from reference images (and voices) only, as in the official r2v template."""
+def run_ref2va(settings, images, voices, update, directory, destination):
+    """MiniMax H3 Ref2VA from reference images (and voices) only, as in the official r2v template.
+
+    One pass returns (frames, audio, prompt, None) and the caller saves it. A longer video is made in parts and
+    written to destination part by part, so its length is limited by time, not by memory; it returns
+    (None, audio, prompt, (frames written, first frame, (width, height)))."""
     from .ltx_settings import ref2va_prompt
     from .models import entry
     from .reference_sampling import reference_sampling
@@ -94,29 +109,53 @@ def run_ref2va(settings, images, voices, update, directory):
     guide = None
     if settings.audio_guide:
         from .reference_media import read_audio
-        guide = media['audio_guide'] = read_audio(resolve_audio(settings.audio_guide), settings.frames / 24)
+        guide = media['audio_guide'] = read_audio(resolve_audio_guide(settings.audio_guide), settings.frames / 24)
     from .long_create import part_plan
-    plan = part_plan(settings.frames, LONGEST_PASS, 17, 5, overlap=CONTINUE_FRAMES)
+    longest = min(settings.part_frames or LONGEST_PASS, LONGEST_PASS)
+    plan = part_plan(settings.frames, longest - (longest - 5) % 17, 17, 5, overlap=CONTINUE_FRAMES)
     if len(plan) == 1:
         frames, audio = generate(work, prompt, media, update, preview_directory=directory)
-    else:
-        # Longer than one pass: each later part continues the last frames of the part before (the same references
-        # and prompt), and gets its own piece of the user's soundtrack.
-        import torch
-        from .reference_shots import _fit_audio
-        pieces, sounds, tail, done, rate = [], [], None, 0, None
+        if guide is not None:
+            return frames, guide, prompt, None  # the user's file itself is the sound
+        return frames, (audio if settings.audio else None), prompt, None
+    # Longer than one pass: each later part continues the last frames of the part before (the same references
+    # and prompt), and gets its own piece of the user's soundtrack.
+    import time
+    import torch
+    from .long_faceswap import Mp4PartWriter
+    from .part_look import join
+    from .reference_shots import _fit_audio
+    from .video_engine import ReferenceEncoder
+    parts_media, done = [], 0
+    for index, (render, keep) in enumerate(plan):
+        skip = CONTINUE_FRAMES if index else 0
+        part_media = dict(media)
+        if guide is not None:
+            guide_rate = int(guide['sample_rate'])
+            first = round((done - skip) / 24 * guide_rate)
+            piece = guide['waveform'][..., first:first + round(render / 24 * guide_rate)]
+            part_media.pop('audio_guide', None)
+            if piece.shape[-1] > guide_rate // 10:
+                part_media['audio_guide'] = {'waveform': piece, 'sample_rate': guide_rate}
+        parts_media.append(part_media)
+        done += keep
+    # The prompt and the references are the same in every part, and a pass per part loads the text encoder for
+    # every part. They are encoded ahead with one load of each encoder (ReferenceEncoder): once for all parts, or
+    # once per part when each part anchors its own piece of the user's soundtrack.
+    encoder = ReferenceEncoder(update)
+    ahead = parts_media if guide is not None else parts_media[:1]
+    positives = encoder.encode_all([{**encoder.prepare({**work, 'frames': plan[index][0]}, prompt, part_media),
+                                     'part': index + 1, 'parts': len(plan)} for index, part_media in enumerate(ahead)])
+    del encoder
+    writer = Mp4PartWriter(destination, settings.fps)
+    first_frame, sounds, tail, done, rate, durations = None, [], None, 0, None, []
+    try:
         for index, (render, keep) in enumerate(plan):
+            began = time.monotonic()
             skip = CONTINUE_FRAMES if index else 0
-            part_media = dict(media)
+            part_media = {**parts_media[index], 'precomputed_positive': positives[index if guide is not None else 0]}
             if tail is not None:
                 part_media['continuity_guide'] = tail
-            if guide is not None:
-                guide_rate = int(guide['sample_rate'])
-                first = round((done - skip) / 24 * guide_rate)
-                piece = guide['waveform'][..., first:first + round(render / 24 * guide_rate)]
-                part_media.pop('audio_guide', None)
-                if piece.shape[-1] > guide_rate // 10:
-                    part_media['audio_guide'] = {'waveform': piece, 'sample_rate': guide_rate}
 
             def relay(**values):
                 values.update(part=index + 1, total_parts=len(plan))
@@ -127,16 +166,39 @@ def run_ref2va(settings, images, voices, update, directory):
             update(part=index + 1, total_parts=len(plan), parts_phase='generate',
                    part_start_seconds=round(done / 24, 3), part_end_seconds=round((done + keep) / 24, 3))
             made, sound = generate({**work, 'frames': render}, prompt, part_media, relay, preview_directory=directory)
+            if len(made) != render:
+                raise RuntimeError(f'The decoder returned {len(made)} frames; expected {render}.')
+            if tail is not None:
+                # The join (part_look): the part is brought to the look of the frames it continued, and those frames
+                # are written as a move from the part before to this part's own version of them.
+                between, made = join(made, tail)
+                writer.add(between)
             kept = made[skip:skip + keep]
-            pieces.append(kept)
-            tail = kept[-CONTINUE_FRAMES:].clone()
+            if first_frame is None:
+                first_frame = kept[0].clone()
+            # The last frames wait for the join with the next part, which also continues from them.
+            hold = CONTINUE_FRAMES if index < len(plan) - 1 else 0
+            writer.add(kept[:keep - hold])
+            tail = kept[keep - hold:].clone() if hold else None
             if sound is not None:
                 rate = rate or int(sound['sample_rate'])
                 sounds.append(_fit_audio(sound, rate, round((skip + keep) / 24 * rate))[..., round(skip / 24 * rate):])
             done += keep
-            update(parts_saved=index + 1)
-        frames = torch.cat(pieces)
+            # The part is in the MP4: only the frames the next part continues from stay in memory.
+            del made, kept, sound
+            # part_seconds: the time of every part, for the time left of the whole video.
+            durations.append(round(time.monotonic() - began, 1))
+            update(parts_saved=index + 1, part_seconds=durations)
+        if writer.frames != settings.frames:
+            raise RuntimeError(f'The decoder returned {writer.frames} frames; expected {settings.frames}.')
         audio = {'waveform': torch.cat(sounds, dim=-1), 'sample_rate': rate} if sounds and len(sounds) == len(plan) else None
-    if guide is not None:
-        return frames, guide, prompt  # the user's file itself is the sound
-    return frames, (audio if settings.audio else None), prompt
+        # With the user's soundtrack, the file itself is the sound.
+        audio = guide if guide is not None else (audio if settings.audio else None)
+        update(stage='saving', message='Saving MP4...')
+        writer.finish(audio)
+    except BaseException:
+        # A part or the save failed: the unfinished video file does not stay in the output folder.
+        writer.output.close()
+        writer.video_path.unlink(missing_ok=True)
+        raise
+    return None, audio, prompt, (writer.frames, first_frame, writer.size)

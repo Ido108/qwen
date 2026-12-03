@@ -4,12 +4,13 @@ import type {SavedJob} from './JobQueue';
 import {FilePicker} from './FilePicker';
 import {uploadVideo,type UploadedVideo} from './mediaUpload';
 import {useQueuedVideo} from './useQueuedVideo';
+import {videoSeconds} from './duration';
 
 export const VIDEO_ACCEPT='video/mp4,video/quicktime,video/x-matroska,video/webm';
 export const AUDIO_ACCEPT='.mp3,.wav,.m4a,.flac,.ogg,audio/*';
 export type AudioUpload={id:string;name:string;url:string};
 
-const seconds=(value:number|null|undefined)=>value?`${value.toFixed(1)}s`:'';
+const seconds=(value:number|null|undefined)=>value?videoSeconds(value):'';
 
 /** A video input: select, drop, or receive one from another tool (Send to). */
 export function VideoPick({title,hint,video,onVideo,token,disabled,children}:{title:string;hint:string;video:UploadedVideo|null;onVideo:(video:UploadedVideo|null)=>void;token:string;disabled?:boolean;children?:ReactNode}){

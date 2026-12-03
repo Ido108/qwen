@@ -28,9 +28,17 @@ class MultiReferenceRequest(ImageLabels):
     audio_references: list[str | None] = Field(default_factory=list, max_length=2)
     # The user's own soundtrack: the video is made to it and it is the video's sound (MiniMax H3 Ref2VA models).
     audio_guide: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}\.(wav|mp3|m4a|flac|ogg)$')
+    # The length of the video follows the length of that file (the page's choice, kept so a restored job shows it).
+    audio_length: bool = True
     width: int = Field(default=768, ge=256, le=1536)
     height: int = Field(default=448, ge=256, le=1536)
-    frames: int = Field(default=121, ge=22, le=4322)  # over one pass: MiniMax H3 Ref2VA makes it in parts (ltx_worker.run_ref2va)
+    # Over one pass: MiniMax H3 Ref2VA makes it in parts (ltx_worker.run_ref2va). 14387 is its longest length (17n+5)
+    # within 10 minutes, the same limit as common.VideoRequest.
+    frames: int = Field(default=121, ge=22, le=14387)
+    # Frames per part of a video longer than one pass (not chosen: the model's longest pass, 362). A shorter part is
+    # made faster for its length: at 1344x768 a step of a 192-frame part took 13.8 s and of a 362-frame pass 72 s
+    # (RTX 5090, 2026-12-03).
+    part_frames: int | None = Field(default=None, ge=22, le=362)
     fps: Literal[24, 25] = 24
     seed: int = Field(default=0, ge=0, le=2147483647)
     randomize_seed: bool = True
@@ -91,7 +99,7 @@ def required_ltx(request):
         raise ValueError('This model makes up to 15 seconds. Choose a MiniMax H3 model for a longer video.')
     if is_ref2va(item):
         if request.frames % 17 != 5:
-            raise ValueError('MiniMax H3 uses 17n+5 frames. Choose a duration from the list.')
+            raise ValueError('Choose a supported video duration.')
         if request.fps != 24:
             raise ValueError('MiniMax H3 creates 24 fps video.')
         if request.refine:

@@ -94,3 +94,84 @@ class ActivityPartTests(unittest.TestCase):
         self.assertIn('Part 2 of 3', text)
         self.assertIn('1/8', text)
 
+    @staticmethod
+    def render(job, now=None):
+        output = io.StringIO()
+        Console(width=140, file=output, color_system=None).print(render_activity(job, {'pending_count': 0}, [], now=now))
+        return output.getvalue()
+
+    @staticmethod
+    def table_rows(text):
+        """The lines of the panel as words, without its border and without the progress bar."""
+        return [' '.join(word for word in line.strip('│ ').split() if word.strip('-━╸╺')) for line in text.splitlines()]
+
+    @staticmethod
+    def parts_job(**values):
+        # Part 1 is prepared, made and saved; part 2 is prepared, made, checked, prepared again and is in its second try.
+        stages = [(None, 'decoding_source', 10), (1, 'preparing_parts', 1), (1, 'encoding_source_video', 4), (1, 'encoding_prompt', 5),
+                  (1, 'decoding_source', 0.2), (1, 'initializing_video', 3), (1, 'loading_model', 6), (1, 'generating', 40),
+                  (1, 'loading_video_decoder', 1), (1, 'decoding', 5), (1, 'decoding_audio', 1), (1, 'checking_part', 2),
+                  (1, 'saving_part', 3), (2, 'preparing_parts', 1), (2, 'encoding_source_video', 4), (2, 'encoding_prompt', 5),
+                  (2, 'decoding_source', 0.2), (2, 'preparing_conditioning', 1), (2, 'encoding_guide', 1), (2, 'loading_model', 6),
+                  (2, 'generating', 30), (2, 'decoding', 5), (2, 'checking_part', 2), (2, 'preparing_parts', 1),
+                  (2, 'encoding_source_video', 4), (2, 'encoding_prompt', 5), (2, 'loading_model', 6), (2, 'generating', 7)]
+        history, at = [], 1000.0
+        for part, stage, seconds in stages:
+            history.append({'stage': stage, 'phase': '', 'started_at': at, 'seconds': seconds, 'part': part})
+            at += seconds
+        job = {'id': 'a' * 32, 'kind': 'reference-video', 'status': 'running', 'stage': 'generating', 'step': 3, 'total_steps': 8,
+               'part': 2, 'total_parts': 2, 'parts_saved': 1, 'started_at': 990, 'stage_started_at': at, 'request': {'steps': 8},
+               'stage_history': history,
+               'part_retry': {'part': 2, 'attempt': 2, 'face_kept': True, 'scene_kept': True, 'timing_kept': False,
+                              'scene_change': 0.0, 'timing_lag': -9}}
+        job.update(values)
+        return job, at
+
+    def test_a_part_is_three_rows_and_a_part_made_again_gets_its_own_rows(self):
+        job, at = self.parts_job()
+        text = self.render(job, now=at + 5)
+        found = [row for row in self.table_rows(text) if row.startswith(('Part 1 /', 'Part 2 /', 'Read source video'))]
+        self.assertEqual(found, [
+            'Read source video 10.0s Complete',
+            'Part 1 / Getting ready 19.2s Complete',
+            'Part 1 / Generating 40.0s Complete 8/8 steps',
+            'Part 1 / Finishing 12.0s Complete',
+            'Part 2 / Getting ready 18.2s Complete',
+            'Part 2 / Generating 30.0s Complete 8/8 steps',
+            'Part 2 / Finishing 7.0s Complete',
+            'Part 2 / Getting ready (try 2) 16.0s Complete',
+            # The running try counts its own time: 7 s before a pause for the GPU and 5 s since.
+            'Part 2 / Generating (try 2) 12.0s 3/8 | 38%'], text)
+
+    def test_the_save_of_the_whole_video_is_not_a_step_of_the_last_part(self):
+        job, at = self.parts_job(stage='saving', parts_saved=2)
+        job['stage_history'] += [{'stage': 'decoding', 'phase': '', 'started_at': at, 'seconds': 5, 'part': 2},
+                                 {'stage': 'checking_part', 'phase': '', 'started_at': at + 5, 'seconds': 1, 'part': 2},
+                                 {'stage': 'saving_part', 'phase': '', 'started_at': at + 6, 'seconds': 2, 'part': 2}]
+        job['stage_started_at'] = at + 8
+        rows = self.table_rows(self.render(job, now=at + 10))
+        self.assertIn('Part 2 / Finishing (try 2) 8.0s Complete', rows)
+        self.assertIn('Saving result 2.0s Working', rows)
+
+    def test_it_says_why_a_part_is_made_again_until_the_part_is_saved(self):
+        job, at = self.parts_job()
+        self.assertIn('Making part 2 again (try 2): it ran 9 frames behind the source video', self.render(job, now=at))
+        job['part_retry'].update(face_kept=False)
+        self.assertIn('Making part 2 again (try 2): the face did not come out right', self.render(job, now=at))
+        job['part_retry'].update(face_kept=True, timing_kept=True, scene_kept=False)
+        self.assertIn('Making part 2 again (try 2): the background changed', self.render(job, now=at))
+        job['parts_saved'] = 2
+        self.assertNotIn('again', self.render(job, now=at))
+        # While another part is prepared ahead, the note of the part made again before it is not shown.
+        job, at = self.parts_job(part=1, parts_saved=0, total_parts=3)
+        self.assertNotIn('again', self.render(job, now=at))
+
+    def test_a_job_counted_in_frames_does_not_show_them_as_steps(self):
+        job = {'id': 'a' * 32, 'kind': 'lipsync', 'status': 'running', 'stage': 'processing', 'step': 120, 'total_steps': 377,
+               'started_at': 1, 'stage_started_at': 1, 'request': {}}
+        text = self.render(job, now=5)
+        self.assertIn('377 frames', text)
+        self.assertNotIn('377 steps', text)
+        job.update(kind='video', stage='generating', total_steps=8, step=2, request={'steps': 8})
+        self.assertIn('8 steps', self.render(job, now=5))
+

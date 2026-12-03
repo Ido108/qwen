@@ -1,6 +1,7 @@
 .field.duration-field{grid-column:1/-1}
 .field.duration-field .duration-row{display:flex;align-items:center;gap:10px}
 .field.duration-field .duration-row input[type=range]{flex:1 1 auto;width:auto;min-width:0;margin:0;accent-color:var(--accent)}
-.field.duration-field .duration-row input[type=number]{flex:0 0 78px;width:78px;padding:7px 9px;text-align:right}
+.field.duration-field .duration-row input[type=number]{flex:0 0 78px;width:78px;padding:7px 9px;text-align:right;-moz-appearance:textfield;appearance:textfield}
+.field.duration-field .duration-row input[type=number]::-webkit-inner-spin-button,.field.duration-field .duration-row input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;margin:0}
 .field.duration-field .duration-row span{color:#5c5170;font-size:12px}
 .field.duration-field>small{display:block;margin-top:4px;color:#5c5170;font-size:11px}

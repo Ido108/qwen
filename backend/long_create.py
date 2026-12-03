@@ -55,6 +55,7 @@ def part_plan(total: int, maximum: int, step: int, offset: int, overlap: int = 1
 def create_long(request, prompt, images, update, make, destination, preview_directory=None):
     """Make every part with make(request, prompt, images, progress, preview_directory=...) and write one MP4.
     Returns (frame count, first frame, has audio, (width, height), audio sample rate)."""
+    import time
     import torch
     from PIL import Image
     from .long_faceswap import Mp4PartWriter
@@ -64,9 +65,10 @@ def create_long(request, prompt, images, update, make, destination, preview_dire
     item = entry(request['model_id'])
     plan = part_plan(int(request['frames']), longest_pass(item), *frame_grid(item))
     writer = Mp4PartWriter(destination)
-    first_frame, start, rate, sounds, done = None, None, None, [], 0
+    first_frame, start, rate, sounds, done, durations = None, None, None, [], 0, []
     steps = int(request.get('steps') or 0)
     for index, (render, keep) in enumerate(plan):
+        began = time.monotonic()
         last = index == len(plan) - 1
         part = {**request, 'frames': render}
         part_images = {}
@@ -112,7 +114,9 @@ def create_long(request, prompt, images, update, make, destination, preview_dire
         start = Image.fromarray((kept[-1].numpy().clip(0, 1) * 255).round().astype('uint8'))
         done += keep
         del frames, kept, audio
-        update(parts_saved=index + 1)
+        # part_seconds: the time of every part, for the time left of the whole video.
+        durations.append(round(time.monotonic() - began, 1))
+        update(parts_saved=index + 1, part_seconds=durations)
     sound = {'waveform': torch.cat(sounds, dim=-1), 'sample_rate': rate} if sounds and rate else None
     if images.get('audio_guide') is not None:
         sound = images['audio_guide']  # the user's file itself

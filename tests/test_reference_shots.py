@@ -51,9 +51,9 @@ class ShotTests(unittest.TestCase):
         with mock.patch.object(reference_shots, 'has_face', side_effect=[True, False, True]):
             frames, sound = swap_by_shot(request, 'Faceswap', {'source_video': source, 'source_audio': audio},
                                          lambda **values: updates.append(values), generate)
-        # Each shot is resampled to its nearest 17k+5 length (30 frames to 22, 12 to 22), not padded with a frozen end.
-        self.assertEqual([call[:3] for call in calls], [(22, 2.0, 22), (22, 2.0 + 50 / 24, 22)])
-        self.assertEqual([call[3] for call in calls], [22 * 1000, 22 * 1000])
+        # Each shot is resampled up to its 17k+5 length (30 frames to 39, 12 to 22), not padded with a frozen end.
+        self.assertEqual([call[:3] for call in calls], [(39, 2.0, 39), (22, 2.0 + 50 / 24, 22)])
+        self.assertEqual([call[3] for call in calls], [39 * 1000, 22 * 1000])
         self.assertEqual(tuple(frames.shape), (62, 128, 72, 3))
         self.assertTrue(torch.allclose(frames[30:50].mean(dim=(1, 2, 3)), source[30:50].mean(dim=(1, 2, 3)), atol=1e-3))
         self.assertTrue(bool((frames[:30] == 0.5).all()) and bool((frames[50:] == 0.5).all()))
@@ -75,6 +75,31 @@ class ShotTests(unittest.TestCase):
             swap_by_shot({'steps': 8, 'frames': 50}, 'Faceswap', {'source_video': clip((30, 0.1), (20, 0.8))}, lambda **v: None, generate)
         self.assertEqual(calls, [40, 50])
 
+    def test_a_shot_past_the_end_of_a_part_is_not_made(self):
+        # A part of a long video that ends on a cut: 94 frames of its own, read on to 107 frames, so the last 13
+        # frames are the next shot.
+        source = clip((94, 0.1), (13, 0.8))
+        calls, updates = [], []
+
+        def generate(request, prompt, images, progress, preview_directory=None):
+            calls.append((request['frames'], images['source_video'].shape[0]))
+            return torch.full((request['frames'], 64, 36, 3), 0.5), None
+
+        request = {'steps': 8, 'frames': 107, 'source_start_seconds': 0.0, 'width': 36, 'height': 64}
+        with mock.patch.object(reference_shots, 'has_face', return_value=True):
+            frames, _ = swap_by_shot({**request, 'used_frames': 94}, 'Faceswap', {'source_video': source},
+                                     lambda **values: updates.append(values), generate)
+            self.assertEqual(calls, [(107, 107)])
+            self.assertEqual(tuple(frames.shape), (107, 64, 36, 3))
+            self.assertTrue(bool((frames[:94] == 0.5).all()))
+            self.assertTrue(torch.allclose(frames[94:], source[94:], atol=1e-3))
+            self.assertEqual([u['shots'] for u in updates if 'shots' in u],
+                             [[{'start': 0, 'end': 94, 'swap': True}, {'start': 94, 'end': 107, 'swap': False}]])
+            # A clip that is not a part of a long video has no such frames: every shot with a face is made.
+            calls.clear()
+            swap_by_shot(request, 'Faceswap', {'source_video': source}, lambda **values: None, generate)
+            self.assertEqual(calls, [(107, 107), (22, 22)])
+
 
 class ReferenceCropTests(unittest.TestCase):
     def test_picture_without_a_face_is_unchanged(self):
@@ -89,14 +114,17 @@ if __name__ == '__main__':
 
 
 class ResampleTests(unittest.TestCase):
-    def test_a_shot_goes_to_its_nearest_grid_length_and_back(self):
+    def test_a_shot_goes_up_to_its_grid_length_and_back_with_no_frame_shown_twice(self):
         from backend.reference_shots import nearest_grid, resample_frames, resample_audio
-        self.assertEqual([nearest_grid(n) for n in (102, 125, 135, 17)], [107, 124, 141, 22])
-        shot = torch.arange(125, dtype=torch.float32).view(-1, 1, 1, 1).expand(-1, 2, 2, 3)
-        there = resample_frames(shot, 124)
-        back = resample_frames(there, 125)
-        self.assertEqual(back.shape[0], 125)
-        self.assertLessEqual(float((back[:, 0, 0, 0] - shot[:, 0, 0, 0]).abs().max()), 1.0)  # never more than one frame off
+        self.assertEqual([nearest_grid(n) for n in (102, 125, 135, 17)], [107, 141, 141, 22])
+        # 2026-12-03: shots of 113, 111 and 30 frames were made as 107, 107 and 22 frames, and the way back showed
+        # 6, 4 and 8 frames twice.
+        for count in (23, 30, 94, 111, 113, 125):
+            shot = torch.arange(count, dtype=torch.float32).view(-1, 1, 1, 1).expand(-1, 2, 2, 3)
+            there = resample_frames(shot, nearest_grid(count))
+            self.assertGreaterEqual(there.shape[0], count)
+            back = resample_frames(there, count)
+            self.assertTrue(torch.equal(back, shot), count)  # every frame of the shot, once, at its own place
         sound = {'waveform': torch.ones(1, 2, 1000), 'sample_rate': 1000}
         self.assertEqual(resample_audio(sound, 1.5)['waveform'].shape[-1], 1500)
 

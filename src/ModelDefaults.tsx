@@ -1,6 +1,7 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {Check,Save,ChevronDown} from 'lucide-react';
 import {apiRequest} from './session';
+import {renamedDefaults} from './renamedDefaults';
 
 type Patch=Record<string,unknown>;
 type Values=Record<string,Patch>;
@@ -16,10 +17,17 @@ export function bindSettings(values:Record<string,any>,apply:(patch:any)=>void,f
 export function ModelDefaultsRoot({children}:{children:ReactNode}){
   const [data,setData]=useState<Store>({});const [ready,setReady]=useState(false);
   const selections=useRef(new Map<string,string>());
-  useEffect(()=>{let alive=true;let timer:number;const load=async()=>{try{const saved=await apiRequest('/api/model-defaults');if(alive){setData(saved);setReady(true);}}catch{if(alive)timer=window.setTimeout(load,4000);}};load();return()=>{alive=false;clearTimeout(timer);};},[]);
+  useEffect(()=>{let alive=true;let timer:number;const load=async()=>{try{const saved=await apiRequest('/api/model-defaults');if(alive){setData(saved);await moveRenamed(saved);if(alive)setReady(true);}}catch{if(alive)timer=window.setTimeout(load,4000);}};load();return()=>{alive=false;clearTimeout(timer);};},[]);
   async function save(model:string,scope:string,field:string,value:Patch|null){
     const saved=await apiRequest(`/api/model-defaults/${encodeURIComponent(model)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope,field,value})});
     setData(old=>({...old,[model]:{...old[model],[scope]:saved}}));
+  }
+  // Runs before the forms read the store: a form applies and shows a default only under its setting's present name.
+  async function moveRenamed(saved:Store){
+    for(const move of renamedDefaults(saved)){
+      try{if(move.value)await save(move.model,move.scope,move.to,move.value);await save(move.model,move.scope,move.from,null);}
+      catch{/* stays under the earlier name until the next load */}
+    }
   }
   return <StoreContext.Provider value={{data,ready,selections:selections.current,save}}>{children}</StoreContext.Provider>;
 }

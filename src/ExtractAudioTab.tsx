@@ -25,8 +25,8 @@ export function SendAudioTo({jobId,onSend}:{jobId:string;onSend:SendAudio}){
     {error?<small role="alert" className="send-video-error">{error}</small>:null}</div>;
 }
 
-export function ExtractAudioTab({api,token,visible,videoInput,onSendAudio,onQueued,restoreRequest}:{
-  api:Api;token:string;visible:boolean;videoInput:VideoInput|null;onSendAudio:SendAudio;onQueued:()=>void;restoreRequest:{job:SavedJob;key:number}|null;
+export function ExtractAudioTab({api,token,visible,videoInput,onSendAudio,queueActive,onQueued,restoreRequest}:{
+  api:Api;token:string;visible:boolean;videoInput:VideoInput|null;onSendAudio:SendAudio;queueActive:boolean;onQueued:()=>void;restoreRequest:{job:SavedJob;key:number}|null;
 }){
   const [draft,setDraft]=useState<Draft>(load),[video,setVideo]=useState<UploadedVideo|null>(null),[submitting,setSubmitting]=useState(false);
   const run=usePortraitJob(api,'extract-audio',onQueued);
@@ -51,7 +51,7 @@ export function ExtractAudioTab({api,token,visible,videoInput,onSendAudio,onQueu
       {run.notice?<div className="notice" role="status">{run.notice}</div>:null}
       <div className="vs-action-row"><span className="vs-summary">{!video?'Add a video':!video.has_audio?'This video has no audio':draft.audio_format.toUpperCase()}<small>No AI model</small></span>
         {run.busy?<button className="text-button" onClick={run.stop}>{run.job?.status==='queued'?'Remove from queue':'Stop this job'}</button>:null}
-        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={add}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}{run.busy?'Add to queue':'Extract audio'}</button></div>
+        <button className="button primary vs-submit" disabled={!ready||submitting} onClick={add}>{submitting?<span className="train-spinner" aria-hidden="true"/>:null}{run.busy||queueActive?'Add to queue':'Extract audio'}</button></div>
     </div></div>
     <section className="panel vs-result">
       <div className="section-heading"><h2>Audio</h2><small>{result?`${String(result.audio_format||'').toUpperCase()} · ${length(result.duration_seconds)}`:''}</small></div>
