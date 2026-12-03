@@ -48,7 +48,7 @@ class ReferenceSamplingTests(unittest.TestCase):
 
     def test_every_reference_quantization_uses_its_own_schedule(self):
         items = [item for item in catalog() if item.get('family') == 'minimax-h3-ref2va']
-        self.assertEqual(len(items), 22)
+        self.assertEqual(len(items), 23)
         for item in items:
             with self.subTest(model=item['id']):
                 expected = 8 if item['id'] == 'h3-ref-turbo-int8' else 50 if item['id'] == 'h3-ref-tiny-17b-int8' else (

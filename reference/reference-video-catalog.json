@@ -1486,6 +1486,75 @@
     }
   },
   {
+    "id": "h3-ref-singularity-v2-int8",
+    "title": "Singularity V2 Ref2VA · INT8",
+    "kind": "reference-video",
+    "family": "minimax-h3-ref2va",
+    "format": "INT8",
+    "repo": "WarmBloodAban/Minimax-h3_Singularity",
+    "revision": "1259cf16cd0b655ba691a32fb46a409142762972",
+    "directory": "video/WarmBloodAban-Minimax-h3-Singularity",
+    "files": [
+      {
+        "path": "Minimax-h3_Singularity_ref2va_v2_pruned_int8.safetensors",
+        "bytes": 20967647456,
+        "sha256": "d7637c2c35cd30facd9e93778c491f6d82f91c4a441aecbdb4c384a62a5f3d9f"
+      }
+    ],
+    "bytes": 20967647456,
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "generation_defaults": {
+      "steps": 20,
+      "max_frames": 362,
+      "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_r2v.json",
+      "note": "A MiniMax H3 Ref2VA fine-tune (action, faces at a distance, less motion blur). It runs with the MiniMax H3 Ref2VA settings; its card asks for clear prompts with a style word, for example photorealistic.",
+      "quality": "standard",
+      "profiles": {
+        "standard": {
+          "steps": 20,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_r2v.json",
+          "field_sources": {
+            "steps": "workflow",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          }
+        },
+        "turbo": {
+          "steps": 8,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/discussions/51",
+          "lora_id": "h3-ref-turbo-lora",
+          "field_sources": {
+            "steps": "model",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          }
+        }
+      },
+      "model_card": "https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity"
+    },
+    "model_group": "MiniMax H3 · Singularity"
+  },
+  {
     "id": "ltx25-msr-q3_k_m",
     "title": "LTX 2.5 MSR V2 · Q3_K_M",
     "kind": "multi-reference",

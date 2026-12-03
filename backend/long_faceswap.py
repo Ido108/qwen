@@ -975,7 +975,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             update(**values)
 
         attempt, part_prompt, retried, best = part_request(index), followed['prompt'] if index > first_made else prompt, False, None
-        shot_plan = []
+        shot_plan, tries = [], 0
         while not passed:
             used.clear()
             shot_plan.clear()
@@ -994,11 +994,14 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             rank = (face_kept and scene_kept and timing_kept, face_kept, timing_kept, -change, -abs(lag))
             if best is None or rank > best[0]:
                 best = (rank, made, audio, 'continuity_guide' in images)
-            if (face_kept and scene_kept and timing_kept) or retried:
+            # A part that only runs off its source's time gets two more tries (the same street walk came out 13
+            # frames behind in two runs in a row and in time in others, 2026-12-03); other failures get one.
+            if (face_kept and scene_kept and timing_kept) or tries >= (2 if face_kept and scene_kept else 1):
                 made, audio, from_before = best[1], best[2], best[3]
                 break
             # The face or the scene of part 1 is lost in this part: the part one more time (see FACE_LOST).
             retried = True
+            tries += 1
             if 'continuity_guide' in images:
                 # It started from the frames of the part before and did not hold: once more on its own.
                 images = {name: value for name, value in images.items() if name != 'continuity_guide'}
@@ -1011,7 +1014,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
                     replay[:] = list(prepare_parts([index], QUALITY_PROMPT))
                     update(parts_phase='generate')
             else:
-                attempt = {**attempt, 'seed': int(request['seed']) + 1}
+                attempt = {**attempt, 'seed': int(request['seed']) + tries}
                 replay[:] = list(used)
             retries += 1
             # The log keeps why the part is made again: which check did not hold, and the measured scene change.
