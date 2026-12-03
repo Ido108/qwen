@@ -133,7 +133,7 @@ class PromptApiTests(unittest.TestCase):
             self.assertEqual(response.status_code,202,response.text)
             self.assertEqual(self.queued[-1]['prompt'],'the person from Image 1 walks through the background from Image 2.')
         from backend.ltx_settings import ref2va_prompt
-        self.assertIn('the person from <Picture 1> walks through the background from <Picture 2>.',ref2va_prompt(self.queued[-1]))
+        self.assertIn('<Subject 1> walks through <Subject 2>.',ref2va_prompt(self.queued[-1]))
 
     def test_subject_labels_and_original_prompt_survive_queue_snapshot(self):
         text='@Image1 holds @Image2. Keep the person from @Image1 beside <image 2>.'

@@ -63,9 +63,14 @@ class LtxTests(unittest.TestCase):
         self.assertIn('h3-ref-turbo-lora', required_ltx(turbo))
         from backend.ltx_settings import ref2va_prompt
         prompt = ref2va_prompt(request.model_dump())
-        self.assertTrue(prompt.startswith('<Picture 1> waves in <Picture 2>.'))
-        self.assertIn('<Picture 2> as the background', prompt)
-        self.assertIn('<Audio 1> is the voice of the subject in <Picture 1>.', prompt)
+        # The official Ref2VA structure: subjects from the pictures, the scene and action from the description.
+        self.assertIn('[reference generation + audio reference] <Subject 1> waves in <Subject 2>.', prompt)
+        self.assertIn('<Subject 1> is the person or subject shown in <Picture 1>', prompt)
+        self.assertIn('<Subject 2> is the place shown in <Picture 2>', prompt)
+        self.assertIn('<Audio 1> is the voice-timbre reference for <Subject 1>.', prompt)
+        self.assertEqual([line for line in prompt.splitlines() if line.endswith(':') and ' ' not in line],
+                         ['subject_definitions:', 'summary:', 'retention_analysis:', 'detailed_description:',
+                          'overall_soundscape:', 'non_diegetic_music:'])
         with self.assertRaises(ValueError):
             ref2va_prompt({**request.model_dump(), 'prompt': 'Image 3 dances'})
 

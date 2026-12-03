@@ -143,23 +143,41 @@ def ref2va_prompt(request):
     subjects = len(request['reference_images'])
     total = subjects + (1 if request.get('background') else 0)
 
-    def tag(match):
+    # The MiniMax H3 Ref2VA prompt structure for reference generation (VIDEO_PROMPT_WRITING_GUIDE_ref_en.md): each
+    # picture is a subject whose identity is kept, and the scene, clothing and action come from the description. With
+    # "Use <Picture 1> as the subject reference. Keep each subject's appearance consistent in every frame." the model
+    # showed the photo itself (its room, clothing and framing) and ignored "as superman ..." (2026-12-03).
+    def subject(match):
         index = int(match.group(1))
         if not 1 <= index <= total:
             raise ValueError(f'{match.group()} has no uploaded image.')
-        return f'<Picture {index}>'
+        return f'<Subject {index}>'
 
-    notes = ['Use ' + ' and '.join(f'<Picture {i+1}>' for i in range(subjects)) +
-             (' as the subject reference.' if subjects == 1 else ' as the subject references.') +
-             ' Keep each subject\'s appearance consistent in every frame.']
+    # "the person from Image 1" (a mention with its label) is the subject itself.
+    description = re.sub(r'\bthe\s+[\w -]{1,48}?\s+from\s+(?=Image\s+\d+\b)', '', request['prompt'], flags=re.IGNORECASE)
+    description = IMAGE_TAG.sub(subject, description).strip()
+    lines = ['subject_definitions:']
+    lines += [f'<Subject {i+1}> is the person or subject shown in <Picture {i+1}>: only the face, hair and identity '
+              f'come from <Picture {i+1}>.' for i in range(subjects)]
     if request.get('background'):
-        notes.append(f'Use <Picture {total}> as the background and setting.')
-    audio = 0
+        lines.append(f'<Subject {total}> is the place shown in <Picture {total}>, the background and setting of the video.')
+    voices = []
     for index, voice in enumerate(request.get('audio_references') or []):
         if voice:
-            audio += 1
-            notes.append(f'<Audio {audio}> is the voice of the subject in <Picture {index+1}>.')
-    return IMAGE_TAG.sub(tag, request['prompt']).strip() + '\n\n' + ' '.join(notes)
+            voices.append(index + 1)
+            lines.append(f'<Audio {len(voices)}> is the voice-timbre reference for <Subject {index+1}>.')
+    kinds = 'reference generation' + (' + audio reference' if voices else '')
+    lines += ['', 'summary:', f'[{kinds}] {description}', '', 'retention_analysis:']
+    lines += [f'<Subject {i+1}> (appears in every shot): partially_preserved - the face, hair and identity are kept; the '
+              f'clothing, pose, action, framing and place are new and follow the description, not <Picture {i+1}>.'
+              for i in range(subjects)]
+    if request.get('background'):
+        lines.append(f'<Subject {total}> (appears in every shot): fully_preserved - the place is kept as the setting.')
+    lines += [f'<Audio {n+1}>: reference - its voice timbre guides the speech of <Subject {index}> without copying the signal.'
+              for n, index in enumerate(voices)]
+    lines += ['', 'detailed_description:', description, '', 'overall_soundscape:', 'Sounds that fit the scene.',
+              '', 'non_diegetic_music:', 'N/A']
+    return '\n'.join(lines)
 
 
 def media_inputs(request):
