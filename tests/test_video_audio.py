@@ -63,4 +63,18 @@ class VideoAudioTests(unittest.TestCase):
             process.return_value.kill.assert_called_once()
 
 
+
+class SoundMatchTests(unittest.TestCase):
+    def test_the_same_loudness_curve_matches_and_silence_has_no_match(self):
+        import torch
+        from backend.reference_media import sound_match
+        curve = torch.linspace(0, 1, 48000).repeat(1, 2, 1) * torch.sin(torch.arange(48000) / 7)
+        same = {'waveform': curve, 'sample_rate': 48000}
+        # Another sample rate and level, the same curve over time
+        other = {'waveform': curve[..., ::3] * .5, 'sample_rate': 16000}
+        self.assertGreater(sound_match(same, other), .99)
+        silent = {'waveform': torch.zeros(1, 2, 48000), 'sample_rate': 48000}
+        self.assertIsNone(sound_match(same, silent))
+        self.assertIsNone(sound_match(same, {'waveform': torch.zeros(1, 2, 10), 'sample_rate': 48000}))
+
 if __name__=='__main__':unittest.main()

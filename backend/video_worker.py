@@ -93,6 +93,10 @@ def run(request, job, directory, update):
         from .reference_sampling import reference_sampling
         sampling=reference_sampling(entry(request['model_id']),request.get('quality'),request.get('steps'))
         request.update(quality=sampling['quality'],steps=sampling['steps'])
+        if request.get('audio_guide'):
+            # The user's file takes the place of the source's sound, as guide and as the video's sound. Set here and
+            # not in the saved request, so a form restored from this video keeps the user's own audio choices.
+            request.update(source_audio=True,output_audio='source')
     images = {}
     source_audio=None
     long_swap=False
@@ -110,7 +114,13 @@ def run(request, job, directory, update):
             images['source_video']=read_frames(source,request['frames'],start_seconds=clip_start,end_seconds=clip_end,
                 progress=lambda done,total:update(input_frames_done=done,input_frames_total=total))
             update(stage='reading_audio',message='Preparing source audio…')
-            source_audio=read_audio(source,request['frames']/24,start_seconds=clip_start,end_seconds=clip_end) if request['source_audio'] or request['output_audio']=='source' else None
+            if request.get('audio_guide'):
+                from .common import resolve_audio
+                source_audio=read_audio(resolve_audio(request['audio_guide']),request['frames']/24)
+                if source_audio is not None:
+                    images['audio_guide']=source_audio
+            else:
+                source_audio=read_audio(source,request['frames']/24,start_seconds=clip_start,end_seconds=clip_end) if request['source_audio'] or request['output_audio']=='source' else None
             if request['source_audio']:
                 images['source_audio']=source_audio
         if request['workflow']=='crossview':
@@ -217,8 +227,11 @@ def run(request, job, directory, update):
             second_images['warp_video']=images['warp_video']
         if request['source_audio'] and source_audio is not None:
             second_images['source_audio']=source_audio
+        if images.get('audio_guide') is not None:
+            second_images['audio_guide']=images['audio_guide']
         camera_request={**request,'reference_images':[],'reference_people':[]}
-        del first_frames,images
+        del first_frames
+        images=second_images
         frames,audio=generate(camera_request,prompt,second_images,stage_progress(1),preview_directory=directory)
     elif not reference and long_create.is_long_create(request, entry(request['model_id'])):
         # Longer than one pass of the model: in parts, each from the last frame of the part before (long_create).
@@ -253,15 +266,12 @@ def run(request, job, directory, update):
         frames, audio = generate(request, prompt, images, update,preview_directory=directory)
     if images.get('audio_guide') is not None:
         if audio is not None:
-            # How close the model's own sound is to the given file (loudness over time, 1 is the same): the log shows
-            # whether the model kept the soundtrack it was given.
-            import torch
-            def level(sound, bins=120):
-                wave = sound['waveform'].float().mean(dim=(0, 1))
-                wave = wave[:wave.shape[0] // bins * bins].reshape(bins, -1)
-                return wave.pow(2).mean(dim=1).sqrt()
-            mine, given = level(audio), level(images['audio_guide'])
-            update(audio_guide_match=round(float(torch.corrcoef(torch.stack([mine, given]))[0, 1]), 3))
+            # How close the model's own sound is to the given file (1 is the same): the log shows whether the model
+            # kept the soundtrack it was given.
+            from .reference_media import sound_match
+            match = sound_match(audio, images['audio_guide'])
+            if match is not None:
+                update(audio_guide_match=match)
         audio = images['audio_guide']  # the user's file itself, not its copy through the audio VAE
     if reference:
         if request['output_audio']=='source':

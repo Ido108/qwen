@@ -144,6 +144,7 @@ def _from_precomputed(request, positive, images, read_weights, progress):
     and the last frames of the part before (long_faceswap)."""
     import torch
     import comfy.model_management as memory
+    import node_helpers
     from .video_timing import gpu_load_stage
     from .video_conditioning import ProgressVAE
     from comfy_extras.nodes_minimax_h3 import _empty_av_latent, MiniMaxH3AddGuide
@@ -152,11 +153,18 @@ def _from_precomputed(request, positive, images, read_weights, progress):
     shared.qwen_timing = lambda stage, message: gpu_load_stage(memory, progress, torch.cuda.synchronize,
         'loading_vae_gpu', 'Moving video encoder to GPU…', stage, message)
     vae = ProgressVAE(shared, progress)
+    # The anchored soundtrack (ReferenceEncoder.prepare) stays the last guide, as in one pass.
+    sound = list(positive[0][1].get('minimax_keyframes') or [])
+    if sound:
+        positive = node_helpers.conditioning_set_values(positive, {'minimax_keyframes': []})
     with torch.no_grad():
         if request['workflow'] == 'crossview':
             positive = MiniMaxH3AddGuide.execute(positive, latent, 0, vae=vae, image=images['warp_video'])[0]
         if images.get('continuity_guide') is not None:
             positive = MiniMaxH3AddGuide.execute(positive, latent, 0, vae=vae, image=images['continuity_guide'])[0]
+    if sound:
+        positive = node_helpers.conditioning_set_values(positive, {'minimax_keyframes': list(positive[0][1].get('minimax_keyframes') or []) + sound})
+        progress(audio_guide_anchored=True)
     memory.unload_model_and_clones(shared.patcher)
     return positive, latent, [], shared
 
@@ -206,7 +214,7 @@ class ReferenceEncoder:
         vae = ProgressVAE(shared, progress)
         voices = images.get('ref_audios') or {}
         audio_vae = None
-        if images.get('source_audio') is not None or voices:
+        if images.get('source_audio') is not None or images.get('audio_guide') is not None or voices:
             if self.audio_vae is None:
                 weights, _ = self.read_weights('h3-audio-vae')
                 self.audio_vae = comfy.sd.VAE(sd=weights)
@@ -224,7 +232,14 @@ class ReferenceEncoder:
                 ref_image_size=request['reference_image_size'], vae=vae, audio_vae=audio_vae, ref_images=references,
                 ref_videos={'ref_video_1': source} if source is not None else None,
                 ref_video_audios=soundtrack, ref_audios=voices or None)
-        return {'prompt': clip.prompt, 'items': clip.items, 'refs': positive[0][1].get('minimax_refs'), 'frames': request['frames']}
+            # The user's own soundtrack, anchored from the first frame of this part as in one pass (_encode).
+            anchored = None
+            if images.get('audio_guide') is not None:
+                from comfy_extras.nodes_minimax_h3 import _empty_av_latent, MiniMaxH3AddGuide
+                latent = _empty_av_latent(request['width'], request['height'], request['frames'])[0]
+                anchored = MiniMaxH3AddGuide.execute(positive, latent, 0, audio_vae=audio_vae, audio=images['audio_guide'])[0][0][1]['minimax_keyframes']
+        return {'prompt': clip.prompt, 'items': clip.items, 'refs': positive[0][1].get('minimax_refs'), 'frames': request['frames'],
+                'audio_keyframes': anchored}
 
     def encode_all(self, units):
         """The conditioning of every prepared part, with one load of the text encoder."""
@@ -265,6 +280,8 @@ class ReferenceEncoder:
                         cond = clip.encode_from_tokens_scheduled(tokens)
                     if unit['refs']:
                         cond = node_helpers.conditioning_set_values(cond, {'minimax_refs': unit['refs']})
+                    if unit.get('audio_keyframes'):
+                        cond = node_helpers.conditioning_set_values(cond, {'minimax_keyframes': unit['audio_keyframes']})
                     positives.append(cond)
         finally:
             # Dropped, never copied back to the CPU (see SingleUseEncoder).
@@ -346,6 +363,7 @@ def _encode(request, prompt, images, reference, keyframes, read_weights, release
         # it, speech and rhythm, and the model does not make another sound.
         if images.get('audio_guide') is not None:
             positive = MiniMaxH3AddGuide.execute(positive, latent, 0, audio_vae=audio_vae, audio=images['audio_guide'])[0]
+            progress(audio_guide_anchored=True)
         negative = []
     if cache_key:
         save_conditioning(CONDITIONING_DIR, cache_key, positive)

@@ -242,6 +242,8 @@ class ReferenceVideoRequest(BaseModel):
     # Replace subjects: 'face' swaps the face (FaceSwap LoRA); 'character' replaces the whole person with the reference
     # character, face, hair and clothing (Character Swap LoRA v1.5).
     replace_mode: Literal['face', 'character'] = 'face'
+    # The user's own soundtrack in place of the source video's sound: the video is made to it and it is the video's sound.
+    audio_guide: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}\.(wav|mp3|m4a|flac|ogg)$')
     # Frames per part of a video that runs in parts (the server sets the model's maximum when it is not chosen).
     part_frames: int | None = Field(default=None, ge=22, le=2000)
 

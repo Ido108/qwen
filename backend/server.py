@@ -247,6 +247,8 @@ def run_cloud_job(job_id: str, request: dict, kind: str) -> None:
             input_ids = [('image', value) for value in request.get('images', [])]
         elif task_kind == 'video':
             input_ids = [('image', value) for value in (request.get('first_frame'), request.get('last_frame')) if value]
+            if request.get('audio_guide'):
+                input_ids.append(('audio', request['audio_guide']))
         elif task_kind == 'multi-reference':
             input_ids = ltx_media_inputs(request)
         elif task_kind == 'reference-video':
@@ -254,6 +256,8 @@ def run_cloud_job(job_id: str, request: dict, kind: str) -> None:
             if request.get('warp_video'):
                 input_ids.append(('video', request['warp_video']))
             input_ids.extend(('image', value) for value in request.get('reference_images', []))
+            if request.get('audio_guide'):
+                input_ids.append(('audio', request['audio_guide']))
         elif task_kind == 'upscale':
             input_ids = [('video', request['source_video'])]
         else:
@@ -263,7 +267,9 @@ def run_cloud_job(job_id: str, request: dict, kind: str) -> None:
         if request.get('enhance'):
             pictures = []
             if task_kind in ('image', 'video'):
-                for path in source_paths:
+                for (media, _), path in zip(input_ids, source_paths):
+                    if media != 'image':
+                        continue
                     with Image.open(path) as opened:
                         pictures.append(opened.convert('RGBA' if kind == 'image' else 'RGB'))
             def enhancement_progress(**values):
@@ -1911,11 +1917,12 @@ def queue_reference_video(body: ReferenceVideoRequest):
         metadata=read_json(metadata_path) if metadata_path.is_file() else {}
         duration=metadata.get('duration_seconds') or probe_video_duration(source)
         maximum=models.entry(body.model_id).get('generation_defaults',{}).get('max_frames',362)
+        if body.audio_guide:
+            resolve_audio(body.audio_guide)
         from .long_faceswap import runs_in_parts
-        # Parts as long as the user chose (by default PART_FRAMES, 124 frames), at most the model's longest pass, on the
-        # model's 17k+5 frame grid.
-        from .long_faceswap import PART_FRAMES
-        chosen=min(body.part_frames or PART_FRAMES,maximum)
+        # Parts as long as the user chose with the Part length slider; by default the model's longest pass, so a
+        # selection up to that length is one pass. On the model's 17k+5 frame grid.
+        chosen=min(body.part_frames or maximum,maximum)
         body.part_frames=max(22,chosen-(chosen-5)%17)
         resolve_reference_clip(body,duration,maximum,unlimited=runs_in_parts({**body.model_dump(),'kind':'reference-video'}))
         if body.person_assignments and body.workflow=='crossview' and not body.replace_subjects_first:

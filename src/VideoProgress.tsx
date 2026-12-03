@@ -122,14 +122,14 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
     const pass=['loading_encoder','loading_encoder_gpu','encoding_prompt'].includes(job.stage)?2:1;
     const done=pass===2?parts+at-1:at-1;
     return <div className="vp-card vp-compact" role="status" aria-live="polite" aria-label={`Preparing the ${parts} parts: pass ${pass} of 2, part ${at}`}>
-      <div className="vp-row"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Preparing {parts} parts</span><strong>{pass===1?'Encoding source video':'Encoding prompt and references'} · part {at} of {parts}</strong><span className="vp-muted vp-right">pass {pass} of 2 · {time(total)}</span></div>
+      <div className="vp-row"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Preparing {parts} parts</span><strong>{pass===1?'Reading the source video':'Reading the prompt and the reference images'} · part {at} of {parts}</strong><span className="vp-muted vp-right">{time(total)}</span></div>
       <progress aria-label="Preparing progress" max={2*parts} value={Math.max(0,done)}/>
     </div>;
   }
-  if((job.kind==='reference-video'||job.kind==='video')&&job.total_parts>1&&job.part){
+  if((job.kind==='reference-video'||job.kind==='video'||job.kind==='multi-reference')&&job.total_parts>1&&job.part){
     // A long video runs in parts; every part goes through all the stages, so the part leads and the stage is secondary.
     const parts=job.total_parts,part=job.part,frames=Number(job.request?.frames)||0;
-    const edges=job.kind==='video'?Array.from({length:parts+1},(_,i)=>Math.round(frames*i/parts)):partEdges(frames,parts,Number(job.request?.part_frames)||124);
+    const edges=job.kind!=='reference-video'?Array.from({length:parts+1},(_,i)=>Math.round(frames*i/parts)):partEdges(frames,parts,Number(job.request?.part_frames)||124);
     const range=(n:number)=>`${formatClipTime((edges[n-1]??0)/24)} to ${formatClipTime((edges[n]??frames)/24)}`;
     const clipStart=Number(job.request?.source_start_seconds)||0;
     const from=job.part_start_seconds!=null?job.part_start_seconds-clipStart:(edges[part-1]??0)/24;
@@ -149,9 +149,9 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
       <div className="vp-row"><span className="vs-spinner" aria-hidden="true"/><span className="vp-badge">Part {part} of {parts}</span><strong>Clip {formatClipTime(from)} to {formatClipTime(to)}</strong><span className="vp-muted">of {formatClipTime(frames/24)}</span>
         <span className="vp-right"><span className="vp-count">{percent}%</span> · {time(total)}{wholeLeft?<span className="vp-eta"> · about {time(wholeLeft)} left</span>:null}</span></div>
       <ol className="vp-parts" aria-label="Parts of the video">{Array.from({length:parts},(_,i)=>{const n=i+1;const state=n<part?'done':n===part?'current':'';const word=n<part?'done':n===part?'in progress':'waiting';return <li key={n} className={state} title={`Part ${n}: ${range(n)} (${word})`}><span className="sr-only">Part {n}, {range(n)}, {word}</span></li>;})}</ol>
-      <div className="vp-row vp-now" title={message}><span className="vp-muted">Now:</span><strong>{current.label}</strong>
+      <div className="vp-row vp-now" title={message}><span className="vp-muted">Now:</span><strong>{index<generate?'Getting this part ready':index===generate?'Generating':'Finishing this part'}</strong>
         {generating?<><span className="vp-count">{view.label?`${view.label} · `:''}step {view.step} of {view.steps}</span><progress className="vp-inline" aria-label={`Step ${view.step} of ${view.steps}${view.label?`, ${view.label.toLowerCase()}`:''} in part ${part}`} max={view.steps} value={view.step}/>{partLeft?<span className="vp-muted">about {time(partLeft)} left in this part</span>:null}</>
-          :<span className="vp-muted">stage {index+1} of {plan.length} · {time(stageTime)}</span>}
+          :null}
         {saved?<span className="vp-muted vp-right" title={job.parts_folder||''}>{saved} part{saved>1?'s':''} saved</span>:null}</div>
       {generating&&offloaded>=OFFLOAD_WARNING_GB?<p className="vp-warning"><span>{offloaded.toFixed(1)} GB of model weights are in RAM.{onGpu?` ${onGpu.toFixed(1)} GB is on the GPU.`:''} Transfers can increase generation time.</span></p>:null}
     </div>;

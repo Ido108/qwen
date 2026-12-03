@@ -37,7 +37,7 @@ class PartPlanTests(unittest.TestCase):
         self.assertFalse(is_long_faceswap({'kind': 'reference-video', 'workflow': 'crossview', 'frames': 362, 'replace_subjects_first': True}))
 
     def test_parts_follow_the_chosen_part_length(self):
-        # Parts are as long as part_frames (the Part length slider, 124 frames by default): 362 frames is one pass.
+        # Parts are as long as part_frames (the Part length slider; the default is the longest pass of the model): 362 frames is one pass.
         swap = {'kind': 'reference-video', 'workflow': 'faceswap', 'part_frames': 362}
         self.assertFalse(is_long_faceswap({**swap, 'frames': 362}))
         self.assertTrue(is_long_faceswap({**swap, 'frames': 363}))
@@ -441,6 +441,21 @@ class FaceGuardTests(unittest.TestCase):
             shown[20:] = 10 / 255  # the input image itself as the last shot of the part
             self.assertTrue(long_faceswap.face_lost(shown, source, photo))
 
+    def test_a_source_that_already_shows_the_reference_person_is_not_a_lost_face(self):
+        import numpy as np
+        import torch
+        from PIL import Image
+        from backend import long_faceswap
+
+        photo_face = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+        source_face = np.array([0.6, 0.8, 0.0], dtype=np.float32)   # 0.6 like the photo: the same person
+        made_face = np.array([0.5, 0.86, 0.1], dtype=np.float32)
+        made_face /= np.linalg.norm(made_face)                       # more like the source than like the photo
+        faces = lambda: lambda bgr: photo_face if bgr.mean() < 15 else made_face if bgr.mean() < 60 else source_face
+        with mock.patch.object(long_faceswap, '_face_embedder', faces):
+            self.assertFalse(long_faceswap.face_lost(torch.full((24, 8, 8, 3), 0.1), torch.full((24, 8, 8, 3), 0.9),
+                                                     Image.new('RGB', (8, 8), (10, 10, 10))))
+
     def test_a_face_check_that_fails_does_not_stop_the_video(self):
         import torch
         from PIL import Image
@@ -800,14 +815,18 @@ class OtherSceneTests(unittest.TestCase):
 
         request = {'kind': 'reference-video', 'workflow': 'faceswap', 'frames': 243, 'steps': 8, 'source_start_seconds': 0,
                    'source_audio': False, 'output_audio': 'mute', 'width': 64, 'height': 64, 'reference_images': ['a.png'], 'seed': 1}
-        with tempfile.TemporaryDirectory() as folder, mock.patch('backend.reference_media.read_frames', read_frames), \
-                mock.patch('backend.reference_shots.shot_bounds', lambda frames: [(0, frames.shape[0])]), \
-                mock.patch.object(long_faceswap, 'best_reference_frame', lambda frames, reference: (Image.new('RGB', (8, 8), 'red'), 40, 0.7)), \
-                mock.patch.object(long_faceswap, 'face_lost', lambda *a, **k: False):
-            long_faceswap.swap_long(request, 'Faceswap', {'ref_image_1': Image.new('RGB', (8, 8), 'blue')}, Path('source.mp4'),
-                                    lambda **values: None, generate, Path(folder) / 'out.mp4')
-        # Part 2 gets neither the frame of part 1, nor the last frames of part 1, nor the follow sentence.
-        self.assertEqual(seen[-1], (False, False, False))
+        def run(cuts):
+            seen.clear()
+            with tempfile.TemporaryDirectory() as folder, mock.patch('backend.reference_media.read_frames', read_frames),                     mock.patch('backend.reference_shots.shot_bounds', lambda frames: [(0, frames.shape[0])]),                     mock.patch.object(long_faceswap, 'source_cuts', lambda *a, **k: cuts),                     mock.patch.object(long_faceswap, 'best_reference_frame', lambda frames, reference: (Image.new('RGB', (8, 8), 'red'), 40, 0.7)),                     mock.patch.object(long_faceswap, 'face_lost', lambda *a, **k: False):
+                long_faceswap.swap_long(request, 'Faceswap', {'ref_image_1': Image.new('RGB', (8, 8), 'blue')}, Path('source.mp4'),
+                                        lambda **values: None, generate, Path(folder) / 'out.mp4')
+            return seen[-1]
+
+        # After a cut, part 2 gets neither the frame of part 1, nor the last frames of part 1, nor the follow sentence.
+        self.assertEqual(run([119]), (False, False, False))
+        # The same change with no cut in the source (one shot that zooms, 2026-12-03) is one scene: part 2 follows
+        # part 1 and starts from its last frames.
+        self.assertEqual(run([]), (True, True, True))
 
 
 class CutPlanTests(unittest.TestCase):

@@ -7,9 +7,9 @@ RTX 5090 (Turbo INT8, 1024x576), seconds per frame and step: 124 frames 0.079, 1
 second of video. Each part is read from the source, swapped (by shot, as before) and written to the
 MP4 at once, so the length of a selection is limited by time and disk space, not by memory.
 
-Parts are as long as the request's part_frames, set with the Part length slider: by default PART_FRAMES (124
-frames, 5.2 s), at most the model's longest pass (MiniMax H3: 362 frames, 15 s). 124 frames runs in parts also when
-the model could make the selection in one pass. The reason is not only time. Measured 2026-11-19 with the same source, model (Full Q8, 25 steps) and seed, a
+Parts are as long as the request's part_frames, set with the Part length slider: by default the model's longest
+pass (MiniMax H3: 362 frames, 15 s), so a selection up to that length is one pass. Shorter parts are a choice.
+What shorter parts gave on a source with cuts the detector did not find, measured 2026-11-19 with the same source, model (Full Q8, 25 steps) and seed, a
 15 s clip from a phone with cuts that the cut detector does not find:
 - 3 parts (job 04841a3d, 25 minutes): every moment of the result is the same moment of the source (0.08 s off).
 - One pass (job b8a1d287, 33 minutes): the result follows the source for 2 s, then shows the source from 7.6 s on
@@ -63,6 +63,7 @@ FOLLOW_PROMPT = '\n\nThe clothing, background and lighting are exactly as in <Pi
 # the input image, with QUALITY_PROMPT added (one such start is a small step; only a chain of them lost quality).
 # Part 1 has no part before it: its second try is the next seed. The better of the two tries is kept.
 FACE_LOST = 0.7
+SAME_PERSON = 0.363  # two faces this alike are one person (the SFace threshold, as reference_shots.SAME_PERSON)
 SCENE_LIMIT = 3.0
 # A part whose source still picture (scene_plate) is further than this from part 1's source is another scene (a cut
 # to another place): it is not anchored to part 1 (no frame of part 1, no FOLLOW_PROMPT, no look or scene match to
@@ -230,6 +231,11 @@ def face_lost(frames, source, reference, count=12):
                 return True
             original = face(source[index]) if made is not None else None
             if original is None:
+                continue
+            # A source that already shows the reference person (a video made from the same photo) has no other face
+            # to come back to: there the made face is like the source face by design, and every part was made twice
+            # (2026-12-03: source 0.56 to 0.69 like the photo).
+            if float(np.dot(original, target)) > SAME_PERSON:
                 continue
             alike = float(np.dot(made, original))
             if alike >= FACE_LOST and alike > float(np.dot(made, target)):
@@ -740,7 +746,11 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         if index <= first_made:
             return base
         if index not in same_scene:
-            same_scene[index] = (not first_plate or frames is None
+            # Another scene needs a cut in the source on the way to this part. One shot that changes slowly (a zoom
+            # from a full figure to a close-up measured over the limit, 2026-12-03) is one scene: its parts were
+            # made on their own, without the frames of the part before, and each join showed a jump.
+            cut_between = any(plan[first_made][0] < cut <= plan[index][0] for cut in cuts)
+            same_scene[index] = (not first_plate or frames is None or not cut_between
                                  or float(np.abs(scene_plate(frames) - first_plate['plate']).mean()) <= SOURCE_SCENE_LIMIT)
             if not same_scene[index]:
                 update(other_scene_parts=sorted(i + 1 for i, same in same_scene.items() if not same))
@@ -784,10 +794,21 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         part_start = clip_start + (start - lead) / FPS
         return lead, length, part_start, part_start + length / FPS
 
+    custom_sound = None
+    if request.get('audio_guide'):
+        from .common import resolve_audio
+        custom_sound = resolve_audio(request['audio_guide'])
+
+    def read_sound(seconds, start_seconds, end_seconds):
+        """The sound of a stretch of the clip: the source's, or the user's own file counted from the clip start."""
+        if custom_sound is not None:
+            return read_audio(custom_sound, seconds, start_seconds=start_seconds - clip_start, end_seconds=end_seconds - clip_start)
+        return read_audio(source_path, seconds, start_seconds=start_seconds, end_seconds=end_seconds)
+
     def read_part(index):
         _, length, part_start, part_end = bounds(index)
         frames = read_frames(source_path, length, start_seconds=part_start, end_seconds=part_end)
-        audio = read_audio(source_path, length / FPS, start_seconds=part_start, end_seconds=part_end) if want_audio else None
+        audio = read_sound(length / FPS, start_seconds=part_start, end_seconds=part_end) if want_audio else None
         return frames, audio
 
     def source_parts(wanted=None):
@@ -815,6 +836,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         images = {**anchor(index, frames)['references'], 'source_video': frames}
         if request['source_audio'] and source_audio is not None:
             images['source_audio'] = source_audio
+            if custom_sound is not None:
+                images['audio_guide'] = source_audio
         if chosen:
             images['chosen_faces'] = chosen
         return images
@@ -927,7 +950,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             tail = pixels[-OVERLAP_FRAMES:].clone() if keep >= OVERLAP_FRAMES else None
             audio = None
             if request['output_audio'] == 'source':
-                audio = read_audio(source_path, keep / FPS, start_seconds=clip_start + start / FPS, end_seconds=clip_start + end / FPS)
+                audio = read_sound(keep / FPS, start_seconds=clip_start + start / FPS, end_seconds=clip_start + end / FPS)
             elif request['output_audio'] != 'mute' and kept_audio is not None:
                 kept_rate = int(kept_audio['sample_rate'])
                 audio = {'waveform': kept_audio['waveform'][..., round(start / FPS * kept_rate):round(end / FPS * kept_rate)],
@@ -946,8 +969,8 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
             # Nobody chosen for replacement is in this part: the source frames and sound, as they are.
             made = torch.nn.functional.interpolate(frames.permute(0, 3, 1, 2), size=(request['height'], request['width']),
                                                    mode='bicubic', antialias=True).clamp(0, 1).permute(0, 2, 3, 1)
-            audio = source_audio if source_audio is not None or request['output_audio'] == 'mute' else read_audio(
-                source_path, length / FPS, start_seconds=part_start, end_seconds=part_end)
+            audio = source_audio if source_audio is not None or request['output_audio'] == 'mute' else read_sound(
+                length / FPS, start_seconds=part_start, end_seconds=part_end)
             passed = True
         else:
             passed = False
@@ -957,7 +980,9 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         images = part_images(index, frames, source_audio)
         # Camera view anchors its camera guide on every frame; the other workflows start from the previous part's end,
         # unless they follow a frame of part 1.
-        starts_from_before = continued and 'frame' in followed and (not run_limit or in_a_row < run_limit)
+        # A part of another scene that does not start at a cut continues the part before it in that scene too.
+        starts_from_before = (continued and ('frame' in followed or not same_scene.get(index, True))
+                              and (not run_limit or in_a_row < run_limit))
         if tail is not None and lead and request['workflow'] != 'crossview' and (
                 starts_from_before or ('frame' not in followed and not independent)):
             images['continuity_guide'] = tail

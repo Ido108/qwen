@@ -265,6 +265,8 @@ def swap_by_shot(request, prompt, images, progress, generate, preview_directory=
             shot_images.pop('continuity_guide', None)
         if images.get('source_audio') is not None:
             shot_images['source_audio'] = resample_audio(_audio_slice(images['source_audio'], start, end, end - start), length / FPS)
+        if images.get('audio_guide') is not None:
+            shot_images['audio_guide'] = resample_audio(_audio_slice(images['audio_guide'], start, end, end - start), length / FPS)
         shot_request = {**request, 'frames': length, 'source_start_seconds': clip_start + start / FPS,
                         'source_end_seconds': clip_start + end / FPS}
         progress(shot=swapped.index((start, end, swap)) + 1, total_shots=len(swapped))

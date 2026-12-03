@@ -93,6 +93,8 @@ def handler(job: dict) -> dict:
         expected = [('image', value) for value in request.get('images', [])]
     elif kind == 'video':
         expected = [('image', value) for value in (request.get('first_frame'), request.get('last_frame')) if value]
+        if request.get('audio_guide'):
+            expected.append(('audio', request['audio_guide']))
     elif kind == 'multi-reference':
         expected = ltx_media_inputs(request)
     elif kind == 'reference-video':
@@ -100,6 +102,8 @@ def handler(job: dict) -> dict:
         if request.get('warp_video'):
             expected.append(('video', request['warp_video']))
         expected.extend(('image', value) for value in request.get('reference_images', []))
+        if request.get('audio_guide'):
+            expected.append(('audio', request['audio_guide']))
     else:
         expected = [('video', request['source_video'])]
     if len(input_keys) != len(expected) or len(input_keys) > 12:

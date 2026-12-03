@@ -114,3 +114,18 @@ def read_audio(path: Path, max_seconds: float, start_seconds: float = 0,
                                for channel in waveform]).astype(np.float32)
         return {'waveform':torch.from_numpy(waveform.copy()).unsqueeze(0),
                 'sample_rate':32000}
+
+
+def sound_match(made, given, bins=120):
+    """How close the sound a model made is to the sound it was given: the correlation of their loudness over time
+    (1 is the same curve). None when one of them has no curve to compare (silence)."""
+    import torch
+
+    def level(sound):
+        wave = sound['waveform'].float().mean(dim=(0, 1))
+        wave = wave[:wave.shape[0] // bins * bins].reshape(bins, -1)
+        return wave.pow(2).mean(dim=1).sqrt()
+    if min(made['waveform'].shape[-1], given['waveform'].shape[-1]) < bins:
+        return None
+    match = float(torch.corrcoef(torch.stack([level(made), level(given)]))[0, 1])
+    return round(match, 3) if match == match else None

@@ -67,6 +67,11 @@ def run(request, job, directory, update):
     write_json(destination.with_suffix('.json'), job)
 
 
+# One pass of MiniMax H3 Ref2VA, and the frames a later part of a longer video continues from (H3 anchors 17k+5 frame clips).
+LONGEST_PASS = 362
+CONTINUE_FRAMES = 5
+
+
 def run_ref2va(settings, images, voices, update, directory):
     """MiniMax H3 Ref2VA from reference images (and voices) only, as in the official r2v template."""
     from .ltx_settings import ref2va_prompt
@@ -90,7 +95,48 @@ def run_ref2va(settings, images, voices, update, directory):
     if settings.audio_guide:
         from .reference_media import read_audio
         guide = media['audio_guide'] = read_audio(resolve_audio(settings.audio_guide), settings.frames / 24)
-    frames, audio = generate(work, prompt, media, update, preview_directory=directory)
+    from .long_create import part_plan
+    plan = part_plan(settings.frames, LONGEST_PASS, 17, 5, overlap=CONTINUE_FRAMES)
+    if len(plan) == 1:
+        frames, audio = generate(work, prompt, media, update, preview_directory=directory)
+    else:
+        # Longer than one pass: each later part continues the last frames of the part before (the same references
+        # and prompt), and gets its own piece of the user's soundtrack.
+        import torch
+        from .reference_shots import _fit_audio
+        pieces, sounds, tail, done, rate = [], [], None, 0, None
+        for index, (render, keep) in enumerate(plan):
+            skip = CONTINUE_FRAMES if index else 0
+            part_media = dict(media)
+            if tail is not None:
+                part_media['continuity_guide'] = tail
+            if guide is not None:
+                guide_rate = int(guide['sample_rate'])
+                first = round((done - skip) / 24 * guide_rate)
+                piece = guide['waveform'][..., first:first + round(render / 24 * guide_rate)]
+                part_media.pop('audio_guide', None)
+                if piece.shape[-1] > guide_rate // 10:
+                    part_media['audio_guide'] = {'waveform': piece, 'sample_rate': guide_rate}
+
+            def relay(**values):
+                values.update(part=index + 1, total_parts=len(plan))
+                if 'preview_step' in values:
+                    values['preview_part'] = index + 1
+                update(**values)
+
+            update(part=index + 1, total_parts=len(plan), parts_phase='generate',
+                   part_start_seconds=round(done / 24, 3), part_end_seconds=round((done + keep) / 24, 3))
+            made, sound = generate({**work, 'frames': render}, prompt, part_media, relay, preview_directory=directory)
+            kept = made[skip:skip + keep]
+            pieces.append(kept)
+            tail = kept[-CONTINUE_FRAMES:].clone()
+            if sound is not None:
+                rate = rate or int(sound['sample_rate'])
+                sounds.append(_fit_audio(sound, rate, round((skip + keep) / 24 * rate))[..., round(skip / 24 * rate):])
+            done += keep
+            update(parts_saved=index + 1)
+        frames = torch.cat(pieces)
+        audio = {'waveform': torch.cat(sounds, dim=-1), 'sample_rate': rate} if sounds and len(sounds) == len(plan) else None
     if guide is not None:
         return frames, guide, prompt  # the user's file itself is the sound
     return frames, (audio if settings.audio else None), prompt

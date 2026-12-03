@@ -28,25 +28,28 @@ def is_long_create(request, item) -> bool:
     return request.get('kind') == 'video' and request.get('workflow', 'create') == 'create' and int(request['frames']) > longest_pass(item)
 
 
-def part_plan(total: int, maximum: int, step: int, offset: int) -> list[tuple[int, int]]:
-    """(frames to render, frames to keep) for each part. Parts after the first render the frame they start from
-    again and do not keep it. The parts render the same length; the last part keeps every frame it renders (its
-    last frame can be the user's last frame), and the earlier parts keep what is left, shared evenly."""
+def part_plan(total: int, maximum: int, step: int, offset: int, overlap: int = 1) -> list[tuple[int, int]]:
+    """(frames to render, frames to keep) for each part. Parts after the first render the `overlap` frames they
+    start from again and do not keep them (1: the start frame of image to video; 5: the clip a MiniMax H3 Ref2VA part
+    continues from). The parts render the same length; the last part keeps every frame it renders (its last frame
+    can be the user's last frame), and the earlier parts keep what is left, shared evenly."""
     if total <= maximum:
         return [(total, total)]
-    count = math.ceil((total - 1) / (maximum - 1))
-    render = offset + step * math.ceil((math.ceil((total - 1) / count) + 1 - offset) / step)
+    count = math.ceil((total - overlap) / (maximum - overlap))
+    render = offset + step * math.ceil((math.ceil((total - overlap) / count) + overlap - offset) / step)
     render = min(render, maximum - (maximum - offset) % step)
-    left = total - (render - 1)          # frames kept by the parts before the last
-    plan = []
-    for index in range(count - 1):
-        most = render if index == 0 else render - 1
-        keep = min(most, math.ceil(left / (count - 1 - index)))
-        plan.append((render, keep))
-        left -= keep
-    if left:
+    left = total - (render - overlap)    # frames kept by the parts before the last
+    # Every earlier part keeps all it can, less its even share of the frames that are over.
+    most = [render if index == 0 else render - overlap for index in range(count - 1)]
+    over = sum(most) - left
+    if over < 0:
         raise ValueError('Choose a supported video duration.')
-    return plan + [(render, render - 1)]
+    plan = []
+    for index, full in enumerate(most):
+        less = over // (len(most) - index)
+        plan.append((render, full - less))
+        over -= less
+    return plan + [(render, render - overlap)]
 
 
 def create_long(request, prompt, images, update, make, destination, preview_directory=None):

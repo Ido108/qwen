@@ -30,7 +30,7 @@ class MultiReferenceRequest(ImageLabels):
     audio_guide: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}\.(wav|mp3|m4a|flac|ogg)$')
     width: int = Field(default=768, ge=256, le=1536)
     height: int = Field(default=448, ge=256, le=1536)
-    frames: int = Field(default=121, ge=22, le=362)
+    frames: int = Field(default=121, ge=22, le=4322)  # over one pass: MiniMax H3 Ref2VA makes it in parts (ltx_worker.run_ref2va)
     fps: Literal[24, 25] = 24
     seed: int = Field(default=0, ge=0, le=2147483647)
     randomize_seed: bool = True
@@ -87,6 +87,8 @@ def required_ltx(request):
             raise ValueError('Each voice reference needs its matching subject image.')
     if getattr(request, 'audio_guide', None) and not is_ref2va(item):
         raise ValueError('Your own audio works with MiniMax H3 models. Choose one, or remove the audio.')
+    if request.frames > 362 and not is_ref2va(item):
+        raise ValueError('This model makes up to 15 seconds. Choose a MiniMax H3 model for a longer video.')
     if is_ref2va(item):
         if request.frames % 17 != 5:
             raise ValueError('MiniMax H3 uses 17n+5 frames. Choose a duration from the list.')
@@ -190,4 +192,6 @@ def media_inputs(request):
     if request.get('background'):
         items.append(('image', request['background']))
     items.extend(('audio', value) for value in request.get('audio_references', []) if value)
+    if request.get('audio_guide'):
+        items.append(('audio', request['audio_guide']))
     return items

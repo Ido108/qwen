@@ -10,6 +10,8 @@ def reference_sampling(item, quality=None, steps=None):
     if quality not in profiles:
         if item['format'] == 'GGUF':
             raise ValueError('This GGUF model is not distilled. Choose Standard quality.')
+        if 'turbo' not in profiles:
+            raise ValueError('This model has no Turbo quality. Choose Standard quality.')
         raise ValueError('The selected transformer has Turbo merged. Choose Turbo or a standard model.')
     profile = dict(profiles[quality])
     profile.update(quality=quality, default_steps=profile['steps'])

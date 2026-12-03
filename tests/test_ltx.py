@@ -86,6 +86,11 @@ class LtxTests(unittest.TestCase):
         request = MultiReferenceRequest(prompt='Scene', reference_images=['a.png','b.png'], background='bg.png',audio_references=[None,'voice.wav'])
         self.assertEqual(media_inputs(request.model_dump()), [('image','a.png'),('image','b.png'),('image','bg.png'),('audio','voice.wav')])
 
+    def test_the_users_own_audio_is_sent_with_the_job(self):
+        guide = 'a' * 32 + '.wav'
+        request = MultiReferenceRequest(model_id='h3-ref-turbo-int8', prompt='Scene', reference_images=['a.png'], audio_guide=guide)
+        self.assertEqual(media_inputs(request.model_dump()), [('image', 'a.png'), ('audio', guide)])
+
     def test_blank_output_folder_uses_video_library(self):
         from backend.common import VIDEOS_DIR
         request=MultiReferenceRequest(prompt='Scene',reference_images=['a.png'],output_dir='  ')

@@ -47,15 +47,23 @@ export function groupByFamily(models:ModelEntry[],first?:string){
 
 // Frame counts at 24 fps. MiniMax H3 uses 17n+5 frames, LTX 2.5 uses 8n+1 frames.
 // MiniMax H3 is trained on about 124 to 362 frames (Comfy native H3 tutorial); 360 Orbit keeps its own 73.
-export const H3_FRAMES=[124,175,243,362];
-// Longer than one pass (362 or 361 frames): made in parts, each from the last frame of the part before
-// (backend/long_create.py). Only for models that make image to video.
-export const H3_LONG_FRAMES=[481,719,1076,1450];
-export const LTX_LONG_FRAMES=[481,721,1081,1441];
-export const createFrames=(m:ModelEntry|undefined)=>{const ltx=isLtx(m);const base=ltx?LTX_FRAMES:H3_FRAMES;return m&&createModes(m).includes('image')?[...base,...(ltx?LTX_LONG_FRAMES:H3_LONG_FRAMES)]:base;};
-export const REF2VA_FRAMES=[73,124,175,243,362];
-export const LTX_FRAMES=[49,73,97,121,193,241,361];
-export const nearestFrames=(value:number,options:number[])=>options.reduce((best,next)=>Math.abs(next-value)<Math.abs(best-value)?next:best,options[0]);
+/** The lengths a page offers for a model: the frame grid (offset + step*n), the shortest and longest length, the
+ * longest single pass, and the frames a later part renders again (a longer video is made in parts:
+ * backend/long_create.py, backend/ltx_worker.py). */
+export type FrameRange={step:number;offset:number;min:number;max:number;pass:number;overlap:number};
+/** Text and Image to video. Only a model that makes image to video can go past one pass. */
+export const createRange=(m?:ModelEntry):FrameRange=>{const ltx=isLtx(m),pass=m?.generation_defaults?.max_frames||(ltx?361:362),long=!!m&&createModes(m).includes('image');
+  return ltx?{step:8,offset:1,min:49,max:long?1441:pass,pass,overlap:1}:{step:17,offset:5,min:124,max:long?1450:pass,pass,overlap:1};};
+/** Character reference. MiniMax H3 Ref2VA continues a part from the last 5 frames of the part before. */
+export const referenceRange=(m?:ModelEntry):FrameRange=>isRef2va(m)?{step:17,offset:5,min:73,max:1450,pass:362,overlap:5}:{step:8,offset:1,min:73,max:361,pass:361,overlap:1};
+/** The frame count on the model's grid nearest to `frames`, inside the range (or up to `limit`). */
+export const snapFrames=(frames:number,r:FrameRange,limit=r.max)=>Math.min(limit-(limit-r.offset)%r.step,Math.max(r.min,r.offset+r.step*Math.round((frames-r.offset)/r.step)));
+export const validFrames=(frames:number,r:FrameRange,limit=r.max)=>frames>=r.min&&frames<=limit&&(frames-r.offset)%r.step===0;
+export const partCount=(frames:number,r:FrameRange)=>frames>r.pass?Math.ceil((frames-r.overlap)/(r.pass-r.overlap)):1;
+/** The longest video a followed audio can ask for: three minutes, as the server allows. */
+export const AUDIO_FRAMES_LIMIT=4322;
+/** The MiniMax H3 frame count (17n+5) that holds an audio of `seconds`. */
+export const framesForAudio=(seconds:number,r:FrameRange)=>Math.min(AUDIO_FRAMES_LIMIT,Math.max(r.min,r.offset+r.step*Math.ceil((Math.ceil(seconds*24)-r.offset)/r.step)));
 
 /** Create video size rule for one model and input mode. LTX text and first-frame video runs a half-size
  * pass and a 2x refinement pass (multiples of 64); LTX first and last frame is one full-size pass. */
