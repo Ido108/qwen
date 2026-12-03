@@ -74,6 +74,61 @@ def follow_look(made, held):
     return torch.from_numpy(np.stack(LookMatcher._each(matched, frames))).to(made.dtype)
 
 
+def _lab(frame):
+    """Float Lab of a float RGB frame, with L on the 0..255 scale."""
+    import cv2
+    import numpy as np
+    image = cv2.cvtColor(np.ascontiguousarray(frame, dtype=np.float32), cv2.COLOR_RGB2LAB)
+    image[..., 0] *= 2.55
+    return image
+
+
+def look_of(frames):
+    """(Lab mean, Lab spread) of a part ([N, H, W, 3] in 0..1), from every fourth frame."""
+    import cv2
+    import numpy as np
+    pixels = np.stack([_lab(cv2.resize(frame, (256, 144), interpolation=cv2.INTER_AREA))
+                       for frame in frames[::4].clamp(0, 1).float().numpy()]).reshape(-1, 3)
+    return pixels.mean(0), pixels.std(0)
+
+
+def hold_look(made, first, start):
+    """made (a part after the first) with its color and contrast eased back to the look of the video's first part
+    (look_of): nothing up to frame start, the whole correction at its last frame, so the next part continues from
+    frames at the first part's level.
+
+    follow_look removes the step at a join, and each part still ends a little off where it started. Over the 33
+    parts of a 4:17 video (2026-12-03) the color grew from part to part (mean chroma 15.0 to 31.5, lightness spread
+    62 to 42), and by its second half the picture was posterized and the face no longer the reference's.
+    Measured on 12 parts of 124 frames of one street scene (768x448, 2026-12-03), part 1 against part 12: without it
+    the mean chroma went 16.7 to 20.0, the contrast 59 to 66 and the brightness 67 to 88; with the color and contrast
+    held it was 17.4, 59 and 88; with the lightness level held too it was 16.3, 59 and 69, with no larger step at the
+    joins. The likeness of the face fell in all three (SFace 0.43 in part 1, 0.2 to 0.4 later): that is not the look."""
+    import cv2
+    import numpy as np
+    import torch
+    from .long_faceswap import LookMatcher
+    count = len(made)
+    if count - start < 2:
+        return made
+    mean, spread = look_of(made[start:])
+    scale = np.clip(first[1] / np.maximum(spread, 1e-3), *SCALE)
+    shift = np.clip(first[0] - mean, -SHIFT, SHIFT)
+    weights = np.clip((np.arange(count) - start) / (count - 1 - start), 0, 1)
+    frames = made.clamp(0, 1).float().numpy()
+
+    def held(index):
+        weight = weights[index]
+        if weight <= 0:
+            return frames[index]
+        image = _lab(frames[index])
+        image += weight * ((image - mean) * scale + mean + shift - image)
+        image[..., 0] = np.clip(image[..., 0], 0, 255) / 2.55
+        return np.clip(cv2.cvtColor(image, cv2.COLOR_LAB2RGB), 0, 1)
+
+    return torch.from_numpy(np.stack(LookMatcher._each(held, range(count)))).to(made.dtype)
+
+
 def join(made, held):
     """(the frames of the join, made in the look of held): the join frames take the place of held in the video and
     move from held to the part's own version of those frames; the part's frames after them follow."""

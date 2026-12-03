@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import torch
 
-from backend.part_look import SCALE, follow_look, join
+from backend.part_look import SCALE, follow_look, hold_look, join, look_of
 
 
 def scene(count, seed=3, height=96, width=160):
@@ -69,6 +69,27 @@ class PartLookTests(unittest.TestCase):
         raw_cut = (made[5] - held[-1]).abs().mean().item() * 255
         self.assertLess(max(steps), raw_cut)
         self.assertLessEqual(cut, raw_cut)
+
+
+    def test_a_later_part_ends_in_the_look_of_the_first_part(self):
+        frames = scene(24)
+        first = look_of(frames)
+        drifted = harder(frames, contrast=1.05, lift=0.02, sharpen=0.3)  # a drift within one correction
+        held = hold_look(drifted, first, 5)
+        # The frames of the join stay as they are; the correction grows to the whole of it at the last frame.
+        self.assertLess(float((held[:6] - drifted[:6]).abs().max()) * 255, 0.01)
+        def spread(frame):
+            return look_of(frame[None].repeat(4, 1, 1, 1))[1]
+        start, raw, end = spread(frames[-1]), spread(drifted[-1]), spread(held[-1])
+        self.assertGreater(float(abs(raw - start).sum()), 2.0)
+        self.assertLess(float(abs(end - start).sum()), 0.3 * float(abs(raw - start).sum()))
+        middle = float((held[14] - drifted[14]).abs().mean())
+        self.assertGreater(middle, 0.0)
+        self.assertLess(middle, float((held[-1] - drifted[-1]).abs().mean()))
+
+    def test_a_part_already_in_the_first_look_stays_as_it_is(self):
+        frames = scene(16)
+        self.assertLess(float((hold_look(frames, look_of(frames), 5) - frames).abs().max()) * 255, 1.0)
 
 
 if __name__ == '__main__':

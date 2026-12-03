@@ -123,7 +123,7 @@ def run_ref2va(settings, images, voices, update, directory, destination):
     import time
     import torch
     from .long_faceswap import Mp4PartWriter
-    from .part_look import join
+    from .part_look import hold_look, join, look_of
     from .reference_shots import _fit_audio
     from .video_engine import ReferenceEncoder
     parts_media, done = [], 0
@@ -172,7 +172,11 @@ def run_ref2va(settings, images, voices, update, directory, destination):
                 # The join (part_look): the part is brought to the look of the frames it continued, and those frames
                 # are written as a move from the part before to this part's own version of them.
                 between, made = join(made, tail)
+                # Each part also ends eased back to the look of part 1, so the color does not grow part by part.
+                made = hold_look(made, first_look, CONTINUE_FRAMES)
                 writer.add(between)
+            else:
+                first_look = look_of(made)
             kept = made[skip:skip + keep]
             if first_frame is None:
                 first_frame = kept[0].clone()

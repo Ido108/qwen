@@ -254,6 +254,19 @@ class Ref2vaPartsTests(unittest.TestCase):
         self.assertEqual((engine.encoders, engine.encoded), (1, [[(1, 2), (2, 2)]]))
         self.assertEqual([part['positive'] for part in engine.parts], ['positive 1', 'positive 2'])
 
+    def test_every_later_part_is_held_to_the_look_of_the_first_part(self):
+        from backend import part_look
+        calls, real = [], part_look.hold_look
+
+        def hold(made, first, start):
+            calls.append((len(made), start, round(float(first[0][0]), 2)))
+            return real(made, first, start)
+        with tempfile.TemporaryDirectory() as folder, patch.object(part_look, 'hold_look', hold):
+            self.make(folder, _Engine())
+        # Part 1 sets the look; part 2 (243 frames, starting with the 5 it continues) is eased to it after those 5.
+        first = part_look.look_of(_Engine().generate({'frames': 243}, '', {}, None)[0])
+        self.assertEqual(calls, [(243, 5, round(float(first[0][0]), 2))])
+
     def test_a_failed_part_leaves_no_unfinished_file_in_the_output_folder(self):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(RuntimeError, 'This part failed.'):
