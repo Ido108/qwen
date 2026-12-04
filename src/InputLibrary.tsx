@@ -3,6 +3,7 @@ import type {Api} from './ModelSettings';
 import {FilePicker} from './FilePicker';
 import {WebSearch} from './WebSearch';
 import {PersonEditor} from './PersonEditor';
+import {CaptureButton,useFileDrop} from './MediaCapture';
 
 export type InputImage={id:string;name:string;url:string;personId?:string;subjectLabel?:string};
 type Upload={id:string;name:string;url:string;thumb_url:string};
@@ -65,6 +66,8 @@ export function InputLibrary({api,inputs,onChange,results,people,onPeople,revisi
   const [drawer,setDrawer]=useState<string|null>(null);const opened=people.find(p=>p.id===drawer);
   // The person editor: new (also from a web picture) or one person's name and photos.
   const [editing,setEditing]=useState<{person?:Person;start?:{id:string;url:string}[];name?:string}|null>(null);
+  // The person editor takes its own drops; the library takes them everywhere else.
+  const drop=useFileDrop(onUpload,disabled||!!editing);
   // Which of the person's photos is in the inputs now (any of them, not only the main photo).
   const personAt=(p:Person)=>inputs.findIndex(i=>p.image_ids.includes(i.id));
   function togglePerson(p:Person){const at=personAt(p);if(multiple&&at>=0)onChange(inputs.filter((_,i)=>i!==at));else add({id:p.image_id,name:p.name,url:p.url,personId:p.id});}
@@ -102,7 +105,7 @@ export function InputLibrary({api,inputs,onChange,results,people,onPeople,revisi
     return <div key={key} className="library-cell">{button}
       <button type="button" className={`library-select ${on?'on':''}`} role="checkbox" aria-checked={on} aria-label={`${on?'Unmark':'Mark'} ${title||'picture'} for delete`} title="Mark for delete" onClick={e=>{e.stopPropagation();togglePicked(mark);}}>{on?'✓':''}</button></div>;
   };
-  return <div className="input-library">
+  return <div className={`input-library drop-target ${drop.dragging?'dragging':''}`} {...drop.bind}>
     <div className="library-tabs" role="tablist">
       <button role="tab" aria-selected={tab==='people'} onClick={()=>{setTab('people');setDrawer(null);}}>People <span>{people.length}</span></button>
       <button role="tab" aria-selected={tab==='uploads'} onClick={()=>{setTab('uploads');}}>Uploads <span>{total}</span></button>
@@ -110,6 +113,7 @@ export function InputLibrary({api,inputs,onChange,results,people,onPeople,revisi
       <button role="tab" aria-selected={tab==='web'} onClick={()=>setTab('web')}>Web</button>
       {swap?<span className="library-replace">Replacing image {Math.min(target,inputs.length-1)+1}</span>:null}
       <FilePicker className="text-button library-upload" disabled={disabled} multiple={!swap} onFiles={onUpload}>Upload</FilePicker>
+      <CaptureButton kind="photo" className="text-button library-capture" disabled={disabled} onFile={file=>onUpload([file])}/>
       {onClose?<button type="button" className="icon-button library-close" onClick={()=>{setDrawer(null);onClose();}} aria-label="Close library" title="Close (Esc)"><span className="glyph" aria-hidden="true">×</span></button>:null}
     </div>
     {(()=>{const pool=tab==='uploads'?uploads.map(u=>u.id):tab==='results'?shownResults.map(r=>r.id):[];if(!pool.length)return null;const noun=tab==='results'?'result':'uploaded picture';

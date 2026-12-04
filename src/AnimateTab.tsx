@@ -3,6 +3,7 @@ import type {Api,ModelState} from './ModelSettings';
 import type {SavedJob} from './JobQueue';
 import type {InputImage,Person} from './InputLibrary';
 import {FilePicker} from './FilePicker';
+import {CaptureButton,useFileDrop} from './MediaCapture';
 import {VideoImageLibrary} from './VideoImageLibrary';
 import {useImageDestination} from './UseImageAs';
 import {VideoOutput} from './VideoOutput';
@@ -13,6 +14,7 @@ import {PortraitFields} from './PortraitFields';
 import {AudioPick,ClipFields,InstallNote,VideoPick,usePortraitJob,usePortraitStatus,type AudioChoice,type AudioUpload} from './PortraitInputs';
 import './video-studio.css';
 import './portrait.css';
+import './animate-inputs.css';
 
 type Draft={lipProfiles?:Record<string,PortraitSettings>;modelProfiles?:Record<string,PortraitSettings>;image:InputImage|null;video:string;settings:PortraitSettings;audio:AudioChoice;start:number;duration:number|null;audio_start:number;output_dir:string};
 const KEY='qwen-animate-draft';
@@ -59,6 +61,7 @@ export function AnimateTab({api,token,visible,models,videoInput,audioInput,onSen
     if(r.audio_mode==='video'&&r.audio_video)api(`/api/video-uploads/${r.audio_video}/metadata`).then((v:UploadedVideo)=>setDraft(d=>({...d,audio:{...d.audio,video:v}}))).catch(()=>{});
     if(restoreRequest.job.status==='succeeded')run.setResult(restoreRequest.job);run.setNotice('Settings restored.');},[restoreRequest]);
   async function upload(files:File[]){if(!files[0])return;setUploading(true);run.setError('');try{const body=new FormData();body.append('files',files[0]);const images=await api('/api/uploads',{method:'POST',body});setDraft(d=>({...d,image:images[0]}));}catch(e){run.setError((e as Error).message);}finally{setUploading(false);}}
+  const photoDrop=useFileDrop(upload,uploading);
   const audioMissing=(draft.audio.mode==='file'&&!draft.audio.file)||(draft.audio.mode==='video'&&!draft.audio.video);
   const ready=!!draft.image&&!!video&&video.id===draft.video&&!audioMissing&&!uploading;
   async function add(preview:boolean){
@@ -70,10 +73,10 @@ export function AnimateTab({api,token,visible,models,videoInput,audioInput,onSen
   return <main className="video-studio portrait-page" hidden={!visible}>
     <div className="vs-grid"><div className="vs-controls"><div className="vs-scroll">
       <section className="panel vs-panel portrait-input"><div className="section-heading"><h2>Picture</h2><small>The face to animate</small></div>
-        <div className="portrait-photo" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();upload(Array.from(e.dataTransfer.files));}}>
-          {draft.image?<img src={draft.image.url} alt="Picture to animate"/>:<FilePicker className="portrait-drop-button" label="Upload picture" disabled={uploading} onFiles={upload}><strong>Upload a picture</strong><small>JPG, PNG, WebP or HEIC, with one clear face</small></FilePicker>}
+        <div className={`portrait-photo animate-photo drop-target${photoDrop.dragging?' dragging':''}`} {...photoDrop.bind}>
+          {draft.image?<><img src={draft.image.url} alt="Picture to animate"/><button type="button" className="input-remove" aria-label="Remove picture" disabled={uploading} onClick={()=>setDraft(d=>({...d,image:null}))}><span aria-hidden="true">×</span></button></>:<FilePicker className="portrait-drop-button" label="Upload picture" disabled={uploading} onFiles={upload}><strong>Upload a picture</strong><small>JPG, PNG, WebP or HEIC, with one clear face</small></FilePicker>}
         </div>
-        <div className="portrait-input-actions">{draft.image?<><FilePicker className="text-button" label="Replace picture" disabled={uploading} onFiles={upload}>Replace picture</FilePicker><button className="text-button" onClick={()=>setDraft(d=>({...d,image:null}))}>Remove</button></>:null}
+        <div className="portrait-input-actions">{draft.image?<><FilePicker className="text-button" label="Replace picture" disabled={uploading} onFiles={upload}>Replace picture</FilePicker><button className="text-button" disabled={uploading} onClick={()=>setDraft(d=>({...d,image:null}))}>Remove</button></>:null}<CaptureButton kind="photo" disabled={uploading} onFile={file=>upload([file])}/>
           <VideoImageLibrary api={api} library={library} value={draft.image} onChoose={image=>setDraft(d=>({...d,image}))} onUpload={upload} disabled={uploading}/></div>
       </section>
       <VideoPick title="Driving video" hint="The motion and expressions come from this video" video={video} token={token} onVideo={v=>{setVideo(v);setDraft(d=>({...d,video:v?.id||''}));}}/>

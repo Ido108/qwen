@@ -11,6 +11,7 @@ import type {Api} from './ModelSettings';
 import {SwapFaces,type SwapSelection} from './SwapFaces';
 import {SwapPromptEditor} from './SwapPromptEditor';
 import {PromptInput} from './PromptInput';
+import {CaptureButton,useFileDrop} from './MediaCapture';
 import {displayImageMentions,imageMentionOptions} from './promptMentions';
 
 export type SwapState={tool:string;slots:(InputImage|null)[];strength:number;extra:string;selection:SwapSelection|null;poseSource:1|2;styleSource:1|2;promptTemplate?:string;promptRevision?:string;styleMode?:'realistic'|'non-realistic';negativePrompt?:string;nonRealisticNegative?:string;
@@ -62,6 +63,7 @@ export function SwapPanel({modelId,restoreKey,api,tools,value,onChange,disabled,
   async function upload(index:number,file?:File){if(!file)return;setUploading(index);setError('');
     try{const body=new FormData();body.append('files',file);const [image]=await api('/api/uploads',{method:'POST',body});setSlot(index,image);}
     catch(e){setError((e as Error).message);}finally{setUploading(null);}}
+  const drops=[useFileDrop(files=>upload(0,files[0]),disabled||uploading!==null),useFileDrop(files=>upload(1,files[0]),disabled||uploading!==null)];
   // The current template of a Qwen swap: pose and style choices show only when it uses them (the author's prompt does not).
   const [template,setTemplate]=useState('');
   useEffect(()=>{if(!tool?.swap){setTemplate('');return;}let live=true;api(`/api/swap-prompts/${tool.id}`).then(r=>{if(live)setTemplate(r.text||'');}).catch(()=>{});return()=>{live=false;};},[tool?.id,tool?.swap,value.promptRevision,value.promptTemplate]);
@@ -76,14 +78,15 @@ export function SwapPanel({modelId,restoreKey,api,tools,value,onChange,disabled,
     <div className="section-heading"><h2>Swap</h2>{krea?<a className="text-button" href={tool.source} target="_blank" rel="noreferrer" title={tool.prompt}>Author's guide</a>:<SwapPromptEditor key={tool.id} api={api} tool={tool} value={value} onChange={onChange} disabled={disabled}/>}</div>
     <div className="segmented swap-types" role="radiogroup" aria-label="Swap type">{tools.map(t=><button key={t.id} type="button" role="radio" aria-checked={t.id===tool.id} aria-selected={t.id===tool.id} title={t.summary} disabled={disabled} onClick={()=>onChange({...value,tool:t.id,promptTemplate:undefined,promptRevision:undefined,steps:null,cfg:null,sampler:null,scheduler:null})}>{t.title}</button>)}</div>
     {modelFamily==='qwen-image-2.1-turbo'?<p className="swap-turbo-note">Made for Qwen Standard; Turbo can differ. <a href={tool.source} target="_blank" rel="noreferrer">Guide</a></p>:null}
-    <div className="swap-slots">{[0,1].map(index=>{const image=value.slots[index];return <div key={index} className="swap-slot">
+    <div className="swap-slots">{[0,1].map(index=>{const image=value.slots[index];const drop=drops[index];const dropClass=` drop-target${drop.dragging?' dragging':''}`;return <div key={index} className="swap-slot">
       <div className="swap-slot-head" title={roles[index]}><b>{index+1}</b><strong>{tool.inputs.labels[index]}</strong></div>
       {/* Click the picture (or the empty slot) to choose from the Library, which also uploads. */}
-      {image?<div className="swap-image checker"><button type="button" className="swap-pick" disabled={disabled} onClick={()=>setPicking(index)} title="Replace from the Library" aria-label={`Replace picture ${index+1}`}><img src={image.url} alt={tool.inputs.labels[index]}/></button>
+      {image?<div className={'swap-image checker'+dropClass} {...drop.bind}><button type="button" className="swap-pick" disabled={disabled} onClick={()=>setPicking(index)} title="Replace from the Library" aria-label={`Replace picture ${index+1}`}><img src={image.url} alt={tool.inputs.labels[index]}/></button>
         <button type="button" className="swap-remove" aria-label={`Remove picture ${index+1}`} disabled={disabled} onClick={()=>setSlot(index,null)}>×</button>
         <PersonPhotoCycle image={image} people={people} disabled={disabled||uploading!==null} onChange={next=>setSlot(index,next)}/>
         <AddToPerson api={api} image={image} people={people} onPeople={onPeople} disabled={disabled} onLinked={next=>{const slots=[...latest.current.slots];slots[index]=next;latest.current={...latest.current,slots};onChange(latest.current);}}/></div>
-        :<button type="button" className="swap-empty" title={roles[index]} disabled={disabled||uploading!==null} onClick={()=>setPicking(index)}><span>{uploading===index?'Uploading…':'Add picture '+(index+1)}</span></button>}
+        :<><button type="button" className={'swap-empty'+dropClass} {...drop.bind} title={roles[index]} disabled={disabled||uploading!==null} onClick={()=>setPicking(index)}><span>{uploading===index?'Uploading…':'Add picture '+(index+1)}</span></button>
+        <div className="input-sources"><CaptureButton kind="photo" onFile={file=>upload(index,file)} disabled={disabled||uploading!==null}/></div></>}
       {/* Picture 1 is the scene (no label); picture 2 is one person: woman or man, found automatically. */}
       {image&&index===1?<div className="swap-gender" role="radiogroup" aria-label="Head picture: person, female or male"><span className="swap-gender-name">Person</span>{(['woman','man'] as const).map(label=><button type="button" role="radio" key={label} aria-checked={image.subjectLabel===label} disabled={disabled}
         onClick={()=>setLabel(index,label)}>{label==='woman'?'Female':'Male'}</button>)}</div>:null}

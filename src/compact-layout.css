@@ -315,3 +315,9 @@ dialog .resident-model #unload-model-help{flex-basis:100%;margin:0;font-size:12p
 .library-order .spinner-ring{font-size:13px}
 .library-select-hint{color:#6f6a85;font-size:12px}
 @media(pointer:coarse){.library-select{width:30px;height:30px}}
+.add-capture{font-size:12px;font-weight:550}
+.library-capture{font-size:12px;margin-inline-start:12px}
+.train-item-thumb{position:relative;display:block}
+.train-item-thumb img{display:block}
+.train-item-thumb .input-remove{top:4px;inset-inline-end:4px;width:24px;height:24px;font-size:16px}
+@media(max-width:759px),(max-width:1000px) and (pointer:coarse){.library-popover .library-capture{min-height:40px;order:1}.library-popover .library-upload{order:1}.library-popover .library-tabs::after{content:"";order:0;flex-basis:100%;height:0}}

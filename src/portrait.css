@@ -33,4 +33,11 @@
 .portrait-audio-list{list-style:none;margin:0;padding:6px 0 0;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto}
 .portrait-audio-list button{width:100%;text-align:left;padding:6px 8px;border:1px solid #e4def0;border-radius:6px;background:#f8f6fb;color:#2b2438;font-size:12.5px;cursor:pointer}
 .portrait-audio-list button.active{border-color:var(--accent);background:#f1edfd}
-@media (max-width:640px){.portrait-fields{grid-template-columns:1fr}.portrait-audio-video{width:100%}}
+.portrait-video-drop{position:relative}
+.portrait-input>.input-sources{margin-top:8px}
+.portrait-audio-row.drop-target{border-radius:8px}
+.portrait-audio-row.dragging{outline-offset:4px}
+.portrait-audio-row>.input-remove{position:static;flex:none}
+.portrait-audio-preview{position:relative;display:inline-block;line-height:0}
+.portrait-audio-preview .input-remove{top:4px;inset-inline-end:4px;width:26px;height:26px;font-size:17px}
+@media (max-width:640px){.portrait-fields{grid-template-columns:1fr}.portrait-audio-video,.portrait-audio-preview{width:100%}}

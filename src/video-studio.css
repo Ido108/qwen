@@ -84,6 +84,7 @@ main.video-studio .video-frame-grid{min-height:0;padding:8px;gap:8px}
 main.video-studio .video-frame-box{height:120px}
 main.video-studio .video-add-frame{gap:4px;padding:6px}
 main.video-studio .video-add-frame small{font-size:10px;line-height:1.35}
+main.video-studio .video-frame-slot>.text-button{margin-inline-end:12px}
 main.video-studio .video-input-hint{font-size:11px;margin-top:6px}
 main.video-studio .prompt-input{height:110px;min-height:70px;padding:10px 12px;font-size:14px}
 main.video-studio .video-settings{grid-template-columns:1fr 1fr;gap:10px}

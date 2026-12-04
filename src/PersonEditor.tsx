@@ -3,6 +3,7 @@ import type {Api} from './ModelSettings';
 import type {InputImage,Person} from './InputLibrary';
 import {FilePicker} from './FilePicker';
 import {WebSearch} from './WebSearch';
+import {CaptureButton,useFileDrop} from './MediaCapture';
 
 type Photo={id:string;url:string};
 
@@ -23,8 +24,9 @@ export function PersonEditor({api,person,start=[],startName='',checked=[],onDone
       onPeople();onDone(made);}
     catch(e){setMessage((e as Error).message);}finally{setBusy('');}}
   async function remove(){if(!person)return;setBusy('remove');try{await api(`/api/people/${person.id}`,{method:'DELETE'});onPeople();onDone();}catch(e){setMessage((e as Error).message);setBusy('');}}
+  const drop=useFileDrop(files=>void upload(files),!!busy);
   const extra=checked.filter(c=>!photos.some(p=>p.id===c.id));
-  return <section className="person-editor" aria-label={person?`Edit ${person.name}`:'New person'}>
+  return <section className={`person-editor drop-target ${drop.dragging?'dragging':''}`} {...drop.bind} aria-label={person?`Edit ${person.name}`:'New person'}>
     <div className="person-editor-head"><button type="button" className="text-button" onClick={()=>onDone()}>Back to people</button><b>{person?'Edit person':'New person'}</b></div>
     <input className="person-editor-name" value={name} onChange={e=>setName(e.target.value)} placeholder="Name" aria-label="Name" maxLength={80} dir="auto" autoFocus/>
     <div className="person-editor-photos">{photos.map((p,i)=><figure key={p.id}><img src={`/api/uploads/${p.id}/thumb`} alt=""/>{i===0?<span className="person-main">Main</span>:null}
@@ -32,6 +34,7 @@ export function PersonEditor({api,person,start=[],startName='',checked=[],onDone
       {!photos.length?<p className="library-empty">No photos yet. Add them below.</p>:null}</div>
     <div className="person-editor-add"><span>Add photos:</span>
       <FilePicker className="text-button" multiple accept="image/*,.heic,.heif" disabled={!!busy} onFiles={upload}>{busy==='upload'?'Uploading…':'Upload'}</FilePicker>
+      <CaptureButton kind="photo" disabled={!!busy} onFile={file=>void upload([file])}/>
       {extra.length?<button type="button" className="text-button" onClick={()=>addPhotos(extra.map(c=>({id:c.id,url:c.url})))}>The {extra.length} checked</button>:null}</div>
     <WebSearch api={api} disabled={!!busy} compact onUse={image=>addPhotos([{id:image.id,url:image.url}])} onPeople={()=>{}}/>
     {message?<p className="people-message" role="alert">{message}</p>:null}
