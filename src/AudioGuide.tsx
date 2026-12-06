@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
+import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent,type ReactNode} from 'react';
 import type {Api} from './ModelSettings';
 import {FilePicker} from './FilePicker';
 import {CaptureButton,useFileDrop} from './MediaCapture';
@@ -89,7 +89,7 @@ function Waveform({api,source,length,from,to,start,end,cursor,disabled,onSelect,
 }
 
 /** The user's own soundtrack for a video: the video is made to it and it is the video's sound. */
-export function AudioGuide({api,value,onChange,disabled=false,follow=true,onFollow,onSeconds}:{api:Api;value:string|null;onChange:(id:string|null)=>void;disabled?:boolean;follow?:boolean;onFollow?:(follow:boolean)=>void;onSeconds?:(seconds:number|null)=>void}){
+export function AudioGuide({api,value,onChange,disabled=false,follow=true,onFollow,onSeconds,label=<>Your audio <small>Optional</small></>}:{api:Api;value:string|null;onChange:(id:string|null)=>void;disabled?:boolean;follow?:boolean;onFollow?:(follow:boolean)=>void;onSeconds?:(seconds:number|null)=>void;label?:ReactNode}){
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const [section,setSection]=useState<Section|null>(null),[loaded,setLoaded]=useState<{source:string;seconds:number}|null>(null);
   const [cursor,setCursor]=useState(0),[playing,setPlaying]=useState(false),[zoom,setZoom]=useState<{from:number;to:number}|null>(null),[dragging,setDragging]=useState(false);
@@ -160,7 +160,7 @@ export function AudioGuide({api,value,onChange,disabled=false,follow=true,onFoll
   function zoomToPart(){if(!section||length==null)return;const pad=Math.max(0.5,(partEnd-section.start)*0.15);setZoom({from:Math.max(0,section.start-pad),to:Math.min(length,partEnd+pad)});}
   const drop=useFileDrop(files=>void upload(files[0]),disabled||busy);
   return <div className={`field audio-guide drop-target${drop.dragging?' dragging':''}`} {...drop.bind}>
-    <label>Your audio <small>Optional</small></label>
+    <label>{label}</label>
     {section?<>
       <audio ref={player} preload="metadata" src={`/api/audio-uploads/${section.source}`} onLoadedMetadata={e=>{const seconds=e.currentTarget.duration,source=e.currentTarget.currentSrc.split('/').pop()||'';if(Number.isFinite(seconds))setLoaded({source,seconds});}} onPlay={()=>setPlaying(true)} onPause={()=>{setPlaying(false);stopAt.current=null;}} onEnded={()=>setPlaying(false)} onTimeUpdate={e=>{const audio=e.currentTarget;setCursor(audio.currentTime);if(stopAt.current!=null&&audio.currentTime>=stopAt.current)audio.pause();}}/>
       <div className="audio-guide-row">

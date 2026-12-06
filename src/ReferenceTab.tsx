@@ -1,5 +1,6 @@
 import {AudioGuide} from './AudioGuide';
 import {ModelDefaultsScope,bindSettings} from './ModelDefaults';
+import {KieForm,KieOptions,useKieCatalog,useKieChoice,type KieShared} from './KieForm';
 import {useImageDestination} from './UseImageAs';
 import {SettingLabel,ResetButton} from './SettingLabel';
 import {PromptInput} from './PromptInput';
@@ -53,7 +54,7 @@ const legacyDefaults=new Set([
 ]);
 const optionalText=(value:unknown)=>typeof value==='string'&&!legacyDefaults.has(value.trim())?value:'';
 function loadDraft():Params{try{const saved=JSON.parse(localStorage.getItem('qwen-reference-draft')||'{}');const workflow:Workflow=saved.workflow in templates?saved.workflow:'faceswap';return migratePeople({...initial,...formFields(initial,saved),randomize_seed:true,reference_people:saved.reference_people,workflow,prompt:optionalText(saved.prompt),replacement_prompt:optionalText(saved.replacement_prompt)});}catch{return initial;}}
-export function ReferenceTab({library,videoInput,api,onSendVideo,token,models,visible,restoreRequest,queueActive,onQueued,openSettings,addLora}:{queueActive:boolean;library:VideoLibraryData;addLora?:{id:string;key:number}|null;videoInput:VideoInput|null;api:Api;onSendVideo:SendVideo;token:string;models:ModelState|null;visible:boolean;restoreRequest:{job:SavedJob;key:number}|null;onQueued:()=>void;openSettings:()=>void}){
+export function ReferenceTab({kie,library,videoInput,api,onSendVideo,token,models,visible,restoreRequest,queueActive,onQueued,openSettings,addLora}:{kie:KieShared;queueActive:boolean;library:VideoLibraryData;addLora?:{id:string;key:number}|null;videoInput:VideoInput|null;api:Api;onSendVideo:SendVideo;token:string;models:ModelState|null;visible:boolean;restoreRequest:{job:SavedJob;key:number}|null;onQueued:()=>void;openSettings:()=>void}){
   const [params,setParams]=useState<Params>(loadDraft);const [source,setSource]=useState<UploadedVideo|null>(null);const [warp,setWarp]=useState<UploadedVideo|null>(null);
   useEffect(()=>{if(!addLora)return;const lora=models?.models.find(m=>m.id===addLora.id);if(!lora)return;setParams(p=>p.loras.some(l=>l.id===lora.id)?p:{...p,loras:[...p.loras,{id:lora.id,strength:lora.default_strength??1}]});},[addLora?.key]);
   const [job,setJob]=useState<SavedJob|null>(null);const [result,setResult]=useState<SavedJob|null>(null);const [history,setHistory]=useState<SavedJob[]>([]);useLastSeed(history,seed=>setParams(p=>p.randomize_seed&&p.seed!==seed?{...p,seed}:p));const [pollId,setPollId]=useState<string|null>(null);
@@ -181,13 +182,17 @@ export function ReferenceTab({library,videoInput,api,onSendVideo,token,models,vi
   }
   const replacementJob=job?.subject_replacement_ready?job:result?.subject_replacement_ready?result:null;
   const savedBindings=bindSettings({...params,steps:params.steps??defaultSteps},patch=>setParams(p=>({...p,...patch})),{"Move left / right":"camera_azimuth","Move down / up":"camera_elevation","Distance":"camera_distance","Raise / lower framing":"camera_vertical_shift","Keep the source camera aim": "camera_aim_lock", "Source lens field of view": "camera_fov", "Replace subjects first": "replace_subjects_first", "Aspect ratio": ["aspect_mode", "size_tier", "width", "height", "custom_aspect_width", "custom_aspect_height"], "Resolution": ["size_tier", "width", "height"], "Ratio width": "custom_aspect_width", "Ratio height": "custom_aspect_height", "Width (px)": ["width", "custom_aspect_width", "size_tier", "aspect_mode"], "Height (px)": ["height", "custom_aspect_height", "size_tier", "aspect_mode"], "Generation mode": ["quality", "steps"], "Steps": "steps", "Seed": ["seed", "randomize_seed"], "Random seed": ["seed", "randomize_seed"], "Output audio": "output_audio", "Use source audio as guide": "source_audio", "Output folder": "output_dir"});
-  return <ModelDefaultsScope model={params.model_id} scope="video-to-video" bindings={savedBindings} draftKey="qwen-reference-draft" restoreKey={restoreRequest?.key} restoreModel={restoreRequest?.job.request.model_id}><main className="reference-page reference-workbench video-studio" hidden={!visible}>
+  // A Kie.ai model chosen here shows its own form in place of this page.
+  const kieModels=useKieCatalog(api);const [kieId,setKie]=useKieChoice('video-to-video');const kieModel=kieModels.find(m=>m.id===kieId&&m.pages.includes('video-to-video'));
+  const localOptions=groupByFamily(videoModelsFor(models?.models,'video-to-video')).map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{m.ready?'':' · download needed'}</option>)}</optgroup>);
+  const kieForm=kieModel?<KieForm {...kie} visible={visible} page="video-to-video" modelId={kieModel.id} onModel={setKie} prompt={params.prompt} local={{options:localOptions,onPick:id=>{setKie(null);selectModel(id);}}}/>:null;
+  return <>{kieForm}<ModelDefaultsScope model={params.model_id} scope="video-to-video" bindings={savedBindings} draftKey="qwen-reference-draft" restoreKey={restoreRequest?.key} restoreModel={restoreRequest?.job.request.model_id}><main className="reference-page reference-workbench video-studio" hidden={!visible||!!kieModel}>
     <div className="vs-grid">
     <div className="vs-controls">
       <div className="vs-scroll">
       <section className="panel vs-panel reference-inputs">
         <div className="reference-modes" role="tablist" aria-label="Video to video workflow">{([['faceswap','Replace subjects'],['crossview','Camera view'],['reference','Reference-guided']] as const).map(([id,label])=><button key={id} role="tab" aria-selected={params.workflow===id} className={params.workflow===id?'active':''} onClick={()=>selectWorkflow(id)}>{label}</button>)}</div>
-        <div className="vs-fields"><div className="field vs-wide"><label htmlFor="reference-model">Model</label><select id="reference-model" value={params.model_id} onChange={e=>selectModel(e.target.value)}>{groupByFamily(videoModelsFor(models?.models,'video-to-video')).map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{m.ready?'':' · download needed'}</option>)}</optgroup>)}</select>{selected?<small className="vs-model-supports">Supports: {supports(selected).join(', ')}</small>:null}</div></div>
+        <div className="vs-fields"><div className="field vs-wide"><label htmlFor="reference-model">Model</label><select id="reference-model" value={params.model_id} onChange={e=>e.target.value.startsWith('kie:')?setKie(e.target.value):selectModel(e.target.value)}>{localOptions}<KieOptions models={kieModels} page="video-to-video"/></select>{selected?<small className="vs-model-supports">Supports: {supports(selected).join(', ')}</small>:null}</div></div>
         {!busy&&!models?.remote?<VramFitHint resident={models?.resident} models={models?.models||[]} selected={selected} gpu={gpuMemory} onUse={selectModel}/>:null}
         <div className="section-heading reference-next"><h2>Source video</h2></div>
         <div className="reference-source-editor"><input ref={sourceRef} type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm" hidden onChange={e=>putVideo(e.target.files?.[0],'source')}/>
@@ -248,5 +253,5 @@ export function ReferenceTab({library,videoInput,api,onSendVideo,token,models,vi
       <details className="disclosure vs-history"><summary>Recent videos <span className="summary-hint">{history.length}</span></summary><div className="vs-history-grid">{history.slice(0,12).map(item=><button key={item.id} onClick={()=>{setResult(item);setPreviewMode('result');}}><img src={item.poster_url} alt=""/><span>{item.request.prompt}</span>{item.parts?.length?<em className="vs-history-parts">{item.parts.length} parts</em>:null}</button>)}</div></details>
       </section>
     </div>
-  </main></ModelDefaultsScope>;
+  </main></ModelDefaultsScope></>;
 }

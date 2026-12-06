@@ -9,14 +9,15 @@ import {PortraitFields} from './PortraitFields';
 import {AudioPick,ClipFields,InstallNote,VideoPick,usePortraitJob,usePortraitStatus,type AudioChoice,type AudioUpload} from './PortraitInputs';
 import './video-studio.css';
 import './portrait.css';
+import {KieForm,KieOptions,useKieCatalog,useKieChoice,type KieShared} from './KieForm';
 
 type Draft={lipProfiles?:Record<string,PortraitSettings>;video:string;settings:PortraitSettings;audio:AudioChoice;start:number;duration:number|null;audio_start:number;output_dir:string};
 const KEY='qwen-lipsync-draft';
 const blank=():Draft=>({video:'',settings:portraitDefaults('sync',{sync_model:'musetalk'}),audio:{mode:'file',file:null,video:null},start:0,duration:null,audio_start:0,output_dir:''});
 function load():Draft{try{const saved=JSON.parse(localStorage.getItem(KEY)||'{}');const base=blank();return {...base,...saved,settings:portraitDefaults('sync',{...base.settings,...saved.settings}),audio:{...base.audio,...saved.audio}};}catch{return blank();}}
 
-export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSendVideo,queueActive,onQueued,restoreRequest}:{
-  api:Api;token:string;visible:boolean;models:ModelState|null;videoInput:VideoInput|null;audioInput:{audio:AudioUpload;key:number}|null;
+export function LipSyncTab({kie,api,token,visible,models,videoInput,audioInput,onSendVideo,queueActive,onQueued,restoreRequest}:{
+  kie:KieShared;api:Api;token:string;visible:boolean;models:ModelState|null;videoInput:VideoInput|null;audioInput:{audio:AudioUpload;key:number}|null;
   onSendVideo:SendVideo;queueActive:boolean;onQueued:()=>void;restoreRequest:{job:SavedJob;key:number}|null;
 }){
   const [draft,setDraft]=useState<Draft>(load),[video,setVideo]=useState<UploadedVideo|null>(null),[submitting,setSubmitting]=useState(false);
@@ -44,11 +45,17 @@ export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSen
     await run.submit('/api/lipsync/generate',{source_video:video!.id,audio_mode:draft.audio.mode,audio_file:draft.audio.file?.id||'',audio_video:draft.audio.video?.id||'',options,output_dir:draft.output_dir});
     setSubmitting(false);
   }
-  return <main className="video-studio portrait-page" hidden={!visible}>
+  // A Kie.ai model chosen here shows its own form in place of this page.
+  const kieModels=useKieCatalog(api);const [kieId,setKie]=useKieChoice('lipsync');const kieModel=kieModels.find(m=>m.id===kieId&&m.pages.includes('lipsync'));
+  const syncOptions=groups.flatMap(group=>group.fields).find(field=>field.key==='sync_model')?.options||[];
+  const localOptions=syncOptions.map(([option,label])=><option key={String(option)} value={'local:'+String(option)}>{label}</option>);
+  const pickLocal=(id:string)=>{setKie(null);const option=syncOptions.find(([value])=>'local:'+String(value)===id);if(option)set('sync_model',option[0]);};
+  return <>{kieModel?<KieForm {...kie} visible={visible} page="lipsync" modelId={kieModel.id} onModel={setKie} local={{options:localOptions,onPick:pickLocal}}/>:null}
+  <main className="video-studio portrait-page" hidden={!visible||!!kieModel}>
     <div className="vs-grid"><div className="vs-controls"><div className="vs-scroll">
       <VideoPick title="Video" hint="A video with a visible face" video={video} token={token} onVideo={v=>{setVideo(v);setDraft(d=>({...d,video:v?.id||''}));}}/>
       <AudioPick api={api} token={token} value={draft.audio} onChange={audio=>setDraft(d=>({...d,audio}))} ownMode="own" ownLabel="Audio of this video"/>
-      <PortraitFields groups={groups} settings={draft.settings} onChange={set} prefix="lipsync"/>
+      <PortraitFields groups={groups} settings={draft.settings} onChange={set} prefix="lipsync" extra={{key:'sync_model',options:<KieOptions models={kieModels} page="lipsync"/>,onPick:setKie}}/>
       <details className="disclosure"><summary>Part of the video and output folder <small className="summary-hint">Start {draft.start} s · {draft.duration?`${draft.duration} s`:'to the end'}</small></summary><div className="details-body">
         <ClipFields prefix="lipsync" start={draft.start} duration={draft.duration} onStart={start=>setDraft(d=>({...d,start}))} onDuration={duration=>setDraft(d=>({...d,duration}))} audioStart={draft.audio_start} onAudioStart={audio_start=>setDraft(d=>({...d,audio_start}))}/>
         <div className="field"><label htmlFor="lipsync-folder">Output folder</label><input id="lipsync-folder" placeholder="Videos folder of the app" value={draft.output_dir} onChange={e=>setDraft(d=>({...d,output_dir:e.target.value}))}/></div>
@@ -65,5 +72,5 @@ export function LipSyncTab({api,token,visible,models,videoInput,audioInput,onSen
     <section className="panel vs-result"><VideoOutput job={run.job} result={run.result} busy={run.busy} clock={run.clock} models={models} onSendVideo={onSendVideo} frames/>
       {run.history.length?<details className="disclosure vs-history"><summary>Recent videos <span className="summary-hint">{run.history.length}</span></summary><div className="vs-history-grid">{run.history.slice(0,12).map(item=><button key={item.id} onClick={()=>run.setResult(item)}><img src={item.poster_url} alt=""/><span>{syncTitle(item.request.options?.sync_model||'musetalk')}</span></button>)}</div></details>:null}
     </section></div>
-  </main>;
+  </main></>;
 }
