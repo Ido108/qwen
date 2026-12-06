@@ -57,7 +57,7 @@ image_warmup_suspended = True
 IDLE_MODEL_RELEASE_SECONDS = 10 * 60
 image_idle_since = time.monotonic()
 image_worker = ImageWorker()
-VIDEO_KINDS={'video','reference-video','multi-reference','upscale','animate','lipsync','face-restore'}
+VIDEO_KINDS={'video','reference-video','multi-reference','upscale','animate','lipsync','face-restore','kie-video'}
 # Image results: generated images and upscaled images. An image upscale runs in its own process, like a video job.
 IMAGE_KINDS={'image','image-upscale'}
 # Completed job IDs never change their output. Keep private images in this browser,
@@ -605,6 +605,13 @@ async def lifespan(app):
             saved = {}
         queue_paused = bool(saved.get('paused', False))
         for job in sorted(all_jobs(), key=lambda j: j['created_at']):
+            if job.get('kind') == 'kie-video':
+                if job.get('status') in ('running', 'queued'):
+                    from . import kie_jobs
+                    kie_jobs.resume(job, JOBS_DIR, kie_finished)
+                if not job.get('remote_id') or job.get('status') not in ('running', 'queued'):
+                    recent_jobs.appendleft(job['id'])
+                continue
             if job.get('status') == 'running':
                 if job.get('request', {}).get('execution') == 'runpod' and job.get('remote_id'):
                     job.update(status='queued', stage='queued', message='Reconnecting to RunPod')
@@ -1303,6 +1310,79 @@ def web_search_key(body: WebSearchKey):
     from . import web_search
     web_search.save_key(body.key)
     return {'ready': bool(web_search.key())}
+
+
+class KieKey(BaseModel):
+    key: str = Field(default='', max_length=500)
+
+
+class KieRequest(BaseModel):
+    model_id: str = Field(max_length=200)
+    values: dict = Field(default_factory=dict)
+    output_dir: str = Field(default='', max_length=1000)
+
+
+def kie_finished(job_id: str) -> None:
+    with active_lock:
+        recent_jobs.appendleft(job_id)
+
+
+@app.get('/api/kie/status')
+def kie_status():
+    from . import kie
+    if not kie.key():
+        return {'ready': False, 'balance': None, 'error': ''}
+    try:
+        return {'ready': True, 'balance': kie.balance(), 'error': ''}
+    except kie.KieError as exc:
+        return {'ready': True, 'balance': None, 'error': str(exc)}
+
+
+@app.put('/api/kie/key')
+def kie_key(body: KieKey):
+    from . import kie
+    kie.save_key(body.key)
+    return kie_status()
+
+
+@app.get('/api/kie/catalog')
+def kie_catalog_list():
+    from . import kie_catalog
+    return {'models': kie_catalog.catalog()}
+
+
+@app.post('/api/kie/generate', status_code=202)
+def kie_generate(body: KieRequest):
+    """A Kie.ai video: checked here, then sent at once in its own thread (it does not wait for the GPU queue)."""
+    from . import kie, kie_catalog, kie_jobs
+    try:
+        item = kie_catalog.entry(body.model_id)
+        if not kie.key():
+            raise ValueError('Add your Kie.ai API key in Settings.')
+        clean = kie_catalog.validate(item, body.values)
+        destination = Path(body.output_dir.strip() or VIDEOS_DIR).expanduser().resolve()
+        destination.mkdir(parents=True, exist_ok=True)
+        probe = destination / f'.write-test-{uuid.uuid4().hex}'
+        probe.write_bytes(b''); probe.unlink()
+        if shutil.disk_usage(destination).free < 1024**3:
+            raise ValueError('The output drive needs at least 1 GB of free space.')
+    except (ValueError, OSError) as exc:
+        raise HTTPException(400, str(exc))
+    prompt = next((clean[f['key']] for f in item['fields'] if f['type'] == 'prompt' and f['key'] in clean), '')
+    data = {'kind': 'kie-video', 'execution': 'kie', 'model_id': item['id'], 'title': item['title'], 'prompt': prompt,
+            'values': clean, 'output_dir': str(destination)}
+    now = time.time()
+    job_id = uuid.uuid4().hex
+    job = {'id': job_id, 'kind': 'kie-video', 'status': 'running', 'stage': 'uploading',
+           'message': 'Sending the inputs to Kie.ai', 'created_at': now, 'started_at': now, 'stage_started_at': now,
+           'seed': clean.get('seed') if isinstance(clean.get('seed'), int) else 0, 'request': data,
+           'rewritten_prompt': '', 'step': 0, 'total_steps': 0, 'preview_unavailable': True}
+    directory = JOBS_DIR / job_id
+    directory.mkdir(parents=True)
+    write_json(directory / 'request.json', data)
+    write_json(directory / 'status.json', job)
+    kie_jobs.start(job_id, JOBS_DIR, kie_finished)
+    return public_job(job)
 
 
 @app.get('/api/web-search/images')
@@ -2376,6 +2456,11 @@ def audio_upload_part_of(audio_id: str):
 
 @app.post('/api/jobs/{job_id}/cancel')
 def cancel(job_id: str):
+    from . import kie_jobs
+    if job_id in kie_jobs.running:
+        if read_job(job_id).get('status') == 'running':
+            kie_jobs.cancel(job_id, JOBS_DIR)
+        return {'ok': True}
     with active_lock:
         if job_id in pending_jobs:
             pending_jobs.remove(job_id)
@@ -2402,8 +2487,15 @@ def cancel(job_id: str):
 
 @app.get('/api/queue')
 def get_queue():
+    from .kie_jobs import running
+    cloud_jobs = []
+    for job_id in sorted(running):
+        try:
+            cloud_jobs.append(public_job(read_job(job_id)))
+        except (HTTPException, OSError, ValueError):
+            pass  # removed from the library while it ran
     with active_lock:
-        return {'paused': queue_paused,
+        return {'paused': queue_paused, 'cloud_jobs': cloud_jobs,
                 'active': public_job(read_job(active_job)) if active_job else None,
                 'pending': [public_job(read_job(job_id)) | {'position': i + 1} for i, job_id in enumerate(pending_jobs)],
                 'recent': [public_job(read_job(job_id)) for job_id in recent_jobs]}
@@ -2478,6 +2570,8 @@ def retry_job(job_id: str):
     data = dict(previous['request'])
     data.update(seed=previous['seed'], randomize_seed=False)
     kind=previous.get('kind','image')
+    if kind=='kie-video':
+        return kie_generate(KieRequest(model_id=data['model_id'], values=data['values'], output_dir=data['output_dir']))
     if kind=='video':
         return generate_video(VideoRequest(**data))
     if kind=='multi-reference':

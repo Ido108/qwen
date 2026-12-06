@@ -1,0 +1,384 @@
+{
+ "models": [
+  {
+   "id": "kie:bytedance/seedance-2-5",
+   "model": "bytedance/seedance-2-5",
+   "title": "Seedance 2.5",
+   "vendor": "ByteDance",
+   "pages": [
+    "text",
+    "image",
+    "references",
+    "video-to-video",
+    "extend"
+   ],
+   "doc": "https://docs.kie.ai/market/bytedance/seedance-2-5.md",
+   "note": "Video from text, a first frame or many references, with sound.",
+   "fields": [
+    {
+     "key": "_scenario",
+     "label": "Mode",
+     "type": "select",
+     "required": true,
+     "default": "text",
+     "options": [
+      "text",
+      "first_frame",
+      "reference"
+     ],
+     "ui_only": true
+    },
+    {
+     "key": "prompt",
+     "label": "Prompt",
+     "type": "prompt",
+     "required": false,
+     "max_length": 20480
+    },
+    {
+     "key": "first_frame_url",
+     "label": "First frame",
+     "type": "image",
+     "required": true,
+     "when": {
+      "key": "_scenario",
+      "in": [
+       "first_frame"
+      ]
+     }
+    },
+    {
+     "key": "last_frame_url",
+     "label": "Last frame",
+     "type": "image",
+     "required": false,
+     "when": {
+      "key": "_scenario",
+      "in": [
+       "first_frame"
+      ]
+     }
+    },
+    {
+     "key": "reference_image_urls",
+     "label": "Reference images",
+     "type": "images",
+     "max_items": 30,
+     "when": {
+      "key": "_scenario",
+      "in": [
+       "reference"
+      ]
+     }
+    },
+    {
+     "key": "reference_video_urls",
+     "label": "Reference videos",
+     "type": "videos",
+     "max_items": 10,
+     "when": {
+      "key": "_scenario",
+      "in": [
+       "reference"
+      ]
+     }
+    },
+    {
+     "key": "reference_audio_urls",
+     "label": "Reference audio",
+     "type": "audios",
+     "max_items": 10,
+     "when": {
+      "key": "_scenario",
+      "in": [
+       "reference"
+      ]
+     }
+    },
+    {
+     "key": "generate_audio",
+     "label": "Sound",
+     "type": "bool",
+     "default": true
+    },
+    {
+     "key": "resolution",
+     "label": "Resolution",
+     "type": "select",
+     "default": "720p",
+     "options": [
+      "480p",
+      "720p",
+      "1080p",
+      "4k"
+     ],
+     "option_labels": {
+      "4k": "4K"
+     }
+    },
+    {
+     "key": "aspect_ratio",
+     "label": "Aspect ratio",
+     "type": "select",
+     "default": "adaptive",
+     "options": [
+      "1:1",
+      "4:3",
+      "3:4",
+      "16:9",
+      "9:16",
+      "21:9",
+      "adaptive"
+     ]
+    },
+    {
+     "key": "duration",
+     "label": "Duration (s)",
+     "type": "select",
+     "default": 5,
+     "options": [
+      -1,
+      4,
+      5,
+      6,
+      10
+     ],
+     "option_labels": {
+      "-1": "Auto"
+     }
+    },
+    {
+     "key": "nsfw_checker",
+     "label": "Content filter",
+     "type": "bool",
+     "default": false,
+     "advanced": true
+    }
+   ],
+   "price": {
+    "per_second": {
+     "by": "resolution",
+     "rates": {
+      "480p": 28,
+      "720p": 63,
+      "1080p": 158,
+      "4k": 251
+     }
+    },
+    "with_video": {
+     "480p": 17,
+     "720p": 38,
+     "1080p": 95,
+     "4k": 155
+    },
+    "seconds_from": "duration",
+    "verified": true,
+    "adds_input_video_seconds": true
+   },
+   "output": "video"
+  },
+  {
+   "id": "kie:fixture/reference-to-video",
+   "model": "fixture/reference-to-video",
+   "title": "Fixture Reference",
+   "vendor": "Fixture",
+   "pages": [
+    "references"
+   ],
+   "doc": "https://docs.kie.ai/",
+   "note": "A test entry with a scenario select.",
+   "fields": [
+    {
+     "key": "prompt",
+     "label": "Prompt",
+     "type": "prompt",
+     "required": true,
+     "max_length": 2500
+    },
+    {
+     "key": "scenario",
+     "label": "Scenario",
+     "type": "select",
+     "default": "reference",
+     "options": [
+      "reference",
+      "first_frame"
+     ]
+    },
+    {
+     "key": "image_urls",
+     "label": "Reference images",
+     "type": "images",
+     "max_items": 3,
+     "required": true,
+     "when": {
+      "key": "scenario",
+      "in": [
+       "reference"
+      ]
+     }
+    },
+    {
+     "key": "first_frame_url",
+     "label": "First frame",
+     "type": "image",
+     "required": true,
+     "when": {
+      "key": "scenario",
+      "in": [
+       "first_frame"
+      ]
+     }
+    },
+    {
+     "key": "duration",
+     "label": "Duration",
+     "type": "select",
+     "default": "5",
+     "options": [
+      "5",
+      "10"
+     ]
+    },
+    {
+     "key": "seed",
+     "label": "Seed",
+     "type": "integer",
+     "min": 0,
+     "max": 2147483647,
+     "advanced": true
+    },
+    {
+     "key": "voices",
+     "label": "Voices",
+     "type": "json",
+     "max_items": 2,
+     "item_fields": [
+      {
+       "key": "name",
+       "label": "Name",
+       "type": "text",
+       "required": true,
+       "max_length": 20
+      },
+      {
+       "key": "audio_url",
+       "label": "Voice audio",
+       "type": "audio",
+       "required": true
+      }
+     ]
+    }
+   ],
+   "price": {
+    "per_second": {
+     "rate": 10
+    },
+    "image_extra": {
+     "key": "image_urls",
+     "free": 1,
+     "credits_each": 4
+    },
+    "seconds_from": [
+     "duration"
+    ],
+    "verified": true
+   },
+   "output": "video"
+  },
+  {
+   "id": "kie:video/upscale",
+   "model": "video/upscale",
+   "title": "Kie Video Upscale",
+   "vendor": "Kie",
+   "pages": [
+    "upscale"
+   ],
+   "doc": "https://docs.kie.ai/market/kie/video-upscale.md",
+   "note": "Upscales a video to 1080P, 2K or 4K and keeps its sound.",
+   "fields": [
+    {
+     "key": "video_url",
+     "label": "Video",
+     "type": "video",
+     "required": true,
+     "help": "Up to 50 MB and 60 seconds."
+    },
+    {
+     "key": "resolution",
+     "label": "Resolution",
+     "type": "select",
+     "default": "2K",
+     "options": [
+      "1080P",
+      "2K",
+      "4K"
+     ]
+    }
+   ],
+   "price": {
+    "per_second": {
+     "by": "resolution",
+     "rates": {
+      "1080P": 1.5,
+      "2K": 3,
+      "4K": 6
+     }
+    },
+    "seconds_from": "input_video",
+    "verified": true
+   },
+   "output": "video"
+  },
+  {
+   "id": "kie:bytedance/seed-audio-1-5-video-to-audio",
+   "model": "bytedance/seed-audio-1-5-video-to-audio",
+   "title": "Seed Audio 1.5 Video to Audio",
+   "vendor": "ByteDance",
+   "pages": [
+    "audio"
+   ],
+   "doc": "https://docs.kie.ai/market/bytedance/seed-audio-1-5-video-to-audio.md",
+   "note": "Makes speech, sound effects and music for a video.",
+   "fields": [
+    {
+     "key": "prompt",
+     "label": "Prompt",
+     "type": "prompt",
+     "required": true,
+     "max_length": 10000
+    },
+    {
+     "key": "video_url",
+     "label": "Video",
+     "type": "video",
+     "required": true
+    },
+    {
+     "key": "reference_audio_urls",
+     "label": "Voices",
+     "type": "audios",
+     "max_items": 6
+    },
+    {
+     "key": "output_format",
+     "label": "Format",
+     "type": "select",
+     "default": "mp3",
+     "options": [
+      "mp3",
+      "wav"
+     ]
+    }
+   ],
+   "price": {
+    "per_second": {
+     "rate": 2.7
+    },
+    "seconds_from": "input_video",
+    "verified": true
+   },
+   "output": "audio"
+  }
+ ]
+}

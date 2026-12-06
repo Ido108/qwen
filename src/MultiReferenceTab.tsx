@@ -1,5 +1,6 @@
 import {AudioGuide} from './AudioGuide';
 import {ImageUse,type ImageUseChoice} from './ImageUse';
+import {KieForm,KieOptions,useKieCatalog,useKieChoice,type KieShared} from './KieForm';
 import {ModelDefaultsScope,bindSettings} from './ModelDefaults';
 import {useImageDestination} from './UseImageAs';
 import {SettingLabel,ResetButton} from './SettingLabel';
@@ -40,7 +41,7 @@ const allSizes=[[768,448],[448,768],[640,640],[1024,576],[576,1024],[768,768],[1
 const ltxRule={step:32,maxSide:1536,maxPixels:1048576},h3Rule={step:32,maxSide:1344,maxPixels:1344*768};
 function Drop({onFiles,disabled,className,children}:{onFiles:(files:File[])=>void;disabled:boolean;className:string;children:ReactNode}){const {dragging,bind}=useFileDrop(onFiles,disabled);return <div className={`${className} drop-target${dragging?' dragging':''}`} {...bind}>{children}</div>;}
 
-export function MultiReferenceTab({onImageUse,modelChoice,addLora,library,api,onSendVideo,visible,models,queue,onQueued,restoreRequest,onView,onPlanParts}:{onImageUse?:(choice:ImageUseChoice)=>void;modelChoice?:{id:string;key:number}|null;addLora?:{id:string;key:number}|null;library:VideoLibraryData;api:Api;onSendVideo:SendVideo;visible:boolean;models:ModelState|null;queue:QueueState;onQueued:()=>void;restoreRequest:{job:SavedJob;key:number}|null;onView:(job:SavedJob)=>void;onPlanParts?:(projectId:string)=>void}){
+export function MultiReferenceTab({kie,onImageUse,modelChoice,addLora,library,api,onSendVideo,visible,models,queue,onQueued,restoreRequest,onView,onPlanParts}:{kie:KieShared;onImageUse?:(choice:ImageUseChoice)=>void;modelChoice?:{id:string;key:number}|null;addLora?:{id:string;key:number}|null;library:VideoLibraryData;api:Api;onSendVideo:SendVideo;visible:boolean;models:ModelState|null;queue:QueueState;onQueued:()=>void;restoreRequest:{job:SavedJob;key:number}|null;onView:(job:SavedJob)=>void;onPlanParts?:(projectId:string)=>void}){
   const [params,setParams]=useState<Params>(loadDraft);
   const [uploading,setUploading]=useState(false),[submitting,setSubmitting]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [history,setHistory]=useState<SavedJob[]>([]),[clock,setClock]=useState(Date.now()),[job,setJob]=useState<SavedJob|null>(null);
@@ -115,11 +116,15 @@ export function MultiReferenceTab({onImageUse,modelChoice,addLora,library,api,on
   }
   async function generate(text?:string){const prompt=text??params.prompt;if(!prompt.trim()){setError('Enter a prompt first.');return;}setSubmitting(true);setError('');setNotice('');try{const next=await api('/api/multi-reference/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...params,audio_guide:params.audio_guide??null,quality:h3?quality:null,prompt,image_labels:[...params.reference_images.map((_,i)=>subjectLabel(params.reference_labels[i])),...(params.background?[subjectLabel(params.background_label)]:[])],loras:enabledLoras(params.loras,videoLoras,selected?.family||'')})});rememberPrompt('multi-reference',prompt);setJob(next);setNotice('Added to queue. You can prepare another video.');onQueued();}catch(e){setError((e as Error).message);}finally{setSubmitting(false);}}
   const savedBindings=bindSettings({...params,steps:params.steps??defaultSteps,quality},patch=>setParams(p=>({...p,...patch})),{"Duration": "frames", "Generation mode": ["quality", "steps"], "Steps": "steps", "Generate audio": "audio", "Frame rate": "fps", "Image influence": "reference_strength", "Reference model strength (LoRA)": "lora_strength", "Frames used per reference": "reference_frames", "Double width and height": "refine", "Random seed": ["seed", "randomize_seed"], "Seed": ["seed", "randomize_seed"], "Output folder": "output_dir", "Aspect ratio": ["width", "height"], "Resolution": ["width", "height"], "Width": "width", "Height": "height"});
-  return <ModelDefaultsScope model={params.model_id} scope="references" bindings={savedBindings} draftKey="qwen-multi-reference-v1" restoreKey={restoreRequest?.key} restoreModel={restoreRequest?.job.request.model_id}><main hidden={!visible} className="msr-workbench video-studio">
+  // A Kie.ai model chosen here shows its own form in place of this page.
+  const kieModels=useKieCatalog(api);const [kieId,setKie]=useKieChoice('references');const kieModel=kieModels.find(m=>m.id===kieId&&m.pages.includes('references'));
+  const localOptions=groupByFamily(options,'MiniMax H3 Ref2VA').map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{m.ready?'':' · download needed'}</option>)}</optgroup>);
+  const kieForm=kieModel?<KieForm {...kie} visible={visible} page="references" modelId={kieModel.id} onModel={setKie} prompt={params.prompt} local={{options:localOptions,onPick:id=>{setKie(null);change('model_id',id);}}}/>:null;
+  return <>{kieForm}<ModelDefaultsScope model={params.model_id} scope="references" bindings={savedBindings} draftKey="qwen-multi-reference-v1" restoreKey={restoreRequest?.key} restoreModel={restoreRequest?.job.request.model_id}><main hidden={!visible||!!kieModel} className="msr-workbench video-studio">
     <div className="vs-grid">
     <div className="vs-controls">
       <div className="vs-scroll">
-      <section className="panel vs-panel msr-inputs">{onImageUse?<ImageUse value="reference" onChange={onImageUse}/>:<h2 title="Use people, objects or places from your images in a new video. Describe their action and the scene.">Reference images</h2>}<div className="field msr-model"><label htmlFor="msr-model">Model</label><select id="msr-model" value={params.model_id} onChange={e=>change('model_id',e.target.value)}>{groupByFamily(options,'MiniMax H3 Ref2VA').map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{m.ready?'':' · download needed'}</option>)}</optgroup>)}</select></div>
+      <section className="panel vs-panel msr-inputs">{onImageUse?<ImageUse value="reference" onChange={onImageUse}/>:<h2 title="Use people, objects or places from your images in a new video. Describe their action and the scene.">Reference images</h2>}<div className="field msr-model"><label htmlFor="msr-model">Model</label><select id="msr-model" value={params.model_id} onChange={e=>e.target.value.startsWith('kie:')?setKie(e.target.value):change('model_id',e.target.value)}>{localOptions}<KieOptions models={kieModels} page="references"/></select></div>
       {!running&&!models?.remote?<VramFitHint resident={models?.resident} models={models?.models||[]} selected={selected} gpu={gpu} onUse={id=>change('model_id',id)}/>:null}
       <div className="section-heading"><h2>References</h2><span>Up to 4 subjects + background</span></div>
       <div className="msr-reference-list">{params.reference_images.map((id,index)=><div className="msr-image-slot" key={index}>
@@ -164,5 +169,5 @@ export function MultiReferenceTab({onImageUse,modelChoice,addLora,library,api,on
       {history.length?<details className="disclosure vs-history"><summary>Recent videos <span>{history.length}</span></summary><div className="vs-history-grid">{history.slice(0,12).map(item=><button key={item.id} onClick={()=>onView(item)}><img src={item.poster_url} alt=""/>{item.request.reference_images?.[0]?<img className="msr-source-badge" src={inputImage(item.request.reference_images[0]).url} alt="Source reference"/>:null}<span>{item.request.prompt}</span></button>)}</div></details>:null}
     </section>
     </div>
-  </main></ModelDefaultsScope>;
+  </main></ModelDefaultsScope></>;
 }

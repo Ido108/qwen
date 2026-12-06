@@ -3,6 +3,7 @@ import {LoraPromptEditor} from './LoraPromptEditor';
 import {useEffect,useState} from 'react';
 import {PromptCenter} from './PromptCenter';
 import {CloudSettings} from './CloudSettings';
+import {KieSettings} from './KieForm';
 import type {ImageTool} from './ImageSettings';
 
 const CAPTION_MODEL='Qwen-Image PE I2I (uncensored, 9B)';
@@ -63,7 +64,7 @@ export function ModelSettings({initialView='models',lang,api,state,onState,selec
     <div className="segmented settings-tabs" role="tablist">{([['models','Models'],['loras','LoRAs'],['prompts','Prompts'],['enhance','Training captions'],['location','Processing']] as const).map(([id,label])=><button key={id} role="tab" aria-selected={view===id} onClick={()=>setView(id)}>{label}{id==='enhance'?<span>{'Local'}</span>:id==='location'?<span>{state?.remote?'RunPod':'This PC'}</span>:null}</button>)}</div>
     {view==='loras'?<section className="lora-management"><h3>LoRA prompt additions</h3><p>Save text for each LoRA. Enabled LoRAs add their text together when you generate.</p>{ordered.filter(m=>m.installed&&m.kind.includes('lora')).map(model=><article className="lora-management-row" key={model.id}><strong>{model.title}</strong><LoraPromptEditor model={model}/></article>)}</section>:null}
     {view==='prompts'?<PromptCenter api={api}/>:null}
-    {view==='location'?<CloudSettings api={api} busy={busy} onSaved={async()=>onState(await api('/api/models'))}/>:null}
+    {view==='location'?<><CloudSettings api={api} busy={busy} onSaved={async()=>onState(await api('/api/models'))}/><KieSettings api={api}/></>:null}
     {view==='location'&&onConnections?<section className="caption-settings"><h3>Language model</h3><button type="button" className="button secondary" onClick={onConnections}>Connections</button></section>:null}
     {view==='enhance'?<section className="caption-settings"><h3>Training captions</h3>
       <p>When you train a LoRA, every image needs a short description (a caption). On the Train page, images without one get a caption written automatically on this computer. Captions you type stay as they are.</p>

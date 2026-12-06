@@ -19,6 +19,10 @@ const SAVE=['saving','muxing_audio','downloading','complete'];
 function stagePlan(job:SavedJob):Step[]{
   const r=job.request||{};const plan:Step[]=[];
   const add=(label:string,stages:string[],when=true)=>{if(when)plan.push({label,stages});};
+  if(job.kind==='kie-video'){
+    add('Send files',['queued','uploading']);add('Wait',['waiting']);add('Generate',['generating']);add('Save video',SAVE);
+    return plan;
+  }
   if(job.kind==='upscale'){
     add('Prepare',START);add('Load model',['loading_model']);add('Read frames',['encoding']);
     add('Upscale frames',['upscaling']);add('Decode frames',['decoding']);add('Save video',SAVE);
