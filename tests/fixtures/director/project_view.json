@@ -1,0 +1,93 @@
+{
+ "id": "d20261206-153012-ab12cd",
+ "title": "Rooftop song",
+ "revision": 128,
+ "analysis_revision": 7,
+ "state": "running",
+ "waiting_for": null,
+ "blocked": null,
+ "stop_after": "never",
+ "activity": {"step": "render", "text": "Rendering part 2 of 3", "started_at": 1765030100.0},
+ "input": {
+  "id": "d20261206-153012-ab12cd",
+  "created_at": 1765029000.0,
+  "title": "Rooftop song",
+  "brief": "Two friends sing on a rooftop at sunset, bright cartoon style.",
+  "audio": {"upload_id": "0f3c00000000000000000000000000e9.mp3", "name": "song.mp3", "start": 0.0, "end": 14.0},
+  "exact_words": {"kind": "none", "value": ""},
+  "references": [
+   {"image_id": "a1b2000000000000000000000000c3d4.png", "name": "Kai", "label": "bearded man", "person_id": null, "role_hint": "lead singer"}
+  ],
+  "format": "auto",
+  "options": {
+   "width": 1344, "height": 768, "fps": 24, "ref_model": "h3-ref-singularity-v2-int8", "t2v_model": "h3-int8",
+   "quality": null, "steps": null, "reference_mode": "auto", "content_level": "implied", "lipsync": "auto",
+   "voice_mode": "tts", "stop_after": "never", "max_redo_per_part": 2, "redo_budget_ratio": 0.35, "max_waves": 3,
+   "seed_base": null, "language": null, "captions": false
+  }
+ },
+ "steps": [
+  {"name": "transcribe", "state": "done", "seconds": 42.6, "error": null},
+  {"name": "render", "state": "running", "seconds": null, "error": null}
+ ],
+ "analysis": {
+  "duration": 14.0, "language": "en", "format": "music_clip", "bpm": 125.145,
+  "speakers": [
+   {"id": "S1", "name": "Kai", "voice": "male, about 30, warm", "seconds": 6.1, "lines": 3, "character": "C1", "check": false,
+    "sample_url": "/api/director/projects/d20261206-153012-ab12cd/samples/S1"}
+  ],
+  "structure": [{"label": "intro", "start": 0.0, "end": 5.753}, {"label": "verse", "start": 5.753, "end": 14.0}],
+  "lines": [{"id": "L0", "start": 6.02, "end": 7.31, "speaker": "S1", "voice": "lead", "text": "xx xxxxx xxx xxxx,"}],
+  "words": [{"i": 0, "text": "xx", "start": 6.02, "end": 6.18, "type": "word", "speaker": null, "spoken": null}]
+ },
+ "suggestions": {"speaker_merges": [{"from": "S3", "into": "S1", "why": "same voice, 1.4 s in total", "confidence": 0.6}]},
+ "cast": {
+  "characters": [
+   {"id": "C1", "name": "Kai", "kind": "user_character", "on_screen": true, "gender": "male", "age": "about 30, adult",
+    "look": "short dark beard, spiky brown hair", "wardrobe": "orange sleeveless hoodie", "identity_marks": ["thick dark brown beard"],
+    "voice": {"speaker": "S1", "tts": null},
+    "reference": {"image_ids": ["a1b2000000000000000000000000c3d4.png"], "person_id": null, "stamp": 1},
+    "confidence": 0.9, "why": "the brief names Kai as the singer; reference image 1"}
+  ],
+  "speaker_map": {"S1": "C1", "choir": "group"},
+  "confirmed_by_user": false
+ },
+ "parts": [
+  {"index": 0, "start": 0.0, "end": 5.753, "keep": 138, "render": 158, "kind": "instrumental", "section": "intro",
+   "cast": ["C1"], "lipsync": null, "audio_source": "music", "engine": "ref2va", "shots": 3,
+   "timing": [
+    {"shot": 1, "from_frame": 0, "to_frame": 53, "visible_to_frame": null, "from": 0.0, "to": 2.208, "visible_to": null, "lines": [], "voices": []},
+    {"shot": 3, "from_frame": 105, "to_frame": 158, "visible_to_frame": 138, "from": 4.375, "to": 6.583, "visible_to": 5.75, "lines": [], "voices": []}
+   ],
+   "writer_prompt": "Shot 1: A wide rooftop at sunset, the city below. Cut to shot 2: {C1} walks to the edge, mouth closed. Cut to shot 3: {C1} looks up at the sky, mouth closed.",
+   "validation": {"ok": true, "issues": []},
+   "state": "passed", "queue_position": null, "step": null, "total_steps": null, "needs_rewrite": false, "outdated": false,
+   "takes": [
+    {"take": 1, "status": "succeeded", "job_id": "11112222333344445555666677778888",
+     "qa": {"verdict": "ok", "severity": null, "problems": [], "checked_by": ["gemini-3.8-flash/oauth"], "second_check": null},
+     "chosen": true, "seed": 20261206,
+     "poster_url": "/api/jobs/11112222333344445555666677778888/poster",
+     "sheet_url": "/api/director/projects/d20261206-153012-ab12cd/parts/0/sheet?take=1"}
+   ],
+   "locked": false},
+  {"index": 1, "start": 5.753, "end": 9.589, "keep": 92, "render": 107, "kind": "sung", "section": "verse",
+   "cast": ["C1"], "lipsync": "C1", "audio_source": "mix", "engine": "ref2va", "shots": 2, "timing": [],
+   "writer_prompt": "Shot 1: {C1} sings to the camera with clear lip movements, medium close-up. Cut to shot 2: The skyline at dusk, no people.",
+   "validation": {"ok": false, "issues": [{"rule": 4, "detail": "the ending sentence is missing"}]},
+   "state": "rendering", "queue_position": null, "step": 5, "total_steps": 20, "needs_rewrite": false, "outdated": false,
+   "takes": [
+    {"take": 1, "status": "failed", "job_id": "99990000aaaabbbbccccddddeeeeffff",
+     "qa": {"verdict": "redo", "severity": "soft", "problems": [{"class": "off_model", "shot": 1, "detail": "Kai has no beard in shot 1"}],
+            "checked_by": ["gemini-3.8-flash/oauth"], "second_check": null},
+     "chosen": false, "seed": 20261207, "poster_url": null, "sheet_url": null}
+   ],
+   "locked": true},
+  {"index": 2, "start": 9.589, "end": 14.0, "keep": 106, "render": 124, "kind": "sung", "section": "verse",
+   "cast": [], "lipsync": null, "audio_source": "music", "engine": "t2v", "shots": 3, "timing": [], "writer_prompt": "",
+   "validation": null, "state": "waiting", "queue_position": 4, "step": null, "total_steps": null, "needs_rewrite": true,
+   "outdated": false, "takes": [], "locked": false}
+ ],
+ "chat": [{"id": "m_0007", "role": "user", "text": "make the last part happen at night", "parts": [2], "applied": false}],
+ "estimate": {"render_frames": 389, "gpu_seconds": 650},
+ "final": {"state": "none", "url": null, "frames": null}
+}
