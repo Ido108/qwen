@@ -245,6 +245,25 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.post(f"/api/audio-uploads/{source['id']}/part",json={'start':2,'end':1},headers=self.headers).status_code,400)
         self.assertEqual(self.client.post(f"/api/audio-uploads/{source['id']}/part",json={'start':10},headers=self.headers).status_code,400)
 
+    def test_audio_peaks_show_where_the_sound_is(self):
+        import wave
+        stream=io.BytesIO()
+        with wave.open(stream,'wb') as audio:
+            audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(16000)
+            audio.writeframes(b'\x00\x00'*16000*2+b'\x00\x40'*16000*2)  # 2 s of silence, then 2 s at half level
+        source=self.client.post('/api/audio-uploads',files={'file':('half.wav',stream.getvalue(),'audio/wav')},headers=self.headers).json()
+        whole=self.client.get(f"/api/audio-uploads/{source['id']}/peaks?buckets=100")
+        self.assertEqual(whole.status_code,200,whole.text)
+        data=whole.json()
+        self.assertAlmostEqual(data['duration'],4,delta=0.05)
+        self.assertEqual(len(data['peaks']),100)
+        self.assertLess(max(data['peaks'][:45]),0.01)
+        self.assertGreater(min(data['peaks'][55:]),0.45)
+        zoom=self.client.get(f"/api/audio-uploads/{source['id']}/peaks?start=2.5&end=3.5&buckets=50").json()
+        self.assertEqual((zoom['start'],zoom['end']),(2.5,3.5))
+        self.assertGreater(min(zoom['peaks']),0.45)
+        self.assertEqual(self.client.get(f"/api/audio-uploads/{source['id']}/peaks?start=5").status_code,400)
+
     def test_a_missing_file_under_your_audio_is_named_as_the_page_names_it(self):
         from backend import server
         from backend.common import resolve_audio, resolve_audio_guide

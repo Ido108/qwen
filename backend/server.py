@@ -2312,6 +2312,43 @@ def audio_upload_part(audio_id: str, body: AudioPart):
     return {'id': part_id, 'name': f'{Path(audio_id).stem}.wav', 'url': f'/api/audio-uploads/{part_id}'}
 
 
+@app.get('/api/audio-uploads/{audio_id}/peaks')
+def audio_upload_peaks(audio_id: str, start: float = Query(0, ge=0, le=36000), end: float | None = Query(None, gt=0, le=36000),
+                       buckets: int = Query(800, ge=50, le=4000)):
+    """The waveform of an uploaded audio file (or of one stretch of it, for a zoomed view): the loudest sample in each bucket."""
+    import av
+    import imageio_ffmpeg
+    import numpy as np
+    try:
+        source = resolve_audio(audio_id)
+        with av.open(str(source)) as media:
+            stream = next(s for s in media.streams if s.type == 'audio')
+            duration = media.duration / 1_000_000 if media.duration else float(stream.duration * stream.time_base) if stream.duration else None
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+    except (OSError, StopIteration, av.FFmpegError):
+        raise HTTPException(400, 'Could not read this audio.')
+    end = min(end, duration) if end and duration else end or duration
+    if not end or end <= start:
+        raise HTTPException(400, 'Choose a stretch inside the audio.')
+    span = end - start
+    rate = int(min(48000, max(2000, buckets * 64 / span)))
+    command = [imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-hide_banner', '-loglevel', 'error',
+               '-ss', f'{start:.3f}', '-t', f'{span:.3f}', '-i', str(source), '-vn', '-ac', '1', '-ar', str(rate), '-f', 's16le', '-']
+    try:
+        raw = subprocess.run(command, check=True, capture_output=True, timeout=120).stdout
+    except (OSError, subprocess.SubprocessError):
+        raise HTTPException(400, 'Could not read this audio.')
+    samples = np.abs(np.frombuffer(raw, dtype=np.int16).astype(np.float32)) / 32768
+    peaks = np.zeros(buckets, dtype=np.float32)
+    if samples.size:
+        edges = np.linspace(0, samples.size, buckets + 1).astype(int)
+        for index in range(buckets):
+            if edges[index + 1] > edges[index]:
+                peaks[index] = samples[edges[index]:edges[index + 1]].max()
+    return {'duration': duration, 'start': start, 'end': end, 'peaks': [round(float(value), 3) for value in peaks]}
+
+
 @app.get('/api/audio-uploads/{audio_id}/part')
 def audio_upload_part_of(audio_id: str):
     """Which file and section a part was cut from, so the page can show the whole file with that section."""
