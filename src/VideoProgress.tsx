@@ -161,7 +161,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
       <div className="vp-row vp-now" title={message}><span className="vp-muted">Now:</span><strong>{view.label}</strong>
         {generating?<><span className="vp-count">{shot.label?`${shot.label} · `:''}step {shot.step} of {shot.steps}</span><progress className="vp-inline" aria-label={`Step ${shot.step} of ${shot.steps}${shot.label?`, ${shot.label.toLowerCase()}`:''} in part ${part}`} max={shot.steps} value={shot.step}/>{partLeft?<span className="vp-muted">about {time(partLeft)} left in this part</span>:null}</>
           :<span className="vp-muted">{time(partStateSeconds(job,view,end/1000))}</span>}
-        {saved&&job.kind!=='multi-reference'?<span className="vp-muted vp-right" title={job.parts_folder||''}>{saved} part{saved>1?'s':''} saved</span>:null}</div>
+        {saved&&job.parts_folder?<span className="vp-muted vp-right" title={job.parts_folder||''}>{saved} part{saved>1?'s':''} saved</span>:null}</div>
       {again?<p className="vp-again">{again}</p>:null}
       {generating&&offloaded>=OFFLOAD_WARNING_GB?<p className="vp-warning"><span>{offloaded.toFixed(1)} GB of model weights are in RAM.{onGpu?` ${onGpu.toFixed(1)} GB is on the GPU.`:''} Transfers can increase generation time.</span></p>:null}
     </div>;

@@ -220,7 +220,15 @@ class Ref2vaPartsTests(unittest.TestCase):
             frames, audio, prompt, written = self.make(folder, engine)
             with av.open(str(Path(folder) / 'out.mp4')) as media:
                 saved = sum(1 for _ in media.decode(video=0))
-            self.assertEqual(sorted(path.name for path in Path(folder).iterdir()), ['out.mp4'])
+            self.assertEqual(sorted(path.name for path in Path(folder).iterdir()), ['out parts', 'out.mp4'])
+            # Every part is also saved on its own (as in Replace subject); together they are the whole video.
+            parts = Path(folder) / 'out parts'
+            self.assertEqual(sorted(path.name for path in parts.iterdir()), ['part-001.jpg', 'part-001.mp4', 'part-002.jpg', 'part-002.mp4'])
+            lengths = []
+            for name in ('part-001.mp4', 'part-002.mp4'):
+                with av.open(str(parts / name)) as media:
+                    lengths.append(sum(1 for _ in media.decode(video=0)))
+            self.assertEqual(lengths, [238, 243])
         count, first, size = written
         self.assertIsNone(frames)  # nothing is left for the caller to save
         self.assertEqual((count, saved, size), (481, 481, (32, 32)))
@@ -271,7 +279,9 @@ class Ref2vaPartsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(RuntimeError, 'This part failed.'):
                 self.make(folder, _Engine(fail_part=2))
-            self.assertEqual(list(Path(folder).iterdir()), [])
+            # No unfinished video; the part made before the failure stays in the parts folder.
+            self.assertEqual([path.name for path in Path(folder).iterdir()], ['out parts'])
+            self.assertEqual(sorted(path.name for path in (Path(folder) / 'out parts').iterdir()), ['part-001.jpg', 'part-001.mp4'])
 
     def test_the_job_of_a_video_in_parts_reports_the_written_file(self):
         from PIL import Image
@@ -289,7 +299,9 @@ class Ref2vaPartsTests(unittest.TestCase):
                  patch.object(ltx_worker, 'resolve_image', return_value=picture), \
                  patch('torch.cuda.is_available', return_value=True), patch('torch.set_num_threads'):
                 ltx_worker.run(request, {'id': 'c' * 32, 'started_at': 0}, job_folder, lambda **values: status.update(values))
-            self.assertEqual(sorted(path.suffix for path in output.iterdir()), ['.json', '.mp4'])
+            self.assertEqual(sorted(path.suffix for path in output.iterdir() if path.is_file()), ['.json', '.mp4'])
+            self.assertEqual([path.name.endswith(' parts') for path in output.iterdir() if path.is_dir()], [True])
+            self.assertEqual((status['parts_saved'], [part['index'] for part in status['parts']]), (2, [1, 2]))
             self.assertTrue(Path(status['output_path']).is_file())
             self.assertTrue((job_folder / 'poster.png').is_file())
         self.assertEqual((status['status'], status['frames'], status['duration_seconds'], status['width'], status['height'], status['has_audio']),

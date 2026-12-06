@@ -28,6 +28,8 @@ import {DurationField} from './DurationField';
 import {useLastSeed} from './lastSeed';
 import {videoSeconds} from './duration';
 import {ShowInFolder} from './ShowInFolder';
+import {VideoParts,type VideoPart} from './VideoParts';
+import {formatClipTime} from './referenceTiming';
 
 type Params={audio_guide?:string|null;audio_length?:boolean;model_id:string;prompt:string;reference_images:string[];reference_labels:string[];background_label:string;background:string|null;audio_references:(string|null)[];width:number;height:number;frames:number;fps:24|25;seed:number;randomize_seed:boolean;reference_strength:number;lora_strength:number;reference_frames:25|33;refine:boolean;audio:boolean;enhance:false;output_dir:string;steps:number|null;quality:'standard'|'turbo'|null;loras:LoraChoice[]};
 // MiniMax H3 Ref2VA follows the prompt for clothing and place; LTX 2.5 MSR carries the whole reference picture over.
@@ -67,6 +69,9 @@ export function MultiReferenceTab({onImageUse,modelChoice,addLora,library,api,on
 
   const active=queue.active?.kind==='multi-reference'?queue.active:null;
   const running=active||(job&&['queued','running'].includes(job.status)?job:null);
+  // A ready part of the running video, played in the viewer in place of the live preview (as in Replace subject).
+  const [partView,setPartView]=useState<{jobId:string;part:VideoPart}|null>(null);
+  const shownPart=running&&partView?.jobId===running.id?partView.part:null;
   const gpu=useGpuMemory(api,visible&&!models?.remote&&!running);
   const recentKey=queue.recent.filter(j=>j.kind==='multi-reference').map(j=>j.id+':'+j.status).join(',');
   useEffect(()=>{localStorage.setItem('qwen-multi-reference-v1',JSON.stringify(params));},[params]);
@@ -137,9 +142,11 @@ export function MultiReferenceTab({onImageUse,modelChoice,addLora,library,api,on
         <div className="vs-action-row"><span className="vs-summary">{params.width*(params.refine?2:1)} × {params.height*(params.refine?2:1)} · {videoSeconds(params.frames/params.fps)} · {totalSteps} steps<small>{models?.remote?'RunPod GPU':'Local GPU'} · Ctrl + Enter</small></span>{running?<button className="text-button" onClick={()=>api(`/api/jobs/${running.id}/cancel`,{method:'POST'}).then(onQueued).catch(e=>setError(e.message))}>{running.status==='queued'?'Remove from queue':'Stop this job'}</button>:null}<button className="button primary vs-submit" disabled={!ready||submitting||uploading} onClick={()=>generate()}>{submitting||uploading?<span className="train-spinner" aria-hidden="true"/>:null}{running||queue.active||queue.pending.length||queue.paused?'Add to queue':'Generate video'}</button></div>
       </div>
     </div>
-    <section className="panel vs-result msr-viewer"><div className="section-heading"><h2>{running?.preview_url?'Live preview':'Result'}</h2><span>{running?'In progress':result?(result.width?`${result.width} × ${result.height}${result.duration_seconds!=null?` · ${videoSeconds(result.duration_seconds)}`:''}`:'MP4'):selected?familyLabel(selected):''}</span></div>
-      <div className="msr-result vs-stage">{running?<div className="msr-draft">{running.preview_url?<img src={`${running.preview_url}?v=${running.preview_updated_at}`} alt="Live generation preview"/>:<><p>{running.stage==='downloading_models'?'Downloading required model files':running.status==='queued'?'Waiting in queue':running.preview_unavailable?'Preview is unavailable for this run.':'The preview appears after the first generation step.'}</p></>}</div>:result?<video src={result.video_url} poster={result.poster_url} controls playsInline/>:<div className="msr-draft"><strong>Your video will appear here</strong><p>Add references and describe their action.</p></div>}</div>
+    <section className="panel vs-result msr-viewer"><div className="section-heading"><h2>{shownPart?`Part ${shownPart.index}`:running?'Live preview':'Result'}</h2><span>{shownPart?`${formatClipTime(shownPart.start_seconds)} to ${formatClipTime(shownPart.end_seconds)} · MP4`:running?(running.preview_step?(running.preview_part&&running.total_parts>1?`Part ${running.preview_part} · step ${running.preview_step}`:`Step ${running.preview_step}`):'In progress'):result?(result.width?`${result.width} × ${result.height}${result.duration_seconds!=null?` · ${videoSeconds(result.duration_seconds)}`:''}`:'MP4'):selected?familyLabel(selected):''}</span></div>
+      {shownPart&&running?<div className="reference-preview-tabs"><button onClick={()=>setPartView(null)}>Live preview</button><button className="active">Part {shownPart.index}</button></div>:null}
+      <div className="msr-result vs-stage">{shownPart&&running?<video key={`${running.id}-${shownPart.index}`} controls autoPlay playsInline preload="metadata" poster={`/api/jobs/${running.id}/parts/${shownPart.index}/poster`} src={`/api/jobs/${running.id}/parts/${shownPart.index}`}/>:running?<div className="msr-draft">{running.preview_url?<img src={`${running.preview_url}?v=${running.preview_updated_at}`} alt="Live generation preview"/>:<><p>{running.stage==='downloading_models'?'Downloading required model files':running.status==='queued'?'Waiting in queue':running.preview_unavailable?'Preview is unavailable for this run.':'The preview appears after the first generation step.'}</p></>}</div>:result?<video src={result.video_url} poster={result.poster_url} controls playsInline/>:<div className="msr-draft"><strong>Your video will appear here</strong><p>Add references and describe their action.</p></div>}</div>
       {running?<VideoProgress job={running} clock={clock}/>:null}
+      {running?<VideoParts job={running} open active={shownPart?.index??null} onPlay={part=>setPartView({jobId:running.id,part})}/>:null}
       {!running&&result?<GenerationTiming job={result} models={models}/>:null}
       {!running&&result?<div className="result-actions"><SendVideoTo jobId={result.id} onSend={onSendVideo}/><a className="button secondary" href={`${result.video_url}?download=true`}>Download video</a><a className="text-button" href={`/api/jobs/${result.id}/metadata`}>Download settings</a><ShowInFolder jobId={result.id}/></div>:null}
       {job?.status==='failed'?<div role="alert" className="message error">{job.message}</div>:null}

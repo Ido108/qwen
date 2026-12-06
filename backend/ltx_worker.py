@@ -122,7 +122,7 @@ def run_ref2va(settings, images, voices, update, directory, destination):
     # and prompt), and gets its own piece of the user's soundtrack.
     import time
     import torch
-    from .long_faceswap import Mp4PartWriter
+    from .long_faceswap import Mp4PartWriter, _save_part
     from .part_look import hold_look, join, look_of
     from .reference_shots import _fit_audio
     from .video_engine import ReferenceEncoder
@@ -148,7 +148,11 @@ def run_ref2va(settings, images, voices, update, directory, destination):
                                      'part': index + 1, 'parts': len(plan)} for index, part_media in enumerate(ahead)])
     del encoder
     writer = Mp4PartWriter(destination, settings.fps)
-    first_frame, sounds, tail, done, rate, durations = None, [], None, 0, None, []
+    # Every finished part is also saved as its own MP4 (as in Replace subject), so it can be watched while the
+    # video runs and is kept when the run stops or fails (parts_video joins them).
+    parts_folder = destination.with_name(destination.stem + ' parts')
+    parts_folder.mkdir(parents=True, exist_ok=True)
+    first_frame, sounds, tail, done, rate, durations, saved_parts = None, [], None, 0, None, [], []
     try:
         for index, (render, keep) in enumerate(plan):
             began = time.monotonic()
@@ -174,25 +178,45 @@ def run_ref2va(settings, images, voices, update, directory, destination):
                 between, made = join(made, tail)
                 # Each part also ends eased back to the look of part 1, so the color does not grow part by part.
                 made = hold_look(made, first_look, CONTINUE_FRAMES)
-                writer.add(between)
             else:
+                between = None
                 first_look = look_of(made)
             kept = made[skip:skip + keep]
             if first_frame is None:
                 first_frame = kept[0].clone()
             # The last frames wait for the join with the next part, which also continues from them.
             hold = CONTINUE_FRAMES if index < len(plan) - 1 else 0
+            # What this part adds to the MP4: the join with the part before, then its own frames.
+            pixels = kept[:keep - hold] if between is None else torch.cat([between.to(kept.dtype), kept[:keep - hold]])
+            start = writer.frames
+            if between is not None:
+                writer.add(between)
             writer.add(kept[:keep - hold])
             tail = kept[keep - hold:].clone() if hold else None
             if sound is not None:
                 rate = rate or int(sound['sample_rate'])
                 sounds.append(_fit_audio(sound, rate, round((skip + keep) / 24 * rate))[..., round(skip / 24 * rate):])
             done += keep
+            # The part file has the sound of its own frames: the user's soundtrack, or the sound made so far.
+            if guide is not None:
+                track, track_rate = guide['waveform'], int(guide['sample_rate'])
+            elif settings.audio and sounds and len(sounds) == index + 1:
+                track, track_rate = torch.cat(sounds, dim=-1), rate
+            else:
+                track, track_rate = None, None
+            piece = None
+            if track is not None:
+                piece = track[..., round(start / 24 * track_rate):round(writer.frames / 24 * track_rate)]
+                missing = round(len(pixels) / 24 * track_rate) - piece.shape[-1]
+                if missing > 0:
+                    piece = torch.nn.functional.pad(piece, (0, missing))
+            _save_part(parts_folder, index, pixels, piece, track_rate)
+            saved_parts.append({'index': index + 1, 'start_seconds': round(start / 24, 3), 'end_seconds': round(writer.frames / 24, 3)})
             # The part is in the MP4: only the frames the next part continues from stay in memory.
-            del made, kept, sound
+            del made, kept, sound, pixels, between, piece, track
             # part_seconds: the time of every part, for the time left of the whole video.
             durations.append(round(time.monotonic() - began, 1))
-            update(parts_saved=index + 1, part_seconds=durations)
+            update(parts_saved=index + 1, parts_folder=str(parts_folder), part_seconds=durations, parts=saved_parts)
         if writer.frames != settings.frames:
             raise RuntimeError(f'The decoder returned {writer.frames} frames; expected {settings.frames}.')
         audio = {'waveform': torch.cat(sounds, dim=-1), 'sample_rate': rate} if sounds and len(sounds) == len(plan) else None
@@ -200,6 +224,9 @@ def run_ref2va(settings, images, voices, update, directory, destination):
         audio = guide if guide is not None else (audio if settings.audio else None)
         update(stage='saving', message='Saving MP4...')
         writer.finish(audio)
+        # The whole video is written: the joined file of the parts so far (parts_video) is not needed any more.
+        for joined in parts_folder.glob('parts-001-to-*.mp4'):
+            joined.unlink(missing_ok=True)
     except BaseException:
         # A part or the save failed: the unfinished video file does not stay in the output folder.
         writer.output.close()
