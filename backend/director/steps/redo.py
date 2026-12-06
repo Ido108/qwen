@@ -10,7 +10,7 @@ from ..render import files, qa, submit, wait
 from .render import file_hashes
 
 EXHAUSTED = 'The check still found problems in this part. Choose a take or render it again.'
-rewrite = None      # tests set a stand-in; otherwise the planning package's fix.rewrite(p, ctx, issues)
+rewrite = None      # tests set a stand-in; otherwise the planning package's fix.rewrite(p, ctx, indexes, issues)
 
 
 def _rewriter():
@@ -88,7 +88,7 @@ class RedoStep:
                 issues[index] = _issues(last)
         fix = _rewriter()
         if issues and fix:
-            fix(p, ctx, issues)
+            fix(p, ctx, sorted(issues), issues)     # a part whose rewrite fails validation keeps its prompt
         with files.lock(p):
             state = files.state(p)
             state['waves'] = state.get('waves', 1) + 1

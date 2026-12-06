@@ -1,7 +1,7 @@
 """The state of each part for the page (design 6, ProjectView.parts[].state)."""
 from __future__ import annotations
 from . import files
-from .qa import acceptable
+from .qa import acceptable, has_hard
 
 
 def part_state(history: list[dict], part_state: dict) -> str:
@@ -37,5 +37,15 @@ def part_states(p) -> dict[int, str]:
 
 
 def chosen_takes(p) -> dict[int, dict]:
-    return {int(key): take for key, history in files.takes(p).items() for take in history
-            if take.get('chosen') and take['status'] == 'succeeded'}
+    """The take of each part in the film: the take Ido pinned (plan/edits.json) when it is finished and has no hard
+    problem, else the chosen one."""
+    pins = {x.index: x.pinned_take for x in files.script(p).parts if x.pinned_take is not None}
+    out = {}
+    for key, history in files.takes(p).items():
+        index = int(key)
+        pinned = next((t for t in history if t['take'] == pins.get(index) and t['status'] == 'succeeded'
+                       and not has_hard(t)), None)
+        take = pinned or next((t for t in history if t.get('chosen') and t['status'] == 'succeeded'), None)
+        if take:
+            out[index] = take
+    return out

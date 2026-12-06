@@ -16,7 +16,7 @@ from unittest.mock import patch
 from backend.director.render import files, qa, status, submit, wait
 from backend.director.steps import qa as qa_step, redo, render
 from backend.director.steps.base import Ctx
-from tests.director_fakes import FakeLlm, set_prompt, synthetic_video
+from tests.director_fakes import FakeLlm, set_prompt, synthetic_video, write_json
 from tests.test_director_render import RenderCase
 
 OK = {'verdict': 'ok', 'severity': None, 'problems': [], 'fix': ''}
@@ -126,10 +126,13 @@ class RedoTests(RenderCase):
         super().setUp()
         self.rewrites = []
 
-    def fix(self, p, ctx, issues):
+    def fix(self, p, ctx, indexes, issues):
+        """The signature of the planning package's fix.rewrite."""
+        self.assertEqual(indexes, sorted(issues))
         self.rewrites.append(issues)
-        for index in issues:
+        for index in indexes:
             set_prompt(p, index, f'STYLE. Shot 1: fixed {len(self.rewrites)}. Cut to shot 2: Kai with his beard.')
+        return indexes
 
     def run_all(self, p, judge):
         ctx = Ctx(llm=FakeLlm(handler=judge), jobs=self.jobs, stems=None, log=self.events.append,
@@ -206,6 +209,15 @@ class RedoTests(RenderCase):
         self.assertEqual(len(llm.calls('hard_check')), 1)
         [take] = self.history(p, 0)
         self.assertEqual(take['qa']['problems'][0]['detail'], 'The picture does not move.')
+
+    def test_a_take_pinned_in_the_edits_goes_into_the_film(self):
+        p = self.project([{'keep': 52}])
+        self.run_all(p, Judge({0: lambda step, n: SOFT if n == 0 else OK}))
+        self.assertEqual(status.chosen_takes(p)[0]['take'], 2)
+        write_json(p.root / 'plan' / 'edits.json', {'parts': {'0': {'pinned_take': 1}}})
+        self.assertEqual(status.chosen_takes(p)[0]['take'], 1)
+        write_json(p.root / 'plan' / 'edits.json', {'parts': {'0': {'pinned_take': 7}}})
+        self.assertEqual(status.chosen_takes(p)[0]['take'], 2)      # no such take: the chosen one stays
 
     def test_choosing_a_take_that_does_not_exist(self):
         p = self.project([{'keep': 52}])
