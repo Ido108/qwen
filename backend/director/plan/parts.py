@@ -1,10 +1,13 @@
 """Per part choices that code makes before writing (design 10.5, 10.6): who lip syncs, which audio guide, which engine
 and which reference mode. Deterministic, so the timing, write and compose steps compute the same answer."""
 from __future__ import annotations
+import re
 from ..schemas import Cast, Character, GridPart
 
 LIPSYNC_SHARE = 0.5            # the lip-sync character speaks more than half of the part's voiced seconds
 REAL = ('real_person',)
+SING_REQUEST = re.compile(r'\b(lip[- ]?sync\w*|sings? to (the )?camera|singing to (the )?camera)\b|'
+                          r'ליפ ?סינק|שר(ה)? למצלמה', re.I)
 
 
 def referenced(character: Character) -> bool:

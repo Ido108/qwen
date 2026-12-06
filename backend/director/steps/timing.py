@@ -1,7 +1,7 @@
 """timing (design 10.7, 4.14): the per-shot frame table of every part, before anything is written. Pure code."""
 from __future__ import annotations
 from ..plan import gridding, store, timing
-from ..plan.parts import lipsync_plan
+from ..plan.parts import SING_REQUEST, lipsync_plan
 from ..plan.stepkit import PlanStep, is_music, load_coverage, playbook_of, timeline
 from ..schemas import Cast, Grid, Timing
 
@@ -17,8 +17,11 @@ def shots_of(part, cover: dict, pb) -> int:
 
 def plan_lipsync(p, grid: Grid, cast: Cast) -> dict:
     pb = playbook_of(p)
-    return lipsync_plan(grid.parts, cast, store.input_of(p).options.lipsync, pb.config['lipsync_default'],
-                        is_music(p), load_coverage(p))
+    data = store.input_of(p)
+    option = data.options.lipsync
+    if option == 'auto' and is_music(p) and SING_REQUEST.search(data.brief or ''):
+        option = 'speakers'         # 9.3: the brief asks the singer to sing
+    return lipsync_plan(grid.parts, cast, option, pb.config['lipsync_default'], is_music(p), load_coverage(p))
 
 
 class TimingStep(PlanStep):

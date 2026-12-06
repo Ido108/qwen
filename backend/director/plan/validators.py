@@ -84,6 +84,15 @@ def cast_in(prompt: str, cast: Cast) -> list[str]:
     return [c.id for c in cast.characters if c.id in tokens or (c.name and _name(c).search(TOKEN.sub('', prompt)))]
 
 
+def policy_problems(text: str, part: ScriptPart, ctx: PlanCtx) -> list[str]:
+    """Rule 8 on a text of the part: the part's cast and every cast member the text names count for the real-person
+    rule."""
+    by_id = {c.id: c for c in ctx.cast.characters}
+    shown = set(part.cast) | set(cast_in(text, ctx.cast))
+    real = any(by_id[c].kind == 'real_person' or by_id[c].reference.person_id for c in shown if c in by_id)
+    return policy.problems(text, ctx.level, real_person=real, action_allowed=ctx.action_allowed)
+
+
 def validate_script(parts: list[ScriptPart], grid_parts: list[GridPart]) -> list[Issue]:
     """Rule 1 for the whole script: the index set equals the grid."""
     want, have = {p.index for p in grid_parts}, [p.index for p in parts]
@@ -163,9 +172,7 @@ def validate_part(part: ScriptPart, ctx: PlanCtx) -> list[Issue]:
     if TRAP.search(prompt):
         add(7, 'a "from/of/in @Image" phrase loses words in the backend')
     # 8: content policy
-    real = any(by_id[c].kind == 'real_person' or by_id[c].reference.person_id for c in part.cast if c in by_id)
-    for problem in policy.problems(TOKEN.sub(' ', prompt), ctx.level, real_person=real,
-                                   action_allowed=ctx.action_allowed):
+    for problem in policy_problems(prompt, part, ctx):
         add(8, problem)
     ctx.risks[:] = policy.risk_words(prompt)
     # 9: brand and show names

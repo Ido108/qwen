@@ -1,6 +1,6 @@
 import unittest
 from backend.director.plan.gridding import border_candidates, move_border
-from backend.director.schemas import Beats, Grid, GridLine, GridPart
+from backend.director.schemas import Beats, Grid, GridLine, GridPart, Word
 
 
 def grid():
@@ -22,6 +22,15 @@ class BorderTests(unittest.TestCase):
         self.assertEqual([l.at for l in left.lines], [0.5])
         self.assertEqual([l.at for l in right.lines], [0.1])          # the line at 3.6 s moved to the right part
         self.assertEqual(moved.parts[2], grid().parts[2])
+
+    def test_kind_follows_the_new_sung_seconds(self):
+        words = [Word(i=0, text='la', start=0.5, end=1.5), Word(i=1, text='la', start=4.2, end=4.4)]
+        parts = grid().parts
+        parts[1] = parts[1].model_copy(update={'kind': 'instrumental'})
+        moved = move_border(Grid(parts=parts), 0, 1.0, [1.0], words, {'singing_seconds': 0.6})
+        self.assertEqual((moved.parts[0].kind, moved.parts[1].kind), ('instrumental', 'sung'))   # 0.5 s, 0.7 s
+        moved = move_border(Grid(parts=parts), 0, 3.0, [3.0], words, {'singing_seconds': 0.6})
+        self.assertEqual((moved.parts[0].kind, moved.parts[1].kind), ('sung', 'instrumental'))   # 1.0 s, 0.2 s
 
     def test_no_candidate_within_one_second(self):
         with self.assertRaisesRegex(ValueError, 'within one second'):

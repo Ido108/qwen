@@ -211,6 +211,20 @@ class SpeechGridTests(unittest.TestCase):
         self.assertEqual(len(coverage[0]['shots']), 2)
         self.assertEqual(parts[0].end, 8.15)
 
+    def test_a_long_monologue_shot_is_split_until_every_part_renders(self):
+        words, speakers = two_speakers(200.0)
+        lines = gridding.timeline_lines(words, speakers, False)
+        candidates = gridding.speech_candidates(speakers, lines)
+        setups = {'A': ['C1', 'C2'], 'C1': ['C1'], 'C2': ['C2']}
+        shots = gridding.normalize_shots([{'setup': 'A', 'start': 0}], setups, lines, candidates, [], 200.0, SPEECH)
+        self.assertTrue(all(2.5 <= s['end'] - s['start'] <= 10.0 for s in shots))
+        self.assertTrue(all(a['setup'] != b['setup'] for a, b in zip(shots, shots[1:])))
+        parts, _ = gridding.speech_grid(shots, setups, lines, words.words, self.CHARS, [], SPEECH, 200.0)
+        invariants(self, parts, 200.0)
+        # no candidate at all: split at the middle
+        shots = gridding.normalize_shots([{'setup': 'A', 'start': 0}], setups, [], [], [], 60.0, SPEECH)
+        self.assertTrue(all(2.5 <= s['end'] - s['start'] <= 10.0 for s in shots))
+
     def test_the_fallback_plan(self):
         planned = gridding.fallback_shots(self.lines, self.SETUPS, self.CHARS, 40.0, SPEECH)
         self.assertEqual(planned[0], {'setup': 'A', 'start': 0.0})

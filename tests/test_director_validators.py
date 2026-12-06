@@ -92,6 +92,11 @@ class RuleTests(unittest.TestCase):
         context = ctx(level='bold')
         context.cast = real
         self.assertEqual(rules(GOOD.replace('walks into', 'walks shirtless into'), context), [8])
+        # a real person the prompt names counts too, even when the part's cast leaves him out
+        context = ctx(level='bold')
+        context.cast = real
+        issues = v.validate_part(part(GOOD.replace('round table', 'round table, Kai shirtless'), cast=['C2']), context)
+        self.assertIn('a real person never appears in this content: shirtless', [i.detail for i in issues])
         context = ctx()
         v.validate_part(part(GOOD.replace('water', 'wine')), context)
         self.assertEqual(context.risks, ['small', 'wine'])

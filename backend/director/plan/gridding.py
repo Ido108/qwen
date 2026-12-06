@@ -228,7 +228,8 @@ def normalize_shots(shots: list[dict], setups: dict[str, list[str]], lines: list
         inside = [l for l in lines if a <= (l['start'] + l['end']) / 2 < b]
         return inside[0]['speaker'] if inside else None
 
-    for _ in range(4):
+    # every round merges one short shot or splits one long one; both end, so the bound only guards a bug
+    for _ in range(len(candidates) + 2 * int(duration / max(low, 0.1)) + 10):
         ends = [s['start'] for s in planned[1:]] + [duration]
         for shot, end in zip(planned, ends):
             shot['end'] = end
@@ -388,5 +389,8 @@ def move_border(grid, after: int, t: float, candidates: list[float], words: list
         if words is not None:
             update['words'] = ' '.join(w.text for w in spoken if start <= (w.start + w.end) / 2 < end)
             update['sung_seconds'] = round(sum(max(0.0, min(w.end, end) - max(w.start, start)) for w in spoken), 2)
+        if words is not None and part.kind in ('sung', 'instrumental'):
+            singing = (cfg or {}).get('singing_seconds', 0.6)
+            update['kind'] = 'sung' if update['sung_seconds'] > singing else 'instrumental'
         new.append(part.model_copy(update=update))
     return grid.model_copy(update={'parts': parts[:after] + new + parts[after + 2:]})

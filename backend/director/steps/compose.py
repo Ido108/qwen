@@ -4,9 +4,9 @@ from __future__ import annotations
 from ..plan import composer, store
 from ..plan.parts import reference_mode, referenced
 from ..plan.stepkit import PlanData, PlanStep, load_script
-from ..plan.validators import TOKEN, validate_part
+from ..plan.validators import TOKEN, policy_problems, validate_part
 from ..plan.writing import Writing
-from ..schemas import PartReference, Refs, ScriptStyle, Validation
+from ..schemas import Issue, PartReference, Refs, ScriptStyle, Validation
 from .story import READS
 from .write import edit_inputs
 
@@ -57,7 +57,8 @@ class ComposeStep(PlanStep):
             if str(part.index) in rewrites and not part.locked:
                 source.update(rewrites[str(part.index)], prompt=rewrites[str(part.index)]['writer_prompt'])
             new = w.script_part(part.index, source, part)
-            issues = validate_part(new, data.ctx_for(part.index))
+            plan_ctx = data.ctx_for(part.index)
+            issues = validate_part(new, plan_ctx)
             new.validation = Validation(ok=not issues, issues=issues)
             new.needs_rewrite = bool(issues) and (part.needs_rewrite or new.writer_prompt != part.writer_prompt)
             mode = reference_mode(new.cast, cast, options.reference_mode, data.playbook.config['reference_mode'],
@@ -68,6 +69,13 @@ class ComposeStep(PlanStep):
             if new.validation.ok:
                 final, image_labels = composer.compose(new, cast, {'prefix': prefix if mode == 'leads_lineup'
                                                                    else ''}, refset)
+                # the cast descriptions and the style prefix join the prompt here, so the policy runs again
+                late = [Issue(rule=8, detail=d) for d in policy_problems(final, new, plan_ctx)]
+                if late:
+                    new.validation = Validation(ok=False, issues=late)
+                    new.needs_rewrite = True
+                    parts.append(new)
+                    continue
                 model = options.ref_model if new.engine == 'ref2va' else options.t2v_model
                 new.final_prompt = final
                 new.final_prompt_hash = composer.prompt_hash(final, model, options.width, options.height, refset,

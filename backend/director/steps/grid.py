@@ -11,7 +11,8 @@ ROUNDS = 3
 
 def shot_issues(shots: list[dict], cfg: dict) -> list[str]:
     issues = [f'the shot at {s["start"]} lasts {round(s["end"] - s["start"], 2)} s'
-              for s in shots[:-1] if not cfg['min_shot'] - 1e-6 <= s['end'] - s['start'] <= cfg['max_shot'] + 1e-6]
+              for n, s in enumerate(shots) if s['end'] - s['start'] > cfg['max_shot'] + 1e-6
+              or (n < len(shots) - 1 and s['end'] - s['start'] < cfg['min_shot'] - 1e-6)]
     issues += [f'two shots in a row from setup {a["setup"]} at {b["start"]}'
                for a, b in zip(shots, shots[1:]) if a['setup'] == b['setup']]
     return issues

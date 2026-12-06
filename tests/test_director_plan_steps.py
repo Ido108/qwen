@@ -432,6 +432,66 @@ class PlanStepsTests(unittest.TestCase):
         now = store.load(self.p, 'plan/script.json', Script)
         self.assertEqual([p.final_prompt_hash for p in now.parts], [p.final_prompt_hash for p in before.parts])
 
+    def test_a_rewrite_without_an_answer_is_not_a_pass(self):
+        self.speech_analysis()
+        self.project('podcast_interview', references=[{'image_id': 'img1'}, {'image_id': 'img2'}])
+        writer = Writer('podcast_interview', self.speech_cast())
+        self.run_plan(writer)
+        llm = FakeLlm(handler=lambda step, index, request: {'parts': []})
+        self.assertEqual(fix.rewrite(self.p, self.ctx(llm, clock=lambda: 5.0), [2], {2: ['too dark']}), [])
+        self.assertEqual(len(llm.calls('fix')), 2)
+        self.assertFalse((self.root / 'plan/rewrites.json').exists())
+
+    def test_writing_again_replaces_an_older_rewrite(self):
+        self.speech_analysis()
+        self.project('podcast_interview', references=[{'image_id': 'img1'}, {'image_id': 'img2'}])
+        writer = Writer('podcast_interview', self.speech_cast())
+        self.run_plan(writer)
+
+        def harder(step, index, request):
+            answer = writer(step, index, request)
+            for part in answer['parts']:
+                part['prompt'] = part['prompt'].replace('soft light', 'hard light')
+            return answer
+
+        self.assertEqual(fix.rewrite(self.p, self.ctx(FakeLlm(handler=harder), clock=lambda: 5.0), [2], {}), [2])
+        self.assertIn('hard light', store.load(self.p, 'plan/script.json', Script).parts[2].writer_prompt)
+        ctx = self.ctx(FakeLlm(handler=writer), clock=lambda: 6.0)
+        for module in (write, validate, fix, compose):
+            module.STEP.run(self.p, ctx)
+        self.assertNotIn('hard light', store.load(self.p, 'plan/script.json', Script).parts[2].writer_prompt)
+        self.assertEqual(json.loads((self.root / 'plan/rewrites.json').read_text(encoding='utf-8')), {})
+
+    def test_compose_checks_the_cast_descriptions_too(self):
+        self.speech_analysis()
+        self.project('podcast_interview', references=[{'image_id': 'img1'}, {'image_id': 'img2'}])
+        self.run_plan(Writer('podcast_interview', self.speech_cast()))
+        store.save(self.p, 'plan/edits.json', {'cast': {'C1': {'wardrobe': 'a schoolgirl uniform'}}})
+        compose.STEP.run(self.p, self.ctx(FakeLlm()))
+        script = store.load(self.p, 'plan/script.json', Script)
+        noa = [p for p in script.parts if 'C1' in p.cast]
+        self.assertTrue(noa)
+        for part in noa:
+            self.assertFalse(part.validation.ok)
+            self.assertEqual(part.validation.issues[0].rule, 8)
+            self.assertEqual(part.final_prompt, '')
+        self.assertTrue(all(p.validation.ok and p.final_prompt for p in script.parts if 'C1' not in p.cast))
+
+    def test_the_brief_asks_the_singer_to_sing(self):
+        from backend.director.steps.timing import plan_lipsync
+        from backend.director.schemas import Cast, GridLine, GridPart
+        self.project('music_clip', brief='Kai sings to the camera in the chorus')
+        store.save(self.p, 'analysis/classify.json', {'format': 'music_clip', 'confidence': 1.0})
+        cast_file = Cast.model_validate({'characters': [{'id': 'C1', 'name': 'Kai', 'kind': 'invented'}],
+                                         'speaker_map': {'S1': 'C1'}})
+        parts = [GridPart(index=i, start=4.0 * i, end=4.0 * i + 4, first_frame=96 * i, keep=96, render=107,
+                          kind='sung', lines=[GridLine(at=0.2, dur=3.0, speaker='S1', voice='lead')])
+                 for i in range(3)]
+        plan = plan_lipsync(self.p, Grid(parts=parts), cast_file)
+        self.assertEqual(sum(1 for v in plan.values() if v), 1)              # at most a third of the sung parts
+        self.project('music_clip', brief='a party at the beach')
+        self.assertFalse(any(plan_lipsync(self.p, Grid(parts=parts), cast_file).values()))
+
 
 if __name__ == '__main__':
     unittest.main()

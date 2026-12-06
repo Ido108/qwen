@@ -16,7 +16,7 @@ ROUNDS = 2
 
 def _rounds(p, ctx, w: Writing, parts: dict, todo: list[int], extra: dict[int, list[str]], step: str) -> list[int]:
     """Rewrites `todo` until each part validates, at most ROUNDS calls per part. Returns the parts that now pass."""
-    passed = []
+    passed, answered = [], set()
     notes = store.pending_notes(p)
     for _ in range(ROUNDS):
         if not todo:
@@ -37,7 +37,8 @@ def _rounds(p, ctx, w: Writing, parts: dict, todo: list[int], extra: dict[int, l
                 new.validation = Validation(ok=not issues, issues=issues)
                 new.needs_rewrite = bool(issues)
                 parts[i] = new
-            if parts[i].validation.ok:
+                answered.add(i)
+            if i in answered and parts[i].validation.ok:
                 passed.append(i)
             else:
                 still.append(i)

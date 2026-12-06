@@ -60,6 +60,9 @@ class WriteStep(PlanStep):
             for part in written(answer, set(parts)):
                 part['prompt'] = fix_text_risks(part['prompt'])
                 parts[part['index']] = part
+        rewrites = store.load(p, 'plan/rewrites.json') or {}
+        if any(str(i) in rewrites for i in open_parts):
+            store.save(p, 'plan/rewrites.json', {k: v for k, v in rewrites.items() if int(k) not in open_parts})
         script = Script(playbook=w.pb.name, playbook_version=w.pb.version, style=ScriptStyle(ending=w.data.ending),
                         parts=[w.script_part(i, parts.get(i, {}), previous.get(i)) for i in indexes])
         return {'plan/draft.json': store.save(p, 'plan/draft.json', script)}
