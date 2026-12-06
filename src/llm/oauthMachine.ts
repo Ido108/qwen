@@ -242,6 +242,13 @@ const MODE_LABEL:Record<AuthMode,string>={oauth:'OAuth',apiKey:'API Key',antigra
 /** The top-bar label of weboss LLMModelDropdown: "<connection> | <model name>". */
 export function selectionLabel(mode:AuthMode,modelName:string):string{return `${MODE_LABEL[mode]} | ${modelName}`;}
 
+/** The reasoning select shows "none" for "off" where "off" sends the real none effort (weboss getReasoningLevelLabel). */
+export function reasoningLabel(modelId:string,level:string):string{
+  if(modelId==='grok-4.3-latest'&&level==='off')return 'none';
+  if(/^(?:gpt-5\.\d|gpt-6(?:\.1-terra|-(?:sol|luna)))/.test(modelId)&&level==='off')return 'none';
+  return level;
+}
+
 /** The remembered model of provider:authMode, else gemini-3.8-flash for Gemini, else the first model of that connection. */
 export function pickModel(provider:LlmProvider,mode:AuthMode,models:LlmModel[],lastTextModels:Record<string,string>):string{
   const remembered=lastTextModels[`${provider}:${mode}`]||lastTextModels[provider];

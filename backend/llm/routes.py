@@ -110,8 +110,10 @@ def xai_device_poll(state: str):
     try:
         return flows.xai_device_poll(state)
     except Exception as failure:  # noqa: BLE001
+        # weboss answers 500 and its page still reads the body, so the flow stops with the error at once. The app's api
+        # helper throws on a 500 and the flow would keep polling until its timeout, so the same body comes with a 200.
         text = sanitize(failure, 500) or 'Unknown error'
-        return JSONResponse({'ok': False, 'status': 'failed', 'success': False, 'error': text, 'detail': text}, status_code=500)
+        return {'ok': False, 'status': 'failed', 'success': False, 'error': text}
 
 
 @router.get('/api/oauth/xai/status')

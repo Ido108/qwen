@@ -72,6 +72,16 @@ class CallbackListenerTests(LlmTestCase):
         self.assertIn('&lt;b&gt;no&lt;/b&gt;', page)
         self.assertEqual(flows.antigravity_poll(state)['error'], '<b>no</b>')
 
+    def test_any_failure_after_the_exchange_completes_the_flow_with_the_error(self):
+        state = flows.oauth_start('openai')['state']
+        access = jwt({'https://api.openai.com/auth': {'chatgpt_account_id': 'acct-1'}})
+        self.wire.on('POST', OPENAI_TOKEN, httpx.Response(200, json={'access_token': access, 'refresh_token': 'r', 'expires_in': 3600}))
+        with patch.object(token_store, 'set_token', side_effect=RuntimeError('DPAPI failed')):
+            status, page = get(self.port, f'/auth/callback?code=c&state={state}')
+        self.assertEqual(status, 500)
+        self.assertIn('DPAPI failed', page)
+        self.assertEqual(flows.oauth_poll(state), {'status': 'completed', 'success': False, 'error': 'DPAPI failed'})
+
     def test_the_listener_closes_60_seconds_after_the_last_flow_ends(self):
         flows.oauth_start('anthropic')
         flows.oauth_disconnect('anthropic')
@@ -126,6 +136,17 @@ class CallbackListenerTests(LlmTestCase):
             self.assertFalse(callback_server.is_running())
             self.assertIn('Could not start callback server on port', logged.output[0])
             self.assertEqual(flows.oauth_poll(started['state']), {'status': 'pending'})
+
+    def test_a_port_held_with_reuse_address_is_not_shared(self):
+        # Another app's Python listener (lip-reader) binds with SO_REUSEADDR; on Windows a second SO_REUSEADDR bind
+        # would succeed and split the callbacks between the two apps.
+        with socket.socket() as holder:
+            holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            holder.bind(('127.0.0.1', self.port))
+            holder.listen(1)
+            with self.assertLogs('backend.llm.callback_server', 'WARNING'):
+                flows.oauth_start('openai')
+            self.assertFalse(callback_server.is_running())
 
     def test_qwen_oauth_callback_0_never_binds(self):
         with patch.dict(os.environ, {'QWEN_OAUTH_CALLBACK': '0'}):

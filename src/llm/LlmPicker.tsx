@@ -4,7 +4,7 @@ import {useEffect,useState} from 'react';
 import type {Api} from '../ModelSettings';
 import type {AuthMode,LlmModel,LlmProvider} from './llmTypes';
 import {getLlmModels,type LlmSelection} from './authService';
-import {LLM_PROVIDERS,PROVIDER_LABEL,authModesOf,chipLabel,modeConnected,pickModel,providerConnected} from './oauthMachine';
+import {LLM_PROVIDERS,PROVIDER_LABEL,authModesOf,chipLabel,modeConnected,pickModel,providerConnected,reasoningLabel} from './oauthMachine';
 import {useLlmStatus} from './useOAuthFlow';
 import './llm.css';
 
@@ -53,7 +53,7 @@ export function LlmPicker({api,value,onChange}:{api:Api;value:LlmSelection|null;
         {models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
       </select></label>
       {levels.length>1?<label>Reasoning<select value={current.reasoning} onChange={e=>onChange({...current,reasoning:e.target.value})}>
-        {levels.map(level=><option key={level} value={level}>{level}</option>)}
+        {levels.map(level=><option key={level} value={level}>{reasoningLabel(current.model,level)}</option>)}
       </select></label>:null}
     </div>
     {error?<p className="llm-error-text" role="alert">{error}</p>:null}

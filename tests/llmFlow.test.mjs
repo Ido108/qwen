@@ -297,6 +297,16 @@ test('picker helpers: connections, chips and the remembered model',()=>{
   assert.deepEqual(Object.values(m.BRANDS).map(b=>b.letter),['G','O','X','A','C']);
 });
 
+test('the reasoning label says none where off sends the none effort',()=>{
+  assert.equal(m.reasoningLabel('grok-4.3-latest','off'),'none');
+  assert.equal(m.reasoningLabel('gpt-5.6-terra','off'),'none');
+  assert.equal(m.reasoningLabel('gpt-6.1-terra','off'),'none');
+  assert.equal(m.reasoningLabel('gpt-6-luna','off'),'none');
+  assert.equal(m.reasoningLabel('gpt-6.2-astra','off'),'off');
+  assert.equal(m.reasoningLabel('claude-sonnet-5','off'),'off');
+  assert.equal(m.reasoningLabel('gpt-5.6-terra','high'),'high');
+});
+
 test('a key pasted twice is cut at its second prefix',()=>{
   assert.equal(m.dedupApiKeyInput('sk-proj-abcsk-proj-abc'),'sk-proj-abc');
   assert.equal(m.dedupApiKeyInput('AIzaSyXAIzaSyX'),'AIzaSyX');

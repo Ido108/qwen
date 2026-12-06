@@ -6,6 +6,7 @@ QWEN_OAUTH_CALLBACK=0 never binds (isolated test copies)."""
 from __future__ import annotations
 import logging
 import os
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
@@ -20,6 +21,18 @@ GRACE_MS = 60_000
 _lock = threading.Lock()
 _server: ThreadingHTTPServer | None = None
 _release_at: int | None = None
+
+
+class _Server(ThreadingHTTPServer):
+    """On Windows SO_REUSEADDR lets a second socket bind a port another app already listens on (weboss or lip-reader
+    on 1455), and the callbacks then reach either app. Qwen binds 1455 exclusively, so a taken port fails the bind."""
+    allow_reuse_address = os.name != 'nt'
+    daemon_threads = True
+
+    def server_bind(self):
+        if os.name == 'nt':
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -60,11 +73,10 @@ def ensure_running() -> bool:
         if not enabled():
             return False
         try:
-            server = ThreadingHTTPServer((HOST, PORT), _Handler)
+            server = _Server((HOST, PORT), _Handler)
         except OSError as error:
             log.warning('[OAUTH] Could not start callback server on port %s: %s. Manual paste fallback will be used.', PORT, error)
             return False
-        server.daemon_threads = True
         _server = server
         threading.Thread(target=server.serve_forever, name='oauth-callback-1455', daemon=True).start()
         log.info('[OAUTH] Callback server listening on %s:%s', HOST, PORT)

@@ -134,6 +134,18 @@ class XaiRouteTests(RouteTestCase):
         self.assertIsNone(token_store.get_token('xai'))
         self.assertEqual(self.post('/api/oauth/xai/refresh').status_code, 400)
 
+    def test_device_poll_exception_answers_failed_with_a_200(self):
+        # The app's api helper throws on a 500 and the page would poll on until its timeout.
+        flows.pending_xai_device_flows['s1'] = {'deviceCode': 'dc', 'tokenEndpoint': 'https://auth.x.ai/oauth2/token',
+                                                'createdAt': self.now[0], 'expiresAt': self.now[0] + 600_000,
+                                                'intervalMs': 1500, 'nextPollAt': 0}
+        def refused(request):
+            raise httpx.ConnectError('refused', request=request)
+        self.wire.on('POST', 'oauth2/token', refused)
+        response = self.get('/api/oauth/xai/device/poll/s1')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'ok': False, 'status': 'failed', 'success': False, 'error': 'refused'})
+
     def test_device_start_failure_is_a_400(self):
         self.wire.on('GET', 'openid-configuration', httpx.Response(200, json=XAI_DISCOVERY))
         self.wire.on('POST', 'device/code', httpx.Response(503, text='down'))

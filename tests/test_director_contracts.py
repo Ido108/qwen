@@ -169,11 +169,20 @@ class StepContractTests(unittest.TestCase):
 
 
 class LlmApiStubTests(unittest.TestCase):
-    def test_calls_say_not_connected_until_the_llm_package_lands(self):
-        for call in (lambda: call_text_model(TextRequest('s', 'u')), lambda: call_json(TextRequest('s', 'u'), {})):
-            with self.assertRaises(LlmError) as caught:
-                call()
-            self.assertEqual(caught.exception.code, 'NOT_CONNECTED')
+    def test_calls_say_not_connected_while_nothing_is_connected(self):
+        # An empty connections folder, no key in the environment and no network: a sign-in saved in the app's real data
+        # folder must never turn this test into a real model call.
+        import httpx
+        from unittest.mock import patch
+        from backend import secure_store
+        from backend.llm import transport
+        offline = httpx.MockTransport(lambda request: self.fail(f'network call to {request.url}'))
+        keys = ('GEMINI_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'XAI_API_KEY', 'KIMI_API_KEY')
+        with tempfile.TemporaryDirectory() as folder, patch.object(secure_store, 'AUTH_DIR', Path(folder)),                 patch.object(transport, 'TRANSPORT', offline), patch.dict('os.environ', {k: '' for k in keys}):
+            for call in (lambda: call_text_model(TextRequest('s', 'u')), lambda: call_json(TextRequest('s', 'u'), {})):
+                with self.assertRaises(LlmError) as caught:
+                    call()
+                self.assertEqual(caught.exception.code, 'NOT_CONNECTED')
         with self.assertRaises(ValueError):
             LlmError('SOMETHING_ELSE')
 

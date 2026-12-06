@@ -5,7 +5,6 @@ import html
 import logging
 import threading
 from urllib.parse import parse_qs, urlencode
-import httpx
 from . import callback_server, config, identity, token_store, transport
 from .errors import OAuthError, sanitize
 
@@ -418,8 +417,8 @@ def handle_callback(query: str) -> tuple[int, str]:
     try:
         _exchange_code(flow['provider'], code, state, flow, paren_status=True, connected_at=False)
         result, answer = {'success': True}, (200, CALLBACK_SUCCESS_HTML)
-    except (OAuthError, httpx.HTTPError, ValueError) as failure:
-        message = str(failure) or 'Unknown error'
+    except Exception as failure:  # noqa: BLE001 - as weboss: any failure completes the flow, so the poll shows it at once
+        message = sanitize(failure, 1000) or 'Unknown error'
         result, answer = {'success': False, 'error': message}, (500, callback_error_html(message))
     with LOCK:
         _complete(flow, result)

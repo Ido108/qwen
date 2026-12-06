@@ -53,6 +53,16 @@ class GeminiTests(LlmTestCase):
         self.assertEqual(gemini.call_cca(call('gemini', 'gemini-3.8-flash', 'oauth')).text, 'fine')
         self.assertEqual([r.headers['authorization'] for r in self.wire.sent(CCA)], ['Bearer gemini-access', 'Bearer g-new'])
 
+    def test_cli_second_401_marks_reconnect_and_stops_the_chain(self):
+        self.save_token('gemini', geminiProjectId='proj')
+        self.wire.on('POST', CCA, httpx.Response(401, text='expired'))
+        self.wire.on('POST', 'oauth2.googleapis.com/token', httpx.Response(200, json={'access_token': 'g-new', 'expires_in': 3600}))
+        with self.assertRaises(LlmError) as caught:
+            gemini.call_cca(call('gemini', 'gemini-3.8-flash', 'oauth'))
+        self.assertEqual(caught.exception.code, 'OAUTH_RECONNECT_REQUIRED')
+        self.assertEqual(len(self.wire.sent(CCA)), 2)
+        self.assertTrue(token_store.get_token('gemini')['reconnectRequired'])
+
     def test_cli_chain_falls_back_and_stops_on_a_refusal(self):
         self.save_token('gemini', geminiProjectId='proj')
         self.wire.on('POST', CCA, httpx.Response(500, text='boom'), gemini_sse('second'))
@@ -198,6 +208,16 @@ class CodexTests(LlmTestCase):
 
 
 class AnthropicTests(LlmTestCase):
+    def test_oauth_second_401_marks_reconnect(self):
+        self.save_token('anthropic')
+        self.wire.on('POST', 'api.anthropic.com/v1/messages', httpx.Response(401, text='expired'))
+        self.wire.on('POST', 'console.anthropic.com/v1/oauth/token', httpx.Response(200, json={'access_token': 'a-new', 'expires_in': 3600}))
+        with self.assertRaises(LlmError) as caught:
+            anthropic.generate(call('anthropic', 'claude-fable-5-2', 'oauth'))
+        self.assertEqual(caught.exception.code, 'OAUTH_RECONNECT_REQUIRED')
+        self.assertEqual(len(self.wire.sent('v1/messages')), 2)
+        self.assertTrue(token_store.get_token('anthropic')['reconnectRequired'])
+
     def test_oauth_headers_body_and_401_retry(self):
         self.save_token('anthropic')
         self.wire.on('POST', 'api.anthropic.com/v1/messages', httpx.Response(401, text='expired'), sse_answer(

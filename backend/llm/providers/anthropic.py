@@ -78,8 +78,11 @@ def generate(call: Call) -> Result:
                 text, usage = read_stream(response)
                 break
             status, detail = response.status_code, read_text(response)
-        # Force refresh and retry once on 401: weboss has no retry on this path (weboss gap 4, deviation 7).
-        if status == 401 and oauth and not refreshed:
+        # Force refresh and retry once on 401, a second 401 marks reconnect: weboss has no retry on this path
+        # (weboss gap 4, deviation 7), so it follows the Codex path.
+        if status == 401 and oauth:
+            if refreshed:
+                raise from_oauth(refresh.mark_reconnect_required('anthropic'), 'anthropic')
             refreshed = True
             try:
                 token = refresh.refresh_if_needed('anthropic', force=True)['accessToken']
