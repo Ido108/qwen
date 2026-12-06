@@ -37,6 +37,8 @@ from .portrait_settings import (AUDIO_KINDS, PORTRAIT_KINDS, AnimateRequest, Ext
 from .ltx_settings import MultiReferenceRequest, required_ltx, is_ref2va, media_inputs as ltx_media_inputs
 from . import image_upscale
 from .image_upscale import ImageUpscaleRequest
+# Director (WP5): the HTTP API and the runner threads of Director projects.
+from .director import routes as director_routes, runner as director_runner
 
 SESSION_TOKEN = secrets.token_urlsafe(32)
 register_heif_opener(thumbnails=False)
@@ -616,6 +618,8 @@ async def lifespan(app):
         order = saved.get('pending', [])
         pending_jobs.sort(key=lambda job_id: order.index(job_id) if job_id in order else len(order))
         start_next_locked()
+    # Director (WP5): projects that were running continue once the queue is restored (their jobs are adopted).
+    director_runner.resume_all_on_startup()
     # Fix the settings of Civitai models saved by older versions (for example a Base model saved as Turbo).
     threading.Thread(target=civitai.repair_entries, name='civitai-repair', daemon=True).start()
     from . import model_library
@@ -657,6 +661,8 @@ async def lifespan(app):
         idle_thread.join(timeout=5)
 
 app = FastAPI(title='Qwen', lifespan=lifespan)
+# Director (WP5)
+app.include_router(director_routes.router)
 
 @app.middleware('http')
 async def local_only(request: Request, call_next):
@@ -2405,6 +2411,8 @@ def get_activity():
         result = {'active': current, 'pending_count': len(pending_jobs), 'paused': queue_paused}
     with models.lock:
         result.update(transfer=dict(models.transfer), downloads=civitai_download_list())
+    # Director (WP5): a project that analyzes or writes between job submissions keeps the app busy for the launcher.
+    result['director'] = director_runner.activity()
     return result
 
 
