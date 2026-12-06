@@ -16,5 +16,7 @@ main.video-studio .kie-fields{grid-template-columns:repeat(auto-fill,minmax(180p
 .kie-row legend{padding:0 4px;font-weight:600}
 .kie-row .text-button{justify-self:start}
 .kie-check{align-self:end}
+.kie-check .checkbox-label{display:flex;align-items:center;justify-content:flex-start;gap:8px;font-weight:600;cursor:pointer}
+.kie-check .checkbox-label input[type=checkbox]{width:16px;height:16px;min-width:16px;margin:0;flex:none}
 .kie-key-needed{display:flex;gap:12px;align-items:center;justify-content:space-between}
 .kie-price-note{margin-top:6px}
