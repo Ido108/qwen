@@ -655,8 +655,14 @@ async def lifespan(app):
                 active_process.wait(timeout=30)
             image_worker.close()
         idle_thread.join(timeout=5)
+        # WP1 (LLM layer): close the 1455 sign-in listener if a sign-in left it bound.
+        llm_callback_server.stop()
 
 app = FastAPI(title='Qwen', lifespan=lifespan)
+
+# WP1 (LLM layer): the /api/oauth/* and /api/llm/* routes; the 1455 sign-in listener binds only while a sign-in waits.
+from .llm import callback_server as llm_callback_server, routes as llm_routes
+app.include_router(llm_routes.router)
 
 @app.middleware('http')
 async def local_only(request: Request, call_next):
