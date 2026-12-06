@@ -310,6 +310,6 @@ test('the connect UI uses no icon library and no long dashes',()=>{
   for(const name of readdirSync(folder)){
     const text=readFileSync(new URL(name,folder),'utf8');
     assert.doesNotMatch(text,/lucide|heroicons|react-icons|feather|phosphor|fontawesome/i,name);
-    assert.doesNotMatch(text,/[–—…]/,name);
+    assert.doesNotMatch(text,/[\u2013\u2014\u2026]/,name);
   }
 });
