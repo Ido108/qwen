@@ -51,6 +51,9 @@ def require_idle(url):
         raise RuntimeError('Could not read Qwen activity. Nothing was stopped.')
     if activity['active'] or activity['pending_count']:
         raise RuntimeError('Finish or cancel the queued jobs before stopping or restarting Qwen. Nothing was stopped.')
+    # Director (WP5): a project that analyzes or writes between job submissions is busy too. An older server has no key.
+    if ((activity.get('director') or {}).get('running') or 0) > 0:
+        raise RuntimeError('A Director project is running. Pause it before stopping or restarting Qwen. Nothing was stopped.')
     if (activity['transfer'] or {}).get('status') == 'running' or any(item.get('status') == 'running' for item in activity['downloads']):
         raise RuntimeError('Model downloads are running. Wait for them to finish before stopping or restarting Qwen. Nothing was stopped.')
 

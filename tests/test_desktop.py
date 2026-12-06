@@ -119,6 +119,16 @@ class WindowsLifetimeTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'Nothing was stopped'):
                 require_idle('http://127.0.0.1:1')
 
+    def test_a_running_director_project_keeps_the_app_busy_and_an_older_server_without_the_key_passes(self):
+        from desktop import require_idle
+        idle={'active':None,'pending_count':0,'downloads':[],'transfer':{'status':'idle'}}
+        with patch('desktop.get_json',return_value={**idle,'director':{'running':1,'projects':[{'id':'d1','title':'Song','step':'write'}]}}):
+            with self.assertRaisesRegex(RuntimeError,'Director project is running'):
+                require_idle('http://127.0.0.1:1')
+        for activity in (idle,{**idle,'director':{'running':0,'projects':[]}},{**idle,'director':None}):
+            with patch('desktop.get_json',return_value=activity):
+                require_idle('http://127.0.0.1:1')
+
     def test_old_server_stop_check_falls_back_only_on_missing_endpoint(self):
         from desktop import require_idle
         from urllib.error import HTTPError

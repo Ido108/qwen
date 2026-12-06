@@ -41,3 +41,11 @@ test('the tabs of the screen open what their names say',()=>{
   assert.ok(main.includes("onImageUse={choice=>choice==='frame'&&showVideo('create','image')}"));
   for(const option of ['<option value="create:image">Image to video</option>','<option value="create:text">Text to video</option>'])assert.ok(main.includes(option),option);
 });
+
+test('the Director button opens the Director page and its link opens it again',()=>{
+  assert.ok(VIDEO_HASHES.includes('#director'));
+  assert.deepEqual(videoEntry('#director'),{section:'director'});
+  assert.equal(videoHash('director'),'#director');
+  assert.match(main,/onClick=\{\(\)=>showVideo\('director'\)\}>Director<\/button>/);
+  assert.match(main,/<option value="director">Director<\/option>/);
+});
