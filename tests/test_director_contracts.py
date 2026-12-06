@@ -264,3 +264,13 @@ class SyntheticAudioTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class OptionsSizeTests(unittest.TestCase):
+    def test_a_size_no_engine_renders_is_refused_when_the_project_is_made(self):
+        from pydantic import ValidationError
+        self.assertEqual((schemas.Options().width, schemas.Options().height), (1344, 768))
+        schemas.Options(width=448, height=256)
+        for size in ({'width': 224}, {'height': 200}, {'width': 1000}, {'height': 1536}):
+            with self.assertRaises(ValidationError):
+                schemas.Options(**size)

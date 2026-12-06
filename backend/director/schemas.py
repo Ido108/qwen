@@ -86,8 +86,9 @@ class ReferenceInput(_Model):
 
 
 class Options(_Model):
-    width: int = 1344
-    height: int = 768
+    # The sizes every render engine accepts: Character reference takes 256 to 1344 px in steps of 32.
+    width: int = Field(default=1344, ge=256, le=1344, multiple_of=32)
+    height: int = Field(default=768, ge=256, le=1344, multiple_of=32)
     fps: Literal[24] = 24
     ref_model: str = 'h3-ref-singularity-v2-int8'
     t2v_model: str = 'h3-int8'
