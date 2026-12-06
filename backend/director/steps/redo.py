@@ -121,14 +121,15 @@ class RedoStep:
             else:
                 submit.set_needs_you(p, index, EXHAUSTED)
         for index in fillers:
-            number = submit.submit_take(p, ctx, index, 'filler')
-            with files.lock(p):
-                state = files.state(p)
-                files.part_state(state, index)['filler_take'] = number
-                files.save_state(p, state)
+            submit.submit_take(p, ctx, index, 'filler')
         if fillers:
             wait.wait_all(p, ctx)
             qa.check_takes(p, ctx, only=fillers)
+            takes, state = files.takes(p), files.state(p)
+            for index in fillers:
+                if not (any(t.get('chosen') for t in takes.get(str(index), []))
+                        or files.part_state(state, index).get('needs_you')):
+                    submit.set_needs_you(p, index, EXHAUSTED)     # the filler broke a hard rule too
 
 
 STEP = RedoStep()

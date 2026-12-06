@@ -12,7 +12,6 @@ from . import cuts, files, joins, sheets
 from . import ffmpeg as ff
 
 GROUP = 6
-BROKEN_CODE = 'broken'
 HARD_TAKE = 'This take has a problem that cannot be used.'
 CLASSES = {
     'off_model': 'a lead without the identity marks of the reference, a wrong face, a boyish or child-like lead',
@@ -66,7 +65,10 @@ def reference_picture(p, take: dict) -> Path | None:
         return found[0] if found else None
     out = files.path(p, f'renders/sheets/ref_t{take["seed"]}.jpg')
     if not out.is_file():
-        images = [Image.open(f).convert('RGB') for f in found]
+        images = []
+        for f in found:
+            with Image.open(f) as image:
+                images.append(image.convert('RGB'))
         height = min(image.height for image in images)
         images = [image.resize((round(image.width * height / image.height), height)) for image in images]
         row = Image.new('RGB', (sum(image.width for image in images), height), (250, 250, 250))
@@ -137,6 +139,11 @@ def _brief(index: int, script_part, gpart, timing, cast) -> str:
     else:
         lines.append('  Lip sync: nobody; every mouth stays closed.')
     return '\n'.join(lines)
+
+
+def _filler_brief(index: int, script_part, gpart) -> str:
+    return (f'Part {index}: {gpart.keep / 24:.1f} s, 1 shot. A wide shot of {script_part.setting or "the place"} '
+            'with no people and no animals in view. Lip sync: nobody.')
 
 
 def _ask(ctx, step: str, system: str, items: list[dict]) -> tuple[dict[int, dict], str]:
@@ -223,10 +230,14 @@ def check_takes(p, ctx, only: list[int] | None = None) -> list[tuple[int, int]]:
         sheet = sheets.qa_sheet(Path(take['video_path']), join['a'], join['b'], gpart.keep,
                                 files.path(p, f'renders/sheets/p{index:02d}_t{take["take"]}.jpg'), index, ctx.ffmpeg)
         results[(index, take['take'])] = {'checks': checks, 'code': problems}
-        if filler or any(pr['class'] == BROKEN_CODE for pr in problems):
-            continue        # broken by code: no need to look; a filler has nobody to judge
-        items.append({'index': index, 'take': take['take'], 'sheet': sheet, 'reference': reference_picture(p, take),
-                      'brief': _brief(index, part, gpart, timing.get(index), cast)})
+        if checks['black']:
+            continue        # nothing to look at
+        # Every other take is looked at, a filler and a take broken by code too: the hard classes are checked on
+        # anything that may end up in the film.
+        items.append({'index': index, 'take': take['take'], 'sheet': sheet,
+                      'reference': None if filler else reference_picture(p, take),
+                      'brief': _filler_brief(index, part, gpart) if filler
+                      else _brief(index, part, gpart, timing.get(index), cast)})
     for group in _groups(items):
         for index, seen in vision(ctx, group, options.content_level).items():
             number = next(item['take'] for item in group if item['index'] == index)
@@ -279,7 +290,9 @@ def _mark_chosen(history: list[dict], part_state: dict, pinned: int | None) -> i
 def _set_choice(p, index: int, number: int, accept: bool) -> dict:
     with files.lock(p):
         data = files.takes(p)
-        take = next(t for t in data[str(index)] if t['take'] == number)
+        take = next((t for t in data.get(str(index), []) if t['take'] == number), None)
+        if take is None:
+            raise KeyError(f'Part {index} has no take {number}.')
         if take['status'] != 'succeeded' or has_hard(take):
             raise ValueError(HARD_TAKE)
         state = files.state(p)

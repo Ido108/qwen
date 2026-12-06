@@ -45,8 +45,9 @@ def cancelled_by_user(history: list[dict]) -> bool:
 
 def needs_new_take(part: ScriptPart, history: list[dict]) -> str | None:
     """Why a wave gives this part a new take: 'first' (no take yet), 'prompt' (its prompt changed while the job was
-    still queued, or the job failed), 'resubmit' (the server refused the last POST for a reason that is gone). A
-    running or finished take is never replaced by a prompt change; a part Ido cancelled or pinned never gets one."""
+    still queued, or the job failed), 'resubmit' (the server refused the last POST for a reason that is gone, or the
+    Director cancelled the last job: a project cancel, then Run again). A running or finished take is never replaced
+    by a prompt change; a part Ido cancelled or pinned never gets one."""
     if not part.validation.ok or part.needs_rewrite or part.pinned_take is not None or not part.final_prompt:
         return None
     if not history:
@@ -54,9 +55,11 @@ def needs_new_take(part: ScriptPart, history: list[dict]) -> str | None:
     last = history[-1]
     if cancelled_by_user(history):
         return None
+    if last['status'] == 'cancelled':
+        return 'resubmit' if last['final_prompt_hash'] == part.final_prompt_hash else 'prompt'
     if last['final_prompt_hash'] == part.final_prompt_hash:
         return 'resubmit' if last['status'] == 'failed' and not last.get('job_id') and last.get('blocked') else None
-    if last['status'] in ('queued', 'failed') or (last['status'] == 'cancelled' and last.get('cancelled_by') == 'director'):
+    if last['status'] in ('queued', 'failed'):
         return 'prompt'
     return None
 
@@ -107,6 +110,27 @@ def _post(ctx, kind: str, payload: dict) -> str:
     return ctx.jobs.submit_reference(payload) if kind == 'multi-reference' else ctx.jobs.submit_video(payload)
 
 
+def _post_take(p, ctx, data: dict, index: int, take: dict) -> str | None:
+    """POST a take that is written as `submitting`; its job id, or None when the server refused it (the take is then
+    failed with the server's message and the part needs Ido). A 503 (the cloud endpoint is not ready) blocks the
+    project and the part is submitted again later."""
+    try:
+        job_id = _post(ctx, take['kind'], take['payload'])
+    except (JobApiError, ValueError) as error:
+        status = getattr(error, 'status', 400)
+        take.update(status='failed', message=getattr(error, 'detail', str(error)), blocked=status == 503,
+                    finished_at=ctx.clock())
+        files.save_takes(p, data)
+        ctx.log({'event': 'submit_failed', 'part': index, 'take': take['take'], 'message': take['message']})
+        if status == 503:
+            raise RenderBlocked('app_rendering_cloud', take['message'])
+        set_needs_you(p, index, take['message'])
+        return None
+    take.update(job_id=job_id, status='queued')
+    files.save_takes(p, data)
+    return job_id
+
+
 def submit_take(p, ctx, index: int, reason: str) -> int:
     """Append a take as `submitting` with its full payload and write takes.json BEFORE the POST; then its job id.
     A refused POST marks the take failed with the server's message (the part then needs Ido); a 503 (the cloud
@@ -126,20 +150,13 @@ def submit_take(p, ctx, index: int, reason: str) -> int:
                 'checks': None, 'qa': None, 'accepted_by_user': False, 'chosen': False, 'reason': reason}
         history.append(take)
         files.save_takes(p, data)
-        try:
-            job_id = _post(ctx, take['kind'], take['payload'])
-        except (JobApiError, ValueError) as error:
-            status = getattr(error, 'status', 400)
-            take.update(status='failed', message=getattr(error, 'detail', str(error)), blocked=status == 503,
-                        finished_at=ctx.clock())
-            files.save_takes(p, data)
-            ctx.log({'event': 'submit_failed', 'part': index, 'take': number, 'message': take['message']})
-            if status == 503:
-                raise RenderBlocked('app_rendering_cloud', take['message'])
-            set_needs_you(p, index, take['message'])
+        if reason == 'filler':
+            state = files.state(p)
+            files.part_state(state, index)['filler_take'] = number
+            files.save_state(p, state)
+        job_id = _post_take(p, ctx, data, index, take)
+        if job_id is None:
             return number
-        take.update(job_id=job_id, status='queued')
-        files.save_takes(p, data)
         state = files.state(p)
         part_state = files.part_state(state, index)
         if part_state.pop('needs_you', None) is not None:
@@ -221,12 +238,13 @@ def adopt_or_resubmit(p, ctx, index: int, number: int) -> None:
         job = find_job(ctx, take)
         if job:
             take.update(job_id=job['id'], status='queued')
+            files.save_takes(p, data)
             event = {'event': 'take_adopted', 'part': index, 'take': number, 'job_id': job['id']}
-        else:
-            take.update(job_id=_post(ctx, take['kind'], take['payload']), status='queued')
+        elif _post_take(p, ctx, data, index, take):
             event = {'event': 'job_submitted', 'part': index, 'take': number, 'job_id': take['job_id'],
                      'reason': 'resume'}
-        files.save_takes(p, data)
+        else:
+            return
     ctx.log(event)
 
 
@@ -239,6 +257,8 @@ def cancel_open(p, ctx) -> list[str]:
             for take in history:
                 if take['status'] in ('queued', 'running') and take.get('job_id'):
                     ctx.jobs.cancel(take['job_id'])
+                    if ctx.jobs.job(take['job_id'])['status'] in ('succeeded', 'failed'):
+                        continue        # it ended before the cancel: the next poll keeps a finished take
                     take.update(status='cancelled', cancelled_by='director', finished_at=ctx.clock())
                     cancelled.append(take['job_id'])
         files.save_takes(p, data)

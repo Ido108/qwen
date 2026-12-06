@@ -28,7 +28,9 @@ def update(p, ctx, index: int, number: int) -> None:
             return
         try:
             job = ctx.jobs.job(take['job_id'])
-        except (KeyError, JobApiError):
+        except (KeyError, JobApiError) as error:
+            if getattr(error, 'status', 404) != 404:
+                raise           # the server did not answer: the take stays open for the next poll
             job = {'status': 'failed', 'message': NOT_SAVED}
         status = job['status']
         if status in ('queued', 'running'):
@@ -61,7 +63,7 @@ def update(p, ctx, index: int, number: int) -> None:
                 ctx.log({'event': 'take_failed', 'part': index, 'take': number, 'message': take['message']})
         files.save_takes(p, data)
     if follow == 'new':
-        submit.submit_take(p, ctx, index, 'failure')
+        submit.submit_take(p, ctx, index, 'filler' if take.get('reason') == 'filler' else 'failure')
     elif follow == 'needs_you':
         submit.set_needs_you(p, index, take['message'] or 'This part could not be rendered.')
 
