@@ -150,6 +150,13 @@ export function namesToTokens(text:string,names:Record<string,string>):string{
   return text.replace(/\{([^{}]+)\}/g,(whole,name)=>byName.has(name)?`{${byName.get(name)}}`:whole);
 }
 
+/** A cache key for the preview and the final video that changes only when their picture can change (a take finished,
+ * another take chosen, the video joined again), so a player is not reloaded by every other change of the project. */
+export function mediaKey(view:ProjectView):string{
+  const takes=view.parts.map(p=>`${p.takes.filter(t=>t.status==='succeeded').length}.${p.takes.find(t=>t.chosen)?.take??0}`).join('-');
+  return `${takes}_${view.final.state}_${view.final.frames??0}`;
+}
+
 export const pollDelay=(view:ProjectView|null)=>view?.state==='running'?1500:10000;
 
 export function partsText(parts:number[]):string{

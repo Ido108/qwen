@@ -16,6 +16,8 @@ from .schemas import Activity, ActivityProject, DirectorActivity
 from .steps.base import Ctx
 from . import pipeline
 
+STOPPING_WAIT = 10.0      # seconds start() waits for a pausing run to finish its step
+
 # Tests set this to `lambda project: Ctx(...)` with stand-ins; the runner binds log and cancelled to the run.
 CTX_FACTORY = None
 
@@ -39,6 +41,7 @@ class _Run:
         self.stop = threading.Event()
         self.mode: str | None = None          # 'pause' or 'cancel'
         self.dirty = threading.Event()        # an edit arrived: walk the graph once more after this pass
+        self.yielding = threading.Event()     # an edit arrived while render waits on jobs: leave render, walk again
         self.activity: Activity | None = None
         self.busy_parts: set[int] = set()
         self.thread: threading.Thread | None = None
@@ -220,16 +223,23 @@ def _work(run: _Run) -> None:
     project = run.project
     outcome = 'failed'
     try:
-        ctx = dataclasses.replace(base_ctx(project), log=lambda event: _log(project, run, event), cancelled=run.stop.is_set)
+        ctx = dataclasses.replace(base_ctx(project), log=lambda event: _log(project, run, event),
+                                  cancelled=lambda: run.stop.is_set() or run.yielding.is_set())
         args = run.args
         rebaseline = [False]
         def between():
             rebaseline[0] = _part_jobs(project, run, ctx) or rebaseline[0]
         while True:
             run.dirty.clear()
+            run.yielding.clear()
             if project.state().get('rerender'):
                 args = {**args, 'force': tuple(args.get('force', ())) + ('render',)}
             outcome = 'stopped' if ctx.cancelled() else pipeline.run(project, ctx, between=between, **args)
+            if outcome == 'stopped' and run.yielding.is_set() and not run.stop.is_set():
+                # Render left its wait for an edit (design 12.5: a queued job of a changed part is replaced at once,
+                # Render again and notes do not wait for the whole wave): walk again from the top.
+                args = {}
+                continue
             if rebaseline[0] and outcome in ('done', 'waiting', 'until'):
                 pipeline.rebaseline_held(project)
                 rebaseline[0] = False
@@ -256,8 +266,13 @@ def _work(run: _Run) -> None:
 
 
 def start(project_id: str, **args) -> bool:
-    """Starts the runner. False when this project already runs (the caller answers 409)."""
+    """Starts the runner. False when this project already runs (the caller answers 409). A run that was asked to
+    pause or cancel and is still finishing its step is waited for a little, so Continue right after Pause works."""
     project = Project.open(project_id)
+    with _guard:
+        old = _runs.get(project_id)
+    if old and old.stop.is_set() and old.thread:
+        old.thread.join(STOPPING_WAIT)
     with _guard:
         if project_id in _runs:
             return False
@@ -271,11 +286,14 @@ def start(project_id: str, **args) -> bool:
 
 
 def kick(project_id: str) -> None:
-    """An edit that the running pass should pick up: walk once more when it ends (or now when idle and running)."""
+    """An edit that the running pass should pick up: walk once more when it ends, or at once when render is only
+    waiting on jobs (it stops at its next safe point and the walk starts again; open takes are adopted)."""
     with _guard:
         run = _runs.get(project_id)
     if run:
         run.dirty.set()
+        if run.activity and run.activity.step == 'render':
+            run.yielding.set()
 
 
 def running(project_id: str) -> bool:

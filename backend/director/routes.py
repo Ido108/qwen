@@ -323,7 +323,12 @@ def put_part(project_id: str, index: int, body: PartBody):
         old = edits.parts[str(index)].model_dump(exclude_unset=True) if str(index) in edits.parts else {}
         edits.parts[str(index)] = PartEdit.model_validate({**old, **body.model_dump(exclude_unset=True)})
     project.update_edits(change)
-    runner.kick(project.id)
+    # A changed prompt, cast, lip sync, audio or engine is validated and composed now (design 3.5), also when the
+    # project waits at a gate or is done. Lock and the pinned take change nothing to compute.
+    if body.model_fields_set - {'locked', 'pinned_take'}:
+        _continue(project)
+    else:
+        runner.kick(project.id)
     part = _part(project, index)
     return PartResponse(part=part, validation=part.validation)
 
@@ -532,11 +537,23 @@ def line_audio(project_id: str, line: str):
     return _cut(project, found.start, found.end, f'{line}_{found.start:.2f}_{found.end:.2f}.wav', 'audio/wav')
 
 
+PREVIEW_EVERY = 60.0     # seconds: the partial preview is rebuilt at most this often (design 14)
+
+
+def _preview_stale(project: Project, path: Path) -> bool:
+    if not path.is_file():
+        return True
+    built = path.stat().st_mtime
+    finished = max((t.get('finished_at') or 0 for takes in project.takes().values() for t in takes
+                    if t['status'] == 'succeeded'), default=0)
+    return finished > built and time.time() - built >= PREVIEW_EVERY
+
+
 @router.get('/projects/{project_id}/preview')
 def preview(project_id: str):
     project = _project(project_id)
     path = project.path('final/preview.mp4')
-    if not path.is_file():
+    if _preview_stale(project, path):
         try:
             from .render import assemble
             path = Path(assemble.assemble(project, partial=True))

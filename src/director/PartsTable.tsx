@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react';
 import type {PartView,ProjectView} from './directorTypes';
-import {clock,planOutOfDate,renderTime} from './directorState';
+import {clock,mediaKey,planOutOfDate,renderTime} from './directorState';
 import {PartCard,stateText,type PartActions} from './PartCard';
 
 function Timeline({parts,open,onOpen,editable,busy,onBorder}:{parts:PartView[];open:number|null;onOpen:(index:number)=>void;editable:boolean;busy:Set<number>;
@@ -45,7 +45,7 @@ export function PartsTable({view,editable,busy,actions,onBorder,onRewrite,select
     <Timeline parts={parts} open={open} onOpen={index=>setOpen(open===index?null:index)} editable={editable} busy={busy} onBorder={border}/>
     {error?<p role="alert" className="message error">{error}</p>:null}
     {rendered&&view.final.state!=='ready'?<details className="disclosure"><summary>Preview so far</summary><div className="details-body">
-      <video className="dr-player" controls preload="none" src={`/api/director/projects/${view.id}/preview?r=${view.revision}`}/></div></details>:null}
+      <video className="dr-player" controls preload="none" src={`/api/director/projects/${view.id}/preview?r=${mediaKey(view)}`}/></div></details>:null}
     <div className="dr-parts">{parts.map(part=><div className="dr-part" key={part.index}>
       <header>
         <input type="checkbox" aria-label={`Select part ${part.index+1}`} checked={selected.includes(part.index)} onChange={e=>toggle(part.index,e.target.checked)}/>

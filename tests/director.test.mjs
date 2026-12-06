@@ -169,3 +169,14 @@ test('restoreJob and viewJob open the Director page for an audio-stems job',()=>
   assert.match(main,/function restoreJob\(saved:SavedJob\)\{[\s\S]*?if\(saved\.kind==='audio-stems'\)\{showVideo\('director'\);return;\}/);
   assert.match(body('viewJob'),/'audio-stems'\]\.includes\(saved\.kind\|\|''\)\)\{restoreJob\(saved\)/);
 });
+
+test('the preview and final players are reloaded only when their picture can change, not on every revision',()=>{
+  const base=view({});
+  const key=ds.mediaKey(base);
+  assert.equal(ds.mediaKey({...base,revision:base.revision+40,title:'Another title'}),key);
+  const finished=structuredClone(base);finished.parts[2].takes=[{...finished.parts[0].takes[0],chosen:false}];
+  assert.notEqual(ds.mediaKey(finished),key);
+  const chosen=structuredClone(base);chosen.parts[0].takes=[{...chosen.parts[0].takes[0],chosen:false},{...chosen.parts[0].takes[0],take:2,chosen:true}];
+  assert.notEqual(ds.mediaKey(chosen),key);
+  assert.notEqual(ds.mediaKey({...base,final:{state:'ready',url:'/x',frames:288}}),key);
+});

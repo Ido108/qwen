@@ -331,6 +331,100 @@ class EditRouteTests(RouteCase):
         self.assertEqual({s['name']: s['state'] for s in self.view(project_id)['steps']}['write'], 'done')
 
 
+class RenderTimeEditTests(RouteCase):
+    """Edits that arrive while render waits on jobs are applied at once (design 3.5, 12.5), and Continue right after
+    Pause starts again."""
+
+    def rendering(self) -> str:
+        project_id = self.create()
+        self.ticker.paused.set()
+        self.client.post(f'/api/director/projects/{project_id}/run', json={})
+        eventually(lambda: len(self.jobs.order) == 3 and (runner.live_activity(project_id) or {}) and
+                   runner.live_activity(project_id).step == 'render')
+        return project_id
+
+    def test_a_prompt_edit_while_rendering_replaces_the_queued_job_without_waiting_for_the_wave(self):
+        project_id = self.rendering()
+        old = Project.open(project_id).takes()['1'][0]['job_id']
+        self.assertEqual(self.client.put(f'/api/director/projects/{project_id}/parts/1',
+                                         json={'writer_prompt': 'Shot 1: {C1} dances.'}).status_code, 200)
+        eventually(lambda: [t['status'] for t in Project.open(project_id).takes()['1']] == ['cancelled', 'queued'])
+        first, second = Project.open(project_id).takes()['1']
+        self.assertEqual((first['status'], first['cancelled_by']), ('cancelled', 'director'))
+        self.assertEqual(self.jobs.cancelled, [old])
+        self.assertEqual(self.jobs.jobs[second['job_id']]['request']['prompt'], 'Shot 1: the man dances.')
+        self.assertTrue(runner.running(project_id))
+        self.assertEqual([len(Project.open(project_id).takes()[k]) for k in ('0', '2')], [1, 1])
+        self.ticker.paused.clear()
+        runner.wait(project_id)
+        self.assertEqual(self.view(project_id)['state'], 'done')
+
+    def test_render_again_while_rendering_is_submitted_at_once(self):
+        project_id = self.rendering()
+        self.assertEqual(self.client.post(f'/api/director/projects/{project_id}/parts/0/rerender', json={}).json(), {'take': 2})
+        eventually(lambda: len(Project.open(project_id).takes()['0']) == 2)
+        self.assertTrue(runner.running(project_id))
+        self.assertEqual(self.jobs.cancelled, [])
+        self.ticker.paused.clear()
+        runner.wait(project_id)
+        self.assertEqual(self.view(project_id)['state'], 'done')
+
+    def test_continue_right_after_pause_starts_again(self):
+        project_id = self.rendering()
+        self.assertEqual(self.client.post(f'/api/director/projects/{project_id}/pause', json={}).json(), {'state': 'paused'})
+        self.assertEqual(self.client.post(f'/api/director/projects/{project_id}/run', json={}).status_code, 202)
+        self.assertEqual(self.view(project_id)['state'], 'running')
+        self.ticker.paused.clear()
+        runner.wait(project_id)
+        self.assertEqual(self.view(project_id)['state'], 'done')
+        self.assertEqual(len(self.jobs.order), 3)                 # the open takes were adopted, nothing submitted twice
+
+    def test_a_part_edit_at_the_plan_gate_is_validated_at_once_and_the_gate_stays(self):
+        project_id = self.create(stop_after='plan')
+        self.run_to(project_id, 'waiting')
+        self.client.put(f'/api/director/projects/{project_id}/parts/1', json={'writer_prompt': 'Shot 1: {C1} sings.'})
+        runner.wait(project_id)
+        script = Project.open(project_id).read('plan/script.json')['parts']
+        self.assertEqual(script[1]['final_prompt'], 'Shot 1: the man sings.')
+        view = self.view(project_id)
+        self.assertEqual((view['state'], view['waiting_for']), ('waiting', 'approve_render'))
+        self.assertEqual(self.jobs.order, [])
+
+
+class PreviewRouteTests(RouteCase):
+    def setUp(self):
+        super().setUp()
+        import sys
+        import types
+        self.builds = []
+
+        def assemble(project, partial=False):
+            self.builds.append(partial)
+            path = project.path('final/preview.mp4')
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b'preview %d' % len(self.builds))
+            return path
+        package = types.ModuleType('backend.director.render')
+        package.assemble = types.SimpleNamespace(assemble=assemble)
+        sys.modules['backend.director.render'] = package
+        self.addCleanup(sys.modules.pop, 'backend.director.render', None)
+
+    def test_the_preview_is_rebuilt_at_most_every_minute_and_only_after_a_new_take(self):
+        project_id = self.create()
+        project = Project.open(project_id)
+        url = f'/api/director/projects/{project_id}/preview'
+        self.assertEqual(self.client.get(url).content, b'preview 1')
+        self.assertEqual(self.client.get(url).headers['cache-control'], 'no-store')
+        path = project.path('final/preview.mp4')
+        project.update_takes(lambda d: {'0': [{'take': 1, 'status': 'succeeded', 'seed': 1, 'finished_at': time.time() - 100}]})
+        self.assertEqual(self.client.get(url).content, b'preview 1')            # built less than a minute ago
+        os.utime(path, (time.time() - 120, time.time() - 120))
+        self.assertEqual(self.client.get(url).content, b'preview 2')            # a take finished since
+        os.utime(path, (time.time() - 90, time.time() - 90))
+        self.assertEqual(self.client.get(url).content, b'preview 2')            # nothing new since
+        self.assertEqual(self.builds, [True, True])
+
+
 class FileAndSettingsRouteTests(RouteCase):
     def test_missing_files_are_404_and_settings_fall_back_until_the_analysis_package_merges(self):
         project_id = self.create()
