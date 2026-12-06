@@ -66,6 +66,12 @@ class CodeCheckTests(RenderCase):
         _, problems, _ = self.check(158, 138, 4, [79])
         self.assertEqual([p['class'] for p in problems], ['missing_planned_shot'])
 
+    def test_the_planned_tail_end_is_no_problem_and_an_end_retimed_out_of_the_band_is(self):
+        _, problems, join = self.check(90, 71, 2, [45])           # the last shot runs into the tail, as planned
+        self.assertEqual((problems, join['clean'], join['b'], join['rate']), ([], False, 71, 1.0))
+        _, problems, join = self.check(90, 71, 3, [30, 60])       # an 11-frame sliver: the end moves to 60
+        self.assertEqual((join['b'], [p['class'] for p in problems]), (60, ['no_clean_end']))
+
 
 class VisionTests(RenderCase):
     def run_checks(self, p, judge):

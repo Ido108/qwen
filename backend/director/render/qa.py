@@ -115,7 +115,9 @@ def code_checks(video: Path, render: int, keep: int, shots: int, lipsync: bool, 
     if len([x for x in found if x <= keep + 8]) < expected - 1:
         problems.append({'class': 'missing_planned_shot', 'shot': shots,
                          'detail': f'{len(found)} cuts found, {expected} planned.'})
-    if not join['clean']:
+    # The timing table (10.7) plans the last shot to run into the tail, so ending inside it at keep (rate 1.0) is the
+    # planned end; only an end that had to be retimed outside the band is a problem a new take can fix.
+    if not join['clean'] and not joins.LOW <= join['rate'] <= joins.HIGH:
         problems.append({'class': 'no_clean_end', 'shot': None, 'detail': 'No cut near the end of the kept frames.'})
     return checks, problems, join
 
