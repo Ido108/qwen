@@ -130,6 +130,9 @@ def run():
     if request.get('kind') == 'image-upscale':
         from .image_upscale import run as run_image_upscale
         return run_image_upscale(request, job, directory, update)
+    if request.get('kind') == 'audio-stems':  # Director (analysis): voice and music separation
+        from .director.analysis.stems_worker import run as run_stems
+        return run_stems(request, job, directory, update)
     from .portrait_settings import PORTRAIT_KINDS
     if request.get('kind') in PORTRAIT_KINDS:
         from .portrait_worker import run as run_portrait

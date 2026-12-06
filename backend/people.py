@@ -49,7 +49,7 @@ def public(person: dict) -> dict:
     cover = person['image_ids'][0] if person['image_ids'] else ''
     return {'id': person['id'], 'name': person['name'], 'image_ids': person['image_ids'], 'source': person.get('source', 'manual'),
             'image_id': cover, 'url': f'/api/uploads/{cover}', 'thumb_url': f"/api/people/{person['id']}/avatar?v={person.get('updated_at', 0)}",
-            'label': person.get('label')}
+            'label': person.get('label'), 'voice': person.get('voice')}
 
 
 def listing() -> list[dict]:
@@ -90,7 +90,8 @@ def upsert(name: str, image_ids: list[str], source: str = 'manual', source_id: s
     return public(person)
 
 
-def update(person_id: str, name: str | None = None, image_ids: list[str] | None = None, label: str | None = None) -> dict:
+def update(person_id: str, name: str | None = None, image_ids: list[str] | None = None, label: str | None = None,
+           voice: dict | None = None) -> dict:
     with _lock:
         people = load()
         person = next((p for p in people if p['id'] == person_id), None)
@@ -107,6 +108,10 @@ def update(person_id: str, name: str | None = None, image_ids: list[str] | None 
         if label is not None:
             # What a mention of this person's photos reads as ("woman", "man"), kept for every photo of them.
             person['label'] = label.strip().lower()[:48] or None
+        if voice is not None:
+            # The person's saved speech voice for the Director ({engine, voice_id, name}); an empty dict removes it.
+            person['voice'] = {'engine': str(voice.get('engine') or 'elevenlabs')[:32], 'voice_id': str(voice['voice_id'])[:80],
+                               'name': str(voice.get('name') or '')[:80]} if voice.get('voice_id') else None
         person['updated_at'] = time.time()
         _save(people)
     (AVATARS / f'{person_id}.webp').unlink(missing_ok=True)
