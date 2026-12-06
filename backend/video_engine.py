@@ -370,7 +370,8 @@ def _encode(request, prompt, images, reference, keyframes, read_weights, release
         audio_vae.vae.qwen_timing=lambda stage,message:gpu_load_stage(memory,progress,torch.cuda.synchronize,
             'loading_audio_encoder_gpu','Moving audio encoder to GPU…',stage,message)
         del weights
-    with torch.inference_mode():
+    # Encoding can also load and evict quantized weights through ComfyUI.
+    with torch.no_grad():
         if reference:
             references={f'ref_image_{i+1}':tensors[f'ref_image_{i+1}'] for i in range(len(request['reference_images']))}
             # Reference images only (official r2v template) or with a source video.
@@ -516,7 +517,9 @@ def _sample_and_decode(request, selected, fast, sampling, steps, cfg, model, pos
     from .video_sampling import scheduler_sigmas
     sigmas = scheduler_sigmas(sampling, model, MiniMaxH3SigmaShift.execute, comfy.samplers.calculate_sigmas)
     progress(stage='generating', message='Generating video and audio…' if request.get('audio',True) else 'Generating video…', step=0, guidance=cfg, sampler=sampler, scheduler=scheduler)
-    with torch.inference_mode():
+    # Partial offload restores quantized Parameters during decoder loading.
+    # Their detach operation needs ordinary tensor version counters.
+    with torch.no_grad():
         torch.cuda.reset_peak_memory_stats()
         with gpu_load_stage(memory,progress,torch.cuda.synchronize,'loading_model_gpu',
                 'Moving video model to GPU and applying LoRAs…','generating',
