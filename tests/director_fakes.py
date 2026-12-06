@@ -281,22 +281,6 @@ def write_wav(path: Path, seconds: float, frequency: float = 220.0, rate: int = 
     return Path(path)
 
 
-def gate_speakers(piece_wav: Path, spans: list, db: float = -30, fade: float = 0.03) -> Path:
-    """Copy of the analysis package's audio_io.gate_speakers until it is merged: the piece times a gain curve that is
-    `db` inside every span with linear fades of `fade` seconds at each edge (inside the span), 0 dB elsewhere."""
-    from scipy.io import wavfile
-    rate, data = wavfile.read(piece_wav)
-    t = np.arange(len(data)) / rate
-    low = 10 ** (db / 20)
-    gain = np.ones(len(data))
-    for start, end in spans:
-        ramp = np.clip(np.minimum((t - start) / fade, (end - t) / fade), 0, 1)
-        gain = np.minimum(gain, 1 - (1 - low) * ramp)
-    shaped = data.astype(np.float64) * (gain[:, None] if data.ndim == 2 else gain)
-    wavfile.write(piece_wav, rate, shaped.round().astype(data.dtype))
-    return Path(piece_wav)
-
-
 class FakeProject:
     """What the render package needs of backend.director.project.Project: the folder, the id and bump()."""
 

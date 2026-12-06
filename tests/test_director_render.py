@@ -21,7 +21,7 @@ from backend.director.job_api import JobApiError, LoopbackJobApi
 from backend.director.render import RenderBlocked, estimate, files, pieces, status, submit, wait
 from backend.director.steps import assemble as assemble_step, captions, deliver, qa as qa_step, redo, render
 from backend.director.steps.base import Ctx, input_hash
-from tests.director_fakes import FakeJobApi, FakeLlm, gate_speakers, set_prompt, write_json, write_render_project
+from tests.director_fakes import FakeJobApi, FakeLlm, set_prompt, write_json, write_render_project
 
 PARTS = [{'keep': 69, 'shots': 2}, {'keep': 92, 'shots': 3, 'section': 'chorus'}, {'keep': 52, 'shots': 2},
          {'keep': 69, 'shots': 2, 'engine': 't2v'}]
@@ -108,8 +108,7 @@ class PayloadTests(RenderCase):
             {'id': 'T1', 'speaker': 'S2', 'start': 3.0, 'end': 4.0, 'words': [1, 1]}]})
         part = files.grid(p).parts[0]
         self.assertEqual(pieces.speaker_spans(p, part, 'S1'), [[2.92, 4.08]])
-        with patch.object(pieces, 'gate_speakers', gate_speakers):
-            piece = pieces.audio_piece(p, part, 'speaker:S1')
+        piece = pieces.audio_piece(p, part, 'speaker:S1')
         self.assertNotEqual(piece, pieces.audio_piece(p, part, 'mix'))
         rate, data = wavfile.read(piece)
         rms = lambda a, b: float(np.sqrt(np.mean(data[int(a * rate):int(b * rate)].astype(float) ** 2)))
