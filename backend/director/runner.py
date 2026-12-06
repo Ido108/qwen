@@ -165,17 +165,11 @@ def _stub_rewrite(project: Project, parts: list[int], issue: str) -> list[int]:
 
 def rewrite_parts(project: Project, ctx: Ctx, parts: list[int], issue: str) -> list[int]:
     """WP3 fix.rewrite with the note as the issue; the stub plan gets a stub rewrite."""
-    try:
-        from .steps import fix
-        rewrite = getattr(fix, 'rewrite', None)
-    except ImportError:
-        rewrite = None
-    if rewrite:
-        done = list(rewrite(project, ctx, parts, {i: [issue] for i in parts}) or [])
-    elif isinstance(pipeline.STEPS['write'], pipeline.StubStep):
+    if isinstance(pipeline.STEPS['write'], pipeline.StubStep):
         done = _stub_rewrite(project, parts, issue)
     else:
-        done = []
+        from .steps import fix
+        done = list(fix.rewrite(project, ctx, parts, {i: [issue] for i in parts}) or [])
     if done:
         pipeline.record_outputs(project, 'fix', ['plan/script.json'])
     return done
@@ -339,6 +333,9 @@ def wait(project_id: str, timeout: float = 30.0) -> None:
 def cancel_jobs(project: Project) -> list[str]:
     """Cancels the project's own open jobs, recorded as cancelled by the Director (never resubmitted by a mistake
     taken for Ido's cancel)."""
+    if not isinstance(pipeline.STEPS['render'], pipeline.StubStep):
+        from .render import submit
+        return submit.cancel_open(project, base_ctx(project))
     jobs = base_ctx(project).jobs
     cancelled = []
     for key, takes in project.takes().items():

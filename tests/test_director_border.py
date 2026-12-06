@@ -33,7 +33,7 @@ class BorderTests(unittest.TestCase):
         self.assertEqual((moved.parts[0].kind, moved.parts[1].kind), ('sung', 'instrumental'))   # 1.0 s, 0.2 s
 
     def test_no_candidate_within_one_second(self):
-        with self.assertRaisesRegex(ValueError, 'within one second'):
+        with self.assertRaisesRegex(ValueError, 'nearer a pause or a beat'):
             move_border(grid(), 0, 3.4, [1.0, 6.0])
 
     def test_a_section_start_never_moves(self):
@@ -41,7 +41,7 @@ class BorderTests(unittest.TestCase):
             move_border(grid(), 1, 7.6, [7.5])
 
     def test_too_short_a_part_is_refused(self):
-        with self.assertRaisesRegex(ValueError, 'too short'):
+        with self.assertRaisesRegex(ValueError, 'nearer a pause or a beat'):
             move_border(grid(), 0, 0.5, [0.5])
 
     def test_no_border_after_the_last_part(self):

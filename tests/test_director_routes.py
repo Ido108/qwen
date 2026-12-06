@@ -36,6 +36,10 @@ def eventually(check, timeout=20.0):
 
 class RouteCase(unittest.TestCase):
     def setUp(self):
+        # The orchestrator is tested on the stub steps (small plans, no fixture answers); the real steps run end to
+        # end in test_director_integration.
+        pipeline.use_stubs(True)
+        self.addCleanup(pipeline.use_stubs, False)
         folder = tempfile.TemporaryDirectory(prefix='case-', dir=SCRATCH)
         self.addCleanup(folder.cleanup)
         project_module.ROOT = Path(folder.name) / 'director'
@@ -394,8 +398,8 @@ class RenderTimeEditTests(RouteCase):
 class PreviewRouteTests(RouteCase):
     def setUp(self):
         super().setUp()
-        import sys
-        import types
+        from unittest.mock import patch
+        from backend.director.render import assemble as assemble_module
         self.builds = []
 
         def assemble(project, partial=False):
@@ -404,15 +408,17 @@ class PreviewRouteTests(RouteCase):
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(b'preview %d' % len(self.builds))
             return path
-        package = types.ModuleType('backend.director.render')
-        package.assemble = types.SimpleNamespace(assemble=assemble)
-        sys.modules['backend.director.render'] = package
-        self.addCleanup(sys.modules.pop, 'backend.director.render', None)
+        patcher = patch.object(assemble_module, 'assemble', assemble)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_the_preview_is_rebuilt_at_most_every_minute_and_only_after_a_new_take(self):
         project_id = self.create()
         project = Project.open(project_id)
         url = f'/api/director/projects/{project_id}/preview'
+        self.assertEqual(self.client.get(url).status_code, 404)                  # nothing rendered yet
+        project.write('plan/grid.json', {'parts': []})
+        project.update_takes(lambda d: {'0': [{'take': 1, 'status': 'succeeded', 'seed': 1, 'finished_at': time.time() - 200}]})
         self.assertEqual(self.client.get(url).content, b'preview 1')
         self.assertEqual(self.client.get(url).headers['cache-control'], 'no-store')
         path = project.path('final/preview.mp4')
@@ -426,10 +432,18 @@ class PreviewRouteTests(RouteCase):
 
 
 class FileAndSettingsRouteTests(RouteCase):
-    def test_missing_files_are_404_and_settings_fall_back_until_the_analysis_package_merges(self):
+    def test_missing_files_are_404_and_settings_read_and_save(self):
+        from unittest.mock import patch
+        from backend.director import settings as settings_module
         project_id = self.create()
         for path in ('final', 'preview', 'parts/0/sheet?take=1', 'samples/S1', 'lines/L0/audio'):
             self.assertEqual(self.client.get(f'/api/director/projects/{project_id}/{path}').status_code, 404, path)
+        # No saved key, no relay on this machine, and the settings file in the test data folder.
+        for name, value in (('own_key', lambda: ''), ('moise_available', lambda: False),
+                            ('SETTINGS_FILE', Path(project_module.root()) / 'director-settings.json')):
+            patcher = patch.object(settings_module, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         settings = self.client.get('/api/director/settings').json()
         self.assertEqual(settings, {'elevenlabs_saved': False, 'elevenlabs_source': 'own', 'moise_available': False})
         self.assertEqual(self.client.put('/api/director/settings', json={'elevenlabs_source': 'moise'}).json()['elevenlabs_source'], 'moise')

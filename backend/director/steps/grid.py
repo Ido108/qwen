@@ -28,6 +28,29 @@ def fallback_setups(cast: Cast, speaker_chars: dict[str, str]) -> dict[str, list
     return setups
 
 
+def _beats(p, duration: float) -> Beats:
+    return store.load(p, 'analysis/beats.json', Beats) or Beats(bpm=120, phase=0.0, seconds=duration, beat=0.5, bar=2.0)
+
+
+def border_candidates(p) -> list[float]:
+    """Where a part border may go (design 10.8), the same for the grid step and the border route."""
+    cfg = playbook_of(p).config['grid']
+    words = store.load(p, 'analysis/words.json', Words)
+    lines = timeline(p)
+    duration = words.duration if words else (lines[-1]['end'] if lines else 0.0)
+    if is_music(p):
+        return gridding.border_candidates(True, lines, _beats(p, duration), (), duration, cfg)
+    speakers = store.load(p, 'analysis/speakers.json', Speakers) or Speakers()
+    return gridding.border_candidates(False, lines, None, [c.t for c in speakers.cut_candidates])
+
+
+def move_border(p, grid: Grid, after: int, t: float) -> Grid:
+    """One border move with the project's candidates, words and grid settings (raises ValueError for the 400)."""
+    words = store.load(p, 'analysis/words.json', Words)
+    return gridding.move_border(grid, after, t, border_candidates(p), words.words if words else None,
+                                playbook_of(p).config['grid'])
+
+
 class GridStep(PlanStep):
     name = 'grid'
     needs = ('design',)
@@ -50,14 +73,12 @@ class GridStep(PlanStep):
         duration = words.duration if words else (lines[-1]['end'] if lines else 0.0)
         outputs = {}
         if is_music(p):
-            beats = store.load(p, 'analysis/beats.json', Beats) or Beats(bpm=120, phase=0.0, seconds=duration,
-                                                                         beat=0.5, bar=2.0)
+            beats = _beats(p, duration)
             parts = gridding.music_grid(words, beats, sections, cfg, lines, duration)
-            candidates = gridding.border_candidates(True, lines, beats, (), duration, cfg)
         else:
             parts, coverage = self.speech(p, ctx, pb, cfg, words, speakers, sections, lines, duration)
-            candidates = gridding.border_candidates(False, lines, None, [c.t for c in speakers.cut_candidates])
             outputs['plan/coverage.json'] = store.save(p, 'plan/coverage.json', coverage)
+        candidates = border_candidates(p)
         grid = Grid(spare_min=cfg.get('spare_frames', 4), parts=parts)
         for border in store.edits_of(p).borders:
             try:

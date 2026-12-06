@@ -17,6 +17,18 @@ def snapshot(p, rel: str) -> dict[str, Path]:
     return {rel: files.write(p, rel, data)}
 
 
+def render_again(p, ctx) -> None:
+    """Ido's Render again (POST .../rerender) waits in the orchestrator state of the project; each request becomes
+    one new take. A request is dropped only after its take was submitted."""
+    if not hasattr(p, 'update_state'):
+        return
+    for key, asked in sorted((p.state().get('rerender') or {}).items(), key=lambda item: int(item[0])):
+        if ctx.cancelled():
+            return
+        submit.rerender(p, ctx, int(key), (asked or {}).get('reason'))
+        p.update_state(lambda s: {**s, 'rerender': {k: v for k, v in (s.get('rerender') or {}).items() if k != key}})
+
+
 class RenderStep:
     name = 'render'
     code_version = 1
@@ -33,6 +45,7 @@ class RenderStep:
 
     def run(self, p, ctx) -> dict[str, Path]:
         wait.poll_once(p, ctx)          # adopt cut-off submissions and see Ido's cancels before deciding
+        render_again(p, ctx)
         submit.submit_wave(p, ctx)
         if ctx.cancelled():
             raise InterruptedError('Stopped before every part was submitted.')

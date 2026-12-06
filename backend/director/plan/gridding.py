@@ -355,6 +355,9 @@ def border_candidates(music: bool, lines: list[dict], beats: Beats | None = None
     return sorted({round(t, 3) for t in cut_candidates} | {round(l['start'], 3) for l in lines})
 
 
+NO_PLACE = 'Choose a place nearer a pause or a beat.'   # the 400 text of design 6
+
+
 def move_border(grid, after: int, t: float, candidates: list[float], words: list[Word] | None = None,
                 cfg: dict | None = None):
     """The border between part `after` and `after + 1` moves to the candidate nearest t (within 1 s). Both parts get
@@ -368,7 +371,7 @@ def move_border(grid, after: int, t: float, candidates: list[float], words: list
         raise ValueError('This border is the start of a section. Change the section instead.')
     near = [c for c in candidates if abs(c - t) <= BORDER_SNAP and left.start < c < right.end]
     if not near:
-        raise ValueError('There is no cut point within one second of that time.')
+        raise ValueError(NO_PLACE)
     border = min(near, key=lambda c: abs(c - t))
     spare = (cfg or {}).get('spare_frames', grid.spare_min)
     lines = [{'start': p.start + l.at, 'end': p.start + l.at + l.dur, 'speaker': l.speaker, 'voice': l.voice}
@@ -378,7 +381,7 @@ def move_border(grid, after: int, t: float, candidates: list[float], words: list
         first, keep = frames(start, end)
         render = snap_render(keep, spare)
         if keep < MIN_KEEP or render > MAX_RENDER:
-            raise ValueError('That border would make a part too short or too long.')
+            raise ValueError(NO_PLACE)
         own = part_lines(start, end, lines)
         spoken = [w for w in (words or []) if w.type == 'word']
         update = {'start': round(start, 3), 'end': round(end, 3), 'first_frame': first, 'keep': keep,

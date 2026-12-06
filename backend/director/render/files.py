@@ -17,6 +17,9 @@ _locks_guard = threading.Lock()
 
 def lock(p) -> threading.RLock:
     """One lock per project folder: the runner thread and the routes both write takes.json and state.json."""
+    own = getattr(p, 'lock', None)
+    if own is not None and hasattr(own, 'acquire'):
+        return own  # the Project's own lock, which its update_takes and update_state also hold
     key = str(Path(p.root).resolve())
     with _locks_guard:
         return _locks.setdefault(key, threading.RLock())

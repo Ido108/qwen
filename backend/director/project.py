@@ -59,6 +59,11 @@ class Project:
         self.id = self.folder.name
         self.lock = _lock_for(self.folder)
 
+    @property
+    def root(self) -> Path:
+        """The project folder under the name the analysis, planning and render packages read (`p.root`)."""
+        return self.folder
+
     # ---- create and open --------------------------------------------------------------------------------------
 
     @classmethod
@@ -430,8 +435,20 @@ def final_view(project: Project, building: bool) -> FinalView:
                      frames=info.get('frames'))
 
 
+def _render_state(project: Project) -> dict | None:
+    """renders/state.json of the render package (needs_you, filler, Ido's choice), or None for the stub steps."""
+    from . import pipeline
+    if isinstance(pipeline.STEPS['render'], pipeline.StubStep):
+        return None
+    from .render import files as render_files
+    return render_files.state(project)
+
+
 def parts_view(project: Project, queue: dict | None = None) -> list[PartView]:
     grid = project.view('plan/grid.json') or {}
+    render_state = _render_state(project)
+    if render_state is not None:
+        from .render.status import part_state as render_part_state
     script = {p['index']: p for p in (project.view('plan/script.json') or {}).get('parts', [])}
     timing = {p['index']: p for p in (project.read('plan/timing.json') or {}).get('parts', [])}
     takes = project.takes()
@@ -467,7 +484,8 @@ def parts_view(project: Project, queue: dict | None = None) -> list[PartView]:
             audio_source=written.get('audio_source', 'music'), engine=engine, shots=written.get('shots', 1),
             timing=timing.get(index, {}).get('table', []), writer_prompt=written.get('writer_prompt', ''),
             validation=written.get('validation'),
-            state=part_state(part_takes, engine, pinned, max_redo) if not running else 'rendering',
+            state='rendering' if running else (part_state(part_takes, engine, pinned, max_redo) if render_state is None
+                                               else render_part_state(part_takes, render_state.get('parts', {}).get(str(index), {}))),
             queue_position=position, step=running.get('step') if running else None,
             total_steps=running.get('total_steps') if running else None,
             needs_rewrite=bool(written.get('needs_rewrite') or mark.get('needs_rewrite')),

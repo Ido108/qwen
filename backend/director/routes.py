@@ -348,8 +348,8 @@ def _candidates(project: Project) -> list[float]:
 
 
 def _move_border(grid: Grid, after: int, t: float, candidates: list[float]) -> Grid:
-    """Local copy of the rule until gridding.move_border is merged: snap within 1.0 s, both parts stay on the grid,
-    a section start never moves."""
+    """The rule of gridding.move_border for the stub plan: snap within 1.0 s, both parts stay on the grid, a section
+    start never moves."""
     parts = grid.parts
     if after + 1 >= len(parts):
         raise ValueError(NO_PLACE)
@@ -376,11 +376,11 @@ def move_border(project_id: str, index: int, body: BorderBody):
         raise HTTPException(404, 'This part is not in the plan.')
     _busy(project, index, index + 1)
     try:
-        from .plan.gridding import move_border as grid_move
-    except ImportError:
-        grid_move = _move_border
-    try:
-        grid = grid_move(Grid.model_validate(data), index, body.end, _candidates(project))
+        if isinstance(pipeline.STEPS['grid'], pipeline.StubStep):
+            grid = _move_border(Grid.model_validate(data), index, body.end, _candidates(project))
+        else:
+            from .steps.grid import move_border as grid_move
+            grid = grid_move(project, Grid.model_validate(data), index, body.end)
     except ValueError as error:
         raise HTTPException(400, str(error) or NO_PLACE)
     project.write('plan/grid.json', grid)
@@ -432,6 +432,9 @@ def choose_take(project_id: str, index: int, body: TakeBody):
         old = edits.parts[str(index)].model_dump(exclude_unset=True) if str(index) in edits.parts else {}
         edits.parts[str(index)] = PartEdit.model_validate({**old, 'pinned_take': body.take})
     project.update_edits(change)
+    if not isinstance(pipeline.STEPS['qa'], pipeline.StubStep):
+        from .render import qa
+        qa.choose(project, index, body.take)       # the chosen flag and renders/state.json follow the pin
     project.event({'type': 'chosen', 'part': index, 'take': body.take})
     return PartResponse(part=_part(project, index))
 
@@ -445,13 +448,20 @@ def accept_take(project_id: str, index: int, body: TakeBody):
     if take['status'] != 'succeeded':
         raise HTTPException(400, 'This take is not ready.')
 
-    def change(data):
-        for item in data.get(str(index), []):
-            item['chosen'] = item['take'] == body.take
-            if item['take'] == body.take:
-                item['accepted_by_user'] = True
-        return data
-    project.update_takes(change)
+    if isinstance(pipeline.STEPS['qa'], pipeline.StubStep):
+        def change(data):
+            for item in data.get(str(index), []):
+                item['chosen'] = item['take'] == body.take
+                if item['take'] == body.take:
+                    item['accepted_by_user'] = True
+            return data
+        project.update_takes(change)
+    else:
+        from .render import qa
+        try:
+            qa.accept(project, index, body.take)     # also clears needs_you in renders/state.json
+        except ValueError:
+            raise HTTPException(409, 'This take has a problem that cannot be used.')
     project.event({'type': 'accepted', 'part': index, 'take': body.take})
     return PartResponse(part=_part(project, index))
 
@@ -541,11 +551,13 @@ PREVIEW_EVERY = 60.0     # seconds: the partial preview is rebuilt at most this 
 
 
 def _preview_stale(project: Project, path: Path) -> bool:
+    finished = max((t.get('finished_at') or 0 for takes in project.takes().values() for t in takes
+                    if t['status'] == 'succeeded'), default=0)
+    if not finished or not project.exists('plan/grid.json'):
+        return False     # nothing to show yet
     if not path.is_file():
         return True
     built = path.stat().st_mtime
-    finished = max((t.get('finished_at') or 0 for takes in project.takes().values() for t in takes
-                    if t['status'] == 'succeeded'), default=0)
     return finished > built and time.time() - built >= PREVIEW_EVERY
 
 

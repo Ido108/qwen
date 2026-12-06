@@ -41,6 +41,10 @@ class Ticker:
 
 class DirectorCase(unittest.TestCase):
     def setUp(self):
+        # The orchestrator is tested on the stub steps (small plans, no fixture answers); the real steps run end to
+        # end in test_director_integration.
+        pipeline.use_stubs(True)
+        self.addCleanup(pipeline.use_stubs, False)
         self.folder = tempfile.TemporaryDirectory(prefix='case-', dir=SCRATCH)
         self.addCleanup(self.folder.cleanup)
         project_module.ROOT = Path(self.folder.name) / 'director'

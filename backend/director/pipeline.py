@@ -11,11 +11,14 @@ the merge (and in QWEN_DIRECTOR_FAKE mode).
 """
 from __future__ import annotations
 import importlib
+import os
 import time
 import traceback
 from pathlib import Path
 from ..llm.api import LlmError
+from .analysis.files import StepBlocked as AnalysisBlocked
 from .project import Project, snap_render
+from .render import RenderBlocked
 from .schemas import STEP_NAMES, Blocked, StepState
 from .steps.base import Ctx, Step, canonical_json, input_hash, sha256_bytes, sha256_file
 
@@ -313,17 +316,28 @@ _STUBS = {
 }
 
 
+def _stub(name: str) -> StubStep:
+    needs, make, applies, role = _STUBS[name]
+    return StubStep(name, needs, make, applies or (lambda p: True), role)
+
+
 def _load(name: str) -> Step:
     try:
         return importlib.import_module(f'{__package__}.steps.{name}').STEP
     except ModuleNotFoundError as error:
         if error.name != f'{__package__}.steps.{name}':
             raise
-    needs, make, applies, role = _STUBS[name]
-    return StubStep(name, needs, make, applies or (lambda p: True), role)
+    return _stub(name)
 
 
-STEPS: dict[str, Step] = {name: _load(name) for name in STEP_NAMES}
+def use_stubs(on: bool = True) -> None:
+    """Puts the stub steps (on) or the real step modules (off) in STEPS, in place, for QWEN_DIRECTOR_FAKE and the
+    orchestrator tests that need small plans and no fixture answers."""
+    STEPS.update({name: _stub(name) if on else _load(name) for name in STEP_NAMES})
+
+
+STEPS: dict[str, Step] = {}
+use_stubs(os.environ.get('QWEN_DIRECTOR_FAKE') == '1')
 
 
 # ---- gates ------------------------------------------------------------------------------------------------------
@@ -380,16 +394,18 @@ def _outputs_intact(p: Project, name: str, outputs: dict[str, str]) -> bool:
 def blocked_reason(error: BaseException) -> str | None:
     if isinstance(error, LlmError) and error.code in LLM_BLOCK_CODES:
         return 'connect_llm'
+    if isinstance(error, (AnalysisBlocked, RenderBlocked)):
+        return error.reason
     return getattr(error, 'blocked_reason', None)
 
 
-def _set_step(p: Project, name: str, **fields) -> None:
+def _set_step(p: Project, name: str, analysis: bool = False, **fields) -> None:
     def change(m):
         state = m.steps.get(name) or StepState()
         for key, value in fields.items():
             setattr(state, key, value)
         m.steps[name] = state
-    p.update_manifest(change)
+    p.update_manifest(change, analysis)
 
 
 def record_outputs(p: Project, name: str, rels: list[str]) -> None:
@@ -467,6 +483,10 @@ def _run_step(p: Project, ctx: Ctx, step: Step, digest: str) -> str:
     try:
         outputs = step.run(p, ctx) or {}
     except Exception as error:
+        if ctx.cancelled() and isinstance(error, InterruptedError):
+            # A step that stopped for pause or cancel is not done: the next run continues it (steps are idempotent).
+            _set_step(p, name, state='pending')
+            return 'stopped'
         reason = blocked_reason(error)
         if reason:
             _set_step(p, name, state='pending')
@@ -481,7 +501,8 @@ def _run_step(p: Project, ctx: Ctx, step: Step, digest: str) -> str:
         _set_step(p, name, state='pending')
         return 'stopped'
     rels = {Path(rel).as_posix() for rel in outputs}
-    _set_step(p, name, state='done', input_hash=digest, code_version=step.code_version, finished_at=ctx.clock(),
+    # The analysis steps write their files directly, so the page learns of new analysis from this one bump.
+    _set_step(p, name, analysis=any(rel.startswith('analysis/') for rel in rels), state='done', input_hash=digest, code_version=step.code_version, finished_at=ctx.clock(),
               outputs={rel: sha256_file(p.path(rel)) for rel in sorted(rels) if p.path(rel).is_file()}, error=None)
     p.update_state(lambda s: {**s, 'held': {k: v for k, v in (s.get('held') or {}).items() if k != name}})
     ctx.log({'type': 'step', 'step': name, 'state': 'done'})
@@ -493,5 +514,5 @@ def status(p: Project) -> dict:
     return {name: (manifest.steps[name].state if name in manifest.steps else 'pending') for name in STEP_NAMES}
 
 
-__all__ = ['STEPS', 'StepBlocked', 'StubStep', 'run', 'status', 'gate_after', 'gate_needed', 'approved',
+__all__ = ['STEPS', 'StepBlocked', 'StubStep', 'use_stubs', 'run', 'status', 'gate_after', 'gate_needed', 'approved',
            'record_outputs', 'rebaseline_held', 'blocked_reason', 'HELD_AFTER_PLAN', 'canonical_json']
