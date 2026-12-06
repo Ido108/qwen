@@ -1,0 +1,48 @@
+<!--config
+{"name": "music_clip", "version": 1,
+ "grid": {"mode": "music"},
+ "shots_from": "length",
+ "shots_by_length": [[0, 3.5, 3, 3], [3.5, 5.5, 4, 4], [5.5, 99, 4, 5]],
+ "words": {"min": 90, "max": 190},
+ "reference_mode": "leads_lineup",
+ "lipsync_default": "none",
+ "limits": {"crowd_parts_max": 8, "sky_shots_max": 6, "silhouettes_max": 5, "place_repeat_max": 3,
+            "back_and_forth": [6, 8]}}
+-->
+
+## What this format is
+A music clip: lots of shots and lots of characters, like a real theme song. It is not a lip-sync video.
+
+## Story and structure
+- The story order follows the song. Each section of the structure gets its story beat.
+- Settings follow each line (home, couch, kitchen, bedroom, party, the parents' living room, gym, rooftop and so on),
+  not always outdoor crowds. Outdoor crowds only at a few peaks (at most `crowd_parts_max` parts).
+- Instrumental parts (an intro, a solo) are the action peak of the story.
+- The first part leaves the upper middle of the frame clean (a wide sky). The last part ends on a wide closing image.
+
+## Shots
+- Under 3.5 s: 3 shots. From 3.5 s: 4 shots. From 5.5 s: 4 or 5 shots. Use the `shots` field of each part.
+- Each shot as close as possible to its own sung line, in the order of the lines (the timing table says which line
+  falls in which shot).
+- `choir` lines (or wordless choir) are a group shot moving together in one shared pose (arms up, swaying, fists up),
+  mouths closed. `lead` lines are one character alone acting the line.
+- Back-and-forth (one lead alone, the other answers, the first again) in 6 to 8 parts across the clip, spread out, only
+  where two or more lead lines follow each other.
+- `line_plan` names the line topic each shot shows, for example "lead: Kai alone ..." or "choir: group ...".
+- Solo moments and opening tropes: looking up at the sky with clouds rushing past, wind in the hair in slow motion, a
+  hill or rooftop edge at the horizon, a silhouette against a huge sunset or the moon, running toward the camera then a
+  freeze-frame jump, a hand reaching to the sky, petals across the screen, an eye close-up with a sparkle, a reflection
+  in a window or a puddle, a back view walking into the light, the camera spinning around a hero pose. Looking at the
+  sky at most `sky_shots_max` times, silhouettes at most `silhouettes_max` times in the whole clip.
+
+## Cast, voices and lip sync
+- The recurring leads have one stamped reference picture; everyone else comes from text.
+- No lip sync unless the data gives the part a lip-sync character. Then exactly ONE shot (the lip-sync shot of the
+  timing table) is "<name> sings to the camera with clear lip movements, medium close-up, steady camera"; every other
+  shot says "mouth closed".
+- Every part shows at least one lead in at least one shot.
+
+## Checklist
+- Shots ordered by the sung lines; choir lines are group shots; lead lines show one character alone.
+- 90 to 190 words.
+- The crowd, sky, silhouette, place repeat and back-and-forth limits hold across the clip.
