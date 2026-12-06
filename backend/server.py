@@ -153,18 +153,6 @@ def enqueue_locked(job, data):
     start_next_locked()
 
 
-# Director (analysis): internal queue kinds that have no public route (audio-stems).
-def enqueue_internal(kind: str, data: dict) -> dict:
-    with active_lock:
-        data = dict(data)
-        data.update(kind=kind, execution='local')
-        job_id = uuid.uuid4().hex
-        job = {'id': job_id, 'kind': kind, 'status': 'queued', 'message': 'Waiting in queue', 'stage': 'queued',
-               'created_at': time.time(), 'seed': 0, 'request': data, 'rewritten_prompt': '', 'step': 0, 'total_steps': 0}
-        enqueue_locked(job, data)
-    return public_job(job)
-
-
 def all_jobs():
     result = []
     for path in JOBS_DIR.glob('*/status.json'):
@@ -570,8 +558,6 @@ def prepare_job_models(job_id,request):
     kind=request.get('kind','image')
     if kind in PORTRAIT_KINDS:
         return  # the portrait engine installs and downloads its own models (portrait_engine)
-    if kind == 'audio-stems':
-        return  # Director (analysis): the demucs runtime is installed from the Director page
     if kind=='video':
         needed=models.required_video(VideoRequest(**request))
     elif kind=='multi-reference':
@@ -2508,8 +2494,6 @@ def retry_job(job_id: str):
         return training_captions(CaptionRequest(**{**data, 'images': [i['id'] for i in data['images']]}))
     if kind=='training':
         return start_training(TrainingRequest(**data))
-    if kind=='audio-stems':  # Director (analysis)
-        return enqueue_internal('audio-stems', {k: data[k] for k in ('source', 'out_dir', 'cache_key')})
     return generate(GenerationRequest(**data))
 
 

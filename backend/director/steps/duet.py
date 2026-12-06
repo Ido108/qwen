@@ -1,5 +1,5 @@
 """duet (design 8.4.1, music only): which lead sings each line when there is more than one lead singer. Scribe runs
-once more on the vocal stem with diarize on; each lead line goes to the speaker holding most of its words. The split
+once more on the full mix with diarize on; each lead line goes to the speaker holding most of its words. The split
 is trusted only when every singer holds at least 20% of the sung words and it agrees with the listening pass genders
 on at least 70% of the lead lines; otherwise the singers come from those genders alone (method 'listen', "Check this").
 
@@ -43,12 +43,12 @@ def gender_switch(song_lines: list[dict], heard: dict[int, dict]) -> bool:
 
 class Duet:
     name = 'duet'
-    code_version = 1
+    code_version = 2
     needs = ('voice_traits',)
 
     def applies(self, p) -> bool:
         inp = read_input(p)
-        if inp.audio is None or audio_kind(inp, read(p, 'stems/stems.json')) != 'music':
+        if inp.audio is None or audio_kind(p, inp) != 'music':
             return False
         listen = read(p, 'analysis/song_listen.json') or {}
         speakers = read(p, 'analysis/speakers.json') or {}
@@ -59,8 +59,7 @@ class Duet:
     def inputs(self, p) -> dict:
         inp = read_input(p)
         return {'speakers': file_hash(p, 'analysis/speakers.json'), 'listen': file_hash(p, 'analysis/song_listen.json'),
-                'vocals': file_hash(p, 'stems/vocals.wav'), 'source': file_hash(p, 'audio/source.wav'),
-                'singers': named_singers(inp)}
+                'source': file_hash(p, 'audio/source.wav'), 'singers': named_singers(inp)}
 
     def run(self, p, ctx: Ctx) -> dict[str, Path]:
         root, inp = folder(p), read_input(p)
@@ -69,8 +68,7 @@ class Duet:
         song_lines = read(p, 'analysis/speakers.json')['song_lines']
         heard = {item['line']: item for item in listen.get('lines', [])}
         count = max(named_singers(inp), listen.get('lead_singers') or 0)
-        vocals = root / 'stems' / 'vocals.wav'
-        answer = scribe.transcribe(vocals if vocals.is_file() else root / 'audio' / 'source.wav', 'song', diarize=True,
+        answer = scribe.transcribe(root / 'audio' / 'source.wav', 'song', diarize=True,
                                    num_speakers=count if count >= 2 else None, key=key)
         words = [w for w in answer['words'] if w['type'] == 'word' and w.get('speaker') is not None]
         ids: dict[str, str] = {}

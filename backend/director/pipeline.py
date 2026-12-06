@@ -285,8 +285,7 @@ def _stub_assemble(p: Project, ctx: Ctx) -> dict:
 _NO = lambda p: False
 _STUBS = {
     'ingest': ((), lambda p, c: {'audio/ingest.json': {'duration': _stub_duration(p)}}, None, None),
-    'stems': (('ingest',), lambda p, c: {}, _has_audio, None),
-    'transcribe': (('stems',), _stub_words, _has_audio, None),
+    'transcribe': (('ingest',), _stub_words, _has_audio, None),
     'diarize': (('transcribe',), _stub_speakers, _has_audio, None),
     'beats': (('ingest',), _stub_beats, _music, None),
     'voice_traits': (('diarize',), _stub_traits, _has_audio, 'analyze_audio'),

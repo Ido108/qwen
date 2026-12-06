@@ -50,7 +50,7 @@ class RenderCase(unittest.TestCase):
         return write_render_project(self.root / 'project', parts, **kwargs)
 
     def ctx(self, cancelled=lambda: False):
-        return Ctx(llm=FakeLlm(), jobs=self.jobs, stems=None, log=self.events.append, clock=lambda: self.jobs.now,
+        return Ctx(llm=FakeLlm(), jobs=self.jobs, log=self.events.append, clock=lambda: self.jobs.now,
                    cancelled=cancelled)
 
     def history(self, p, index):
@@ -98,21 +98,83 @@ class PayloadTests(RenderCase):
         self.assertNotEqual(pieces.audio_piece(p, part, 'silence'), piece)
         self.assertEqual(np.abs(wavfile.read(pieces.audio_piece(p, part, 'silence'))[1]).max(), 0)
 
-    def test_speaker_piece_lowers_the_other_speaker_by_30_db(self):
-        p = self.project([{'keep': 158 - 4, 'shots': 1, 'kind': 'speech', 'audio_source': 'speaker:S1'}])
-        words = [{'i': 0, 'text': 'a', 'start': 0.5, 'end': 1.5, 'type': 'word'},
-                 {'i': 1, 'text': 'b', 'start': 3.0, 'end': 4.0, 'type': 'word'}]
-        write_json(p.root / 'analysis' / 'words.json', {'duration': 6.6, 'words': words})
-        write_json(p.root / 'analysis' / 'speakers.json', {'turns': [
-            {'id': 'T0', 'speaker': 'S1', 'start': 0.5, 'end': 1.5, 'words': [0, 0]},
-            {'id': 'T1', 'speaker': 'S2', 'start': 3.0, 'end': 4.0, 'words': [1, 1]}]})
-        part = files.grid(p).parts[0]
-        self.assertEqual(pieces.speaker_spans(p, part, 'S1'), [[2.92, 4.08]])
-        piece = pieces.audio_piece(p, part, 'speaker:S1')
-        self.assertNotEqual(piece, pieces.audio_piece(p, part, 'mix'))
-        rate, data = wavfile.read(piece)
-        rms = lambda a, b: float(np.sqrt(np.mean(data[int(a * rate):int(b * rate)].astype(float) ** 2)))
-        self.assertAlmostEqual(20 * np.log10(rms(3.1, 3.9) / rms(0.6, 1.4)), -30, delta=0.5)
+    def guided(self, fmt: str, turns=None, song_lines=None, words=None, audio: bool = True):
+        """A one-part project (158 render frames, 6.58 s) of `fmt` over a steady 220 Hz mix, with its transcript."""
+        p = self.project([{'keep': 154, 'shots': 1, 'kind': 'sung' if song_lines else 'speech'}], audio=audio)
+        data = json.loads((p.root / 'input.json').read_text(encoding='utf-8'))
+        data['format'] = fmt
+        if not audio:
+            data['options']['voice_mode'] = 'tts'
+            from tests.director_fakes import write_wav
+            write_wav(p.root / 'audio' / 'mix44.wav', 154 / 24)
+        write_json(p.root / 'input.json', data)
+        write_json(p.root / 'analysis' / 'words.json', {'duration': 6.6, 'words': words or []})
+        write_json(p.root / 'analysis' / 'speakers.json', {'turns': turns or [], 'song_lines': song_lines or []})
+        return p, files.grid(p).parts[0]
+
+    def levels(self, p, part, source: str):
+        """dB of the piece against the unchanged mix, per window of seconds."""
+        rate, data = wavfile.read(pieces.audio_piece(p, part, source))
+        def at(a, b):
+            return 20 * np.log10(float(np.sqrt(np.mean(data[int(a * rate):int(b * rate)].astype(float) ** 2))) + 1e-9)
+        full = at(5.9, 6.4) if source == 'music' else None
+        return at, full
+
+    def test_song_lip_sync_keeps_only_the_singers_own_lead_lines(self):
+        """Lead S1, then the choir, then the other duet singer S2, then an instrumental tail."""
+        lines = [{'start': 0.5, 'end': 1.5, 'voice': 'lead', 'n_words': 2, 'singer': 'S1'},
+                 {'start': 2.0, 'end': 2.6, 'voice': 'choir', 'n_words': 2, 'singer': None},
+                 {'start': 3.0, 'end': 4.0, 'voice': 'lead', 'n_words': 2, 'singer': 'S2'}]
+        p, part = self.guided('music_clip', song_lines=lines)
+        self.assertEqual(pieces.voiced_spans(p, part, 'S1'), [[0.42, 1.58]])
+        self.assertEqual(pieces.lowered_spans(p, part, 'speaker:S1'), [[0.0, 0.42], [1.58, 6.583]])
+        at, _ = self.levels(p, part, 'speaker:S1')
+        loud = at(0.6, 1.4)
+        for a, b in ((0.0, 0.3), (2.1, 2.5), (3.1, 3.9), (4.5, 6.4)):      # intro, choir, other singer, instrumental
+            self.assertAlmostEqual(at(a, b) - loud, -30, delta=0.5, msg=(a, b))
+        at, _ = self.levels(p, part, 'speaker:S2')
+        self.assertAlmostEqual(at(0.6, 1.4) - at(3.1, 3.9), -30, delta=0.5)
+
+    def test_music_guide_lowers_every_voice_and_keeps_the_instrumental(self):
+        lines = [{'start': 0.5, 'end': 1.5, 'voice': 'lead', 'n_words': 2, 'singer': 'S1'},
+                 {'start': 2.0, 'end': 2.6, 'voice': 'choir', 'n_words': 2, 'singer': None}]
+        p, part = self.guided('music_clip', song_lines=lines)
+        self.assertEqual(pieces.lowered_spans(p, part, 'music'), [[0.42, 1.58], [1.92, 2.68]])
+        at, full = self.levels(p, part, 'music')
+        for a, b in ((0.6, 1.4), (2.1, 2.5)):
+            self.assertAlmostEqual(at(a, b) - full, -30, delta=0.5)
+        self.assertAlmostEqual(at(3.0, 5.0) - full, 0, delta=0.1)
+        self.assertEqual(pieces.lowered_spans(p, part, 'mix'), [])
+        self.assertEqual(np.abs(wavfile.read(pieces.audio_piece(p, part, 'silence'))[1]).max(), 0)
+
+    def test_speech_lip_sync_keeps_only_the_speakers_turns(self):
+        """S1 speaks, S2 cuts in over S1's words and speaks again later, a laugh and the room between the turns."""
+        words = [{'i': 0, 'text': 'a', 'start': 0.5, 'end': 1.5, 'type': 'word', 'speaker': 'speaker_0'},
+                 {'i': 1, 'text': 'yes', 'start': 1.0, 'end': 1.3, 'type': 'word', 'speaker': 'speaker_1'},
+                 {'i': 2, 'text': '(laughs)', 'start': 2.0, 'end': 2.5, 'type': 'audio_event', 'speaker': 'speaker_1'},
+                 {'i': 3, 'text': 'b', 'start': 3.0, 'end': 4.0, 'type': 'word', 'speaker': 'speaker_1'}]
+        from backend.director.analysis import diarize as dz
+        ids = dz.speaker_ids(words)
+        p, part = self.guided('podcast_interview', turns=dz.turns(words, ids), words=words)
+        self.assertEqual(pieces.voiced_spans(p, part, 'S1'), [[0.42, 1.58]])
+        at, _ = self.levels(p, part, 'speaker:S1')
+        loud = at(0.6, 0.9)
+        self.assertAlmostEqual(at(1.05, 1.25) - loud, 0, delta=0.1)          # S1's own words stay, overlap or not
+        for a, b in ((2.1, 2.4), (3.1, 3.9), (4.5, 6.4)):                    # the laugh, S2, the room
+            self.assertAlmostEqual(at(a, b) - loud, -30, delta=0.5, msg=(a, b))
+
+    def test_tts_lines_drive_the_same_gate(self):
+        """A cartoon scene: the words and turns come from the TTS alignment (character labels), not from a transcript."""
+        from backend.director.analysis import diarize as dz
+        words = [{'i': 0, 'text': 'Hi', 'start': 0.3, 'end': 1.2, 'type': 'word', 'speaker': 'C1'},
+                 {'i': 1, 'text': 'Hello', 'start': 1.6, 'end': 2.4, 'type': 'word', 'speaker': 'C2'},
+                 {'i': 2, 'text': 'Bye', 'start': 3.5, 'end': 4.1, 'type': 'word', 'speaker': 'C1'}]
+        ids = {'C1': 'S1', 'C2': 'S2'}
+        p, part = self.guided('cartoon_scene', turns=dz.turns(words, ids), words=words, audio=False)
+        self.assertEqual(pieces.voiced_spans(p, part, 'S1'), [[0.22, 1.28], [3.42, 4.18]])
+        self.assertEqual(pieces.lowered_spans(p, part, 'speaker:S2'), [[0.0, 1.52], [2.48, 6.583]])
+        at, _ = self.levels(p, part, 'speaker:S2')
+        self.assertAlmostEqual(at(0.4, 1.1) - at(1.7, 2.3), -30, delta=0.5)
 
     def test_no_guide_when_the_video_model_makes_the_sound(self):
         p = self.project(PARTS[:1], options={'voice_mode': 'model'}, audio=False)
@@ -479,7 +541,7 @@ class StepContractTests(RenderCase):
         llm = FakeLlm(handler=lambda step, index, request: {'parts': [
             {'index': int(i), 'verdict': 'ok', 'severity': None, 'problems': [], 'fix': ''}
             for i in re.findall(r'^Part (\d+):', request['user'], re.M)]})
-        ctx = Ctx(llm=llm, jobs=self.jobs, stems=None, log=self.events.append, clock=lambda: 1765030000.0)
+        ctx = Ctx(llm=llm, jobs=self.jobs, log=self.events.append, clock=lambda: 1765030000.0)
         for step in (render.STEP, qa_step.STEP, redo.STEP, assemble_step.STEP):
             step.run(p, ctx)
         out = deliver.STEP.run(p, ctx)

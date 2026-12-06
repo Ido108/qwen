@@ -1,5 +1,5 @@
 """Synthetic audio with known answers for the Director tests (no real recordings): click tracks at known bpm with
-offbeat noise, speech-like tone bursts with gaps, and a stereo file with a centered lead and wide choir bursts.
+offbeat noise, speech-like tone bursts with gaps, and a drum track with loud sung syllables at given word times.
 
     python tests/fixtures/director/synth_audio.py <out dir>     writes the WAVs and truth.json
 """
@@ -52,23 +52,37 @@ def speech_bursts(spans: list[tuple[float, float, float]], seconds: float, sr: i
     return out
 
 
-def lead_choir_stereo(lead: list[tuple[float, float]], choir: list[tuple[float, float]], seconds: float,
-                      sr: int = 44100, seed: int = 0) -> np.ndarray:
-    """(n, 2) float32: the lead is the same in both channels (side = 0); each choir burst is different voices panned
-    hard left and right, so its side/mid rms ratio is far above the 0.33 threshold of the mid/side method."""
+def drum_track(bpm: float, seconds: float, phase: float = 0.0, sr: int = 22050, seed: int = 1) -> np.ndarray:
+    """Mono float32: a pitched-down kick on even beats and a noise snare on odd beats, nothing between the beats."""
     rng = np.random.default_rng(seed)
-    out = np.zeros((int(round(seconds * sr)), 2), np.float32)
-    for start, end in lead:
-        piece = _voice(end - start, sr, 160, rng)
+    out = np.zeros(int(round(seconds * sr)), np.float32)
+    t = np.arange(int(0.12 * sr)) / sr
+    kick = (np.sin(2 * np.pi * (55 + 90 * np.exp(-t * 30)) * t) * np.exp(-t * 25)).astype(np.float32)
+    snare = (rng.standard_normal(len(t)) * np.exp(-t * 35) * 0.5).astype(np.float32)
+    beat, k = 60.0 / bpm, 0
+    while phase + k * beat < seconds:
+        start = int(round((phase + k * beat) * sr))
+        piece = (kick if k % 2 == 0 else snare)[:max(0, len(out) - start)]
+        out[start:start + len(piece)] += piece
+        k += 1
+    return out
+
+
+def sung_words(spans: list[tuple[float, float]], seconds: float, sr: int = 22050, seed: int = 2) -> np.ndarray:
+    """Mono float32: one sung syllable per (start, end) span, a harmonic tone with vibrato at a new pitch each time and
+    a 5 ms attack, so every word has its own sharp onset wherever it falls against the beat."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros(int(round(seconds * sr)), np.float32)
+    for start, end in spans:
+        n = int(round((min(end, seconds) - start) * sr))
+        if start >= seconds or n < 2:
+            continue
+        t = np.arange(n) / sr
+        f0 = rng.uniform(180, 420)
+        tone = sum(np.sin(2 * np.pi * f0 * h * t * (1 + 0.01 * np.sin(2 * np.pi * 5.5 * t))) / h for h in range(1, 7))
+        envelope = np.minimum(1, t / 0.005) * np.minimum(1, (t[-1] - t) / 0.02)
         a = int(round(start * sr))
-        n = min(len(piece), len(out) - a)
-        out[a:a + n] += piece[:n, None]
-    for start, end in choir:
-        left, right = _voice(end - start, sr, 220, rng), _voice(end - start, sr, 293, rng)
-        a = int(round(start * sr))
-        n = min(len(left), len(out) - a)
-        out[a:a + n, 0] += left[:n]
-        out[a:a + n, 1] += right[:n]
+        out[a:a + n] += (tone * envelope)[:len(out) - a].astype(np.float32)
     return out
 
 
@@ -90,14 +104,12 @@ CHOIR = [(3.4, 4.6), (8.0, 9.5)]
 
 def main(out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
-    truth = {'clicks': {}, 'speech': {'file': 'speech.wav', 'seconds': 15.0, 'spans': SPEECH},
-             'lead_choir': {'file': 'lead_choir.wav', 'seconds': 10.0, 'lead': LEAD, 'choir': CHOIR}}
+    truth = {'clicks': {}, 'speech': {'file': 'speech.wav', 'seconds': 15.0, 'spans': SPEECH}}
     for bpm in BPMS:
         name = f'click_{bpm}.wav'
         write_wav(out_dir / name, click_track(bpm, 30.0, phase=0.25), 22050)
         truth['clicks'][name] = {'bpm': bpm, 'phase': 0.25, 'seconds': 30.0}
     write_wav(out_dir / 'speech.wav', speech_bursts(SPEECH, 15.0), 16000)
-    write_wav(out_dir / 'lead_choir.wav', lead_choir_stereo(LEAD, CHOIR, 10.0), 44100)
     (out_dir / 'truth.json').write_text(json.dumps(truth, indent=1), encoding='utf-8')
     return truth
 

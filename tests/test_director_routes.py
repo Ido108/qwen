@@ -19,7 +19,7 @@ from backend.director import pipeline, project as project_module, routes, runner
 from backend.director.project import Project
 from backend.director.schemas import ProjectView
 from backend.director.steps.base import Ctx
-from tests.director_fakes import FakeJobApi, FakeLlm, FakeStems
+from tests.director_fakes import FakeJobApi, FakeLlm
 from tests.test_director_pipeline import Ticker
 
 AUDIO = {'upload_id': '0' * 32 + '.wav', 'name': 'song.wav', 'start': 0, 'end': 12.0}
@@ -46,10 +46,7 @@ class RouteCase(unittest.TestCase):
         self.addCleanup(setattr, project_module, 'ROOT', None)
         self.jobs = FakeJobApi(Path(folder.name) / 'videos')
         self.llm = FakeLlm()
-        silence = Path(folder.name) / 'silence.wav'
-        silence.write_bytes(b'')
-        stems = FakeStems(silence, silence)
-        runner.CTX_FACTORY = lambda project: Ctx(llm=self.llm, jobs=self.jobs, stems=stems)
+        runner.CTX_FACTORY = lambda project: Ctx(llm=self.llm, jobs=self.jobs)
         self.addCleanup(setattr, runner, 'CTX_FACTORY', None)
         self.ticker = Ticker(self.jobs)
         self.addCleanup(self.ticker.close)
@@ -447,8 +444,6 @@ class FileAndSettingsRouteTests(RouteCase):
         settings = self.client.get('/api/director/settings').json()
         self.assertEqual(settings, {'elevenlabs_saved': False, 'elevenlabs_source': 'own', 'moise_available': False})
         self.assertEqual(self.client.put('/api/director/settings', json={'elevenlabs_source': 'moise'}).json()['elevenlabs_source'], 'moise')
-        tools = self.client.get('/api/director/audio-tools').json()
-        self.assertFalse(tools['ready'] or tools['installing'])
 
     def test_final_video_is_served_with_a_download_name(self):
         project_id = self.create()

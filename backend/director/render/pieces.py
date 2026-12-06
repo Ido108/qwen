@@ -1,4 +1,5 @@
-"""The audio guide of each part (design 10.6, 12.2): `render` frames long, from the part's first frame."""
+"""The audio guide of each part (design 10.6, 12.2, no_stems.md): `render` frames long, from the part's first frame,
+always cut from the full mix."""
 from __future__ import annotations
 from pathlib import Path
 from ..schemas import GridPart
@@ -6,13 +7,14 @@ from ..steps.base import canonical_json, sha256_bytes, sha256_file
 from . import ffmpeg as ff
 from .files import path, read, write
 
-SOURCES = {'mix': 'audio/mix44.wav', 'music': 'stems/music.wav', 'vocals': 'stems/vocals.wav'}
-PAD = 0.08        # around every word of another speaker
+MIX = 'audio/mix44.wav'
+PAD = 0.08        # around every voiced line
 MERGE = 0.15      # spans closer than this become one
+LOW_DB = -30
 _hashes: dict[tuple, str] = {}
 
 
-def gate_speakers(piece_wav: Path, spans: list, db: float = -30, fade: float = 0.03):
+def gate_speakers(piece_wav: Path, spans: list, db: float = LOW_DB, fade: float = 0.03):
     """The analysis package's gate (audio_io.gate_speakers): -30 dB inside the spans, 30 ms fades."""
     from ..analysis.audio_io import gate_speakers as gate
     return gate(piece_wav, spans, db=db, fade=fade)
@@ -26,22 +28,20 @@ def file_hash(file: Path) -> str:
     return _hashes[key]
 
 
-def speaker_spans(p, part: GridPart, speaker: str) -> list[list[float]]:
-    """Word spans of every other speaker inside the piece, in seconds from the piece start."""
-    speakers = read(p, 'analysis/speakers.json', {})
-    words = {w['i']: w for w in read(p, 'analysis/words.json', {}).get('words', [])}
+def voiced_spans(p, part: GridPart, speaker: str | None = None) -> list[list[float]]:
+    """The timeline lines inside the piece (word times and speaker turns, with Ido's line edits), in seconds from the
+    piece start, padded and merged: the lines of `speaker` (in a song only its lead or both lines), or every line when
+    `speaker` is None."""
+    from ..plan.stepkit import is_music, timeline
+    music = is_music(p)
     start, length = part.first_frame / 24, part.render / 24
     spans = []
-    for turn in speakers.get('turns', []):
-        if turn['speaker'] == speaker:
+    for line in timeline(p, edits=True):
+        if speaker is not None and (line['speaker'] != speaker or (music and line['voice'] not in ('lead', 'both'))):
             continue
-        for i in range(turn['words'][0], turn['words'][1] + 1):
-            word = words.get(i)
-            if not word or word.get('type', 'word') != 'word':
-                continue
-            s, e = word['start'] - PAD - start, word['end'] + PAD - start
-            if e > 0 and s < length:
-                spans.append([max(0.0, s), min(length, e)])
+        s, e = line['start'] - PAD - start, line['end'] + PAD - start
+        if e > 0 and s < length:
+            spans.append([max(0.0, s), min(length, e)])
     merged: list[list[float]] = []
     for s, e in sorted(spans):
         if merged and s - merged[-1][1] < MERGE:
@@ -51,18 +51,32 @@ def speaker_spans(p, part: GridPart, speaker: str) -> list[list[float]]:
     return [[round(s, 3), round(e, 3)] for s, e in merged]
 
 
+def outside(spans: list[list[float]], length: float) -> list[list[float]]:
+    """The parts of [0, length] that no span covers."""
+    out, at = [], 0.0
+    for s, e in spans:
+        if s > at:
+            out.append([round(at, 3), round(s, 3)])
+        at = max(at, e)
+    if at < length:
+        out.append([round(at, 3), round(length, 3)])
+    return out
+
+
+def lowered_spans(p, part: GridPart, source: str) -> list[list[float]]:
+    """What the piece lowers by 30 dB: `speaker:<S>` everything outside S's own lines, so only S's words can drive
+    the mouth; `music` every voiced line; `mix` nothing."""
+    if source.startswith('speaker:'):
+        return outside(voiced_spans(p, part, source.split(':', 1)[1]), part.render / 24)
+    if source == 'music':
+        return voiced_spans(p, part)
+    return []
+
+
 def audio_piece(p, part: GridPart, source: str, ffmpeg: str | None = None) -> Path:
-    """pieces/p<NN>_<hash>.wav for mix | music | vocals | silence | speaker:<S>; made once per content."""
-    spans = []
-    if source == 'silence':
-        src = None
-    elif source.startswith('speaker:'):
-        src = path(p, SOURCES['mix'])
-        spans = speaker_spans(p, part, source.split(':', 1)[1])
-    else:
-        src = path(p, SOURCES[source])
-        if source == 'music' and not src.is_file():
-            src = path(p, SOURCES['mix'])      # no stems: the full mix (the stems fallback, design 8.2)
+    """pieces/p<NN>_<hash>.wav for mix | music | silence | speaker:<S>, cut from the full mix; made once per content."""
+    src = None if source == 'silence' else path(p, MIX)
+    spans = lowered_spans(p, part, source) if src else []
     key = sha256_bytes(canonical_json({'source': source, 'file': file_hash(src) if src else None,
                                        'first_frame': part.first_frame, 'render': part.render,
                                        'spans': spans}).encode())[7:19]
@@ -77,7 +91,7 @@ def audio_piece(p, part: GridPart, source: str, ffmpeg: str | None = None) -> Pa
     else:
         ff.run(['-ss', f'{part.first_frame / 24:.6f}', '-t', seconds, '-i', src, '-ac', 2, '-ar', 48000, temp], ffmpeg)
     if spans:
-        gated = gate_speakers(temp, spans, db=-30, fade=0.03)
+        gated = gate_speakers(temp, spans)
         if gated and Path(gated) != temp:
             Path(gated).replace(temp)
     temp.replace(out)

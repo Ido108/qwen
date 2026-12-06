@@ -47,8 +47,11 @@ class GateTests(unittest.TestCase):
         out = gate_speakers(self.piece, [(5.9, 7.0), (3.0, 3.01), (-1.0, 0.0)], db=-20, dst=self.root / 'x' / 'g.wav')
         after, _ = read_wav(out)
         before, _ = read_wav(self.piece)
-        tail = slice(int(5.93 * SR), len(before) - int(0.03 * SR))
+        tail = slice(int(5.93 * SR), len(before))                          # low right to the last sample
         self.assertAlmostEqual(rms_db(after[tail]) - rms_db(before[tail]), -20.0, delta=0.5)
+        start, _ = read_wav(gate_speakers(self.piece, [(0.0, 0.5)], dst=self.root / 'start.wav'))
+        head = slice(0, int(0.03 * SR))                                     # and from the first sample
+        self.assertAlmostEqual(rms_db(start[head]) - rms_db(before[head]), -30.0, delta=0.5)
         short = after[int(3.0 * SR):int(3.01 * SR)]
         self.assertLess(np.abs(short).max(), np.abs(before[int(3.0 * SR):int(3.01 * SR)]).max())
         np.testing.assert_array_equal(after[:int(2.9 * SR)], before[:int(2.9 * SR)])

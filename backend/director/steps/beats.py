@@ -2,18 +2,18 @@
 from __future__ import annotations
 from pathlib import Path
 from ..analysis.beats import detect
-from ..analysis.files import audio_kind, file_hash, folder, read, read_input, write
+from ..analysis.files import audio_kind, file_hash, folder, read_input, write
 from .base import Ctx
 
 
 class BeatsStep:
     name = 'beats'
-    code_version = 1
-    needs = ('stems',)
+    code_version = 2
+    needs = ('ingest',)
 
     def applies(self, p) -> bool:
         inp = read_input(p)
-        return inp.audio is not None and audio_kind(inp, read(p, 'stems/stems.json')) == 'music'
+        return inp.audio is not None and audio_kind(p, inp) == 'music'
 
     def inputs(self, p) -> dict:
         return {'mix': file_hash(p, 'audio/mix44.wav')}

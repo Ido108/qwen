@@ -11,7 +11,7 @@ from .base import Ctx
 
 class VoiceTraitsStep:
     name = 'voice_traits'
-    code_version = 1
+    code_version = 2
     needs = ('diarize',)
 
     def applies(self, p) -> bool:
@@ -20,16 +20,13 @@ class VoiceTraitsStep:
     def inputs(self, p) -> dict:
         inp = read_input(p)
         return {'speakers': file_hash(p, 'analysis/speakers.json'), 'listen': file_hash(p, 'analysis/song_listen.json'),
-                'vocals': file_hash(p, 'stems/vocals.wav'), 'source': file_hash(p, 'audio/source.wav'),
-                'brief': inp.brief}
+                'source': file_hash(p, 'audio/source.wav'), 'brief': inp.brief}
 
     def run(self, p, ctx: Ctx) -> dict[str, Path]:
         root, inp = folder(p), read_input(p)
         speakers = read(p, 'analysis/speakers.json')
-        vocals = root / 'stems' / 'vocals.wav'
-        src = vocals if vocals.is_file() else root / 'audio' / 'source.wav'
-        clips = sample_clips(speakers, src, root / 'work' / 'voice_clips', ctx.ffmpeg)
-        song = audio_kind(inp, read(p, 'stems/stems.json')) == 'music'
+        clips = sample_clips(speakers, root / 'audio' / 'source.wav', root / 'work' / 'voice_clips', ctx.ffmpeg)
+        song = audio_kind(p, inp) == 'music'
         answer, result, text_only = traits(ctx.llm, clips, speakers, inp.brief, song)
         summary = None
         if song:

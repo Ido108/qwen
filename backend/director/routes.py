@@ -6,7 +6,6 @@ import os
 import re
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 import imageio_ffmpeg
@@ -17,7 +16,7 @@ from .. import common
 from . import pipeline, runner
 from .project import (Project, ProjectMissing, has_hard_problem, parts_view, project_view, root, snap_render, summary,
                       trash)
-from .schemas import (ApproveBody, AudioTools, BorderBody, BorderEdit, CancelBody, CancelResponse, CastBody, CastEdit,
+from .schemas import (ApproveBody, BorderBody, BorderEdit, CancelBody, CancelResponse, CastBody, CastEdit,
                       CreateProjectBody, CreatedProject, DirectorSettings, DirectorSettingsBody, EventsResponse, Grid,
                       MessageBody, MessageRef, MessageResponse, Options, PartBody, PartEdit, PartResponse,
                       PatchProjectBody, PickBody, ProjectList, ProjectView, RerenderBody, RerenderResponse,
@@ -507,7 +506,7 @@ def part_sheet(project_id: str, index: int, take: int = Query(..., ge=1)):
 
 
 def _cut(project: Project, start: float, end: float, target: str, media_type: str) -> FileResponse:
-    source = project.path('stems/vocals.wav') if project.exists('stems/vocals.wav') else project.audio_source()
+    source = project.audio_source()
     if not source or not source.is_file():
         raise HTTPException(404, 'The audio of this project is not saved.')
     out = project.path(f'samples/{target}')
@@ -629,27 +628,3 @@ def put_settings(body: DirectorSettingsBody):
         common.write_json(root() / 'director-settings.json', {'elevenlabs_source': current.elevenlabs_source})
     return current
 
-
-def _stems_runtime():
-    try:
-        from .analysis import stems_runtime
-    except ImportError:
-        return None
-    return stems_runtime
-
-
-@router.get('/audio-tools', response_model=AudioTools)
-def audio_tools():
-    """Never downloads anything (design F5)."""
-    runtime = _stems_runtime()
-    return AudioTools.model_validate(runtime.status()) if runtime else AudioTools()
-
-
-@router.post('/audio-tools/install', status_code=202)
-def install_audio_tools():
-    runtime = _stems_runtime()
-    if not runtime:
-        raise HTTPException(503, 'Voice separation cannot be installed in this version of the app.')
-    if not runtime.status().get('installing'):
-        threading.Thread(target=runtime.install, name='director-audio-tools', daemon=True).start()
-    return {'installing': True}

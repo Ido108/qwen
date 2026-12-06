@@ -1,8 +1,10 @@
 """Tempo, beat grid and downbeat of a song (design 8.6), a port of .engine-tests/clip/beats.py that searches 70 to
-180 bpm and resolves octave errors. Runs in the app venv (PyAV, numpy, scipy)."""
+180 bpm and resolves octave errors, on the full mix (no_stems.md). Runs in the app venv (PyAV, numpy, scipy)."""
 from __future__ import annotations
+from functools import lru_cache
 from pathlib import Path
 import numpy as np
+from scipy.ndimage import median_filter
 from scipy.signal import stft
 from ..schemas import BeatCandidate, Beats
 from .audio_io import decode
@@ -12,18 +14,27 @@ HOP = 256
 FPS = RATE / HOP
 PREFERRED = (85.0, 160.0)
 EMPTY_OFFBEAT = 0.2      # an offbeat comb under 20% of the beat comb counts as empty
+PERCUSSIVE_KERNEL = 17   # median filter length in bins (percussive) and frames (harmonic)
 
 
-def onset_flux(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def onset_flux(samples: np.ndarray, percussive: bool = True) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(flux, low-band flux, frame times): positive spectral flux minus its 87-frame moving mean, clipped at 0 and capped
-    at the 98th percentile. Frame k of the flux is the change into STFT frame k + 1."""
+    at the 98th percentile. Frame k of the flux is the change into STFT frame k + 1. `percussive`: the flux of the
+    percussive part of the mix only (a soft median-filter mask: wide across frequency, short in time), which keeps drum
+    hits and drops held sung notes, so a loud voice over the drums does not pull the grid to its syllables."""
     _, _, spec = stft(samples, RATE, nperseg=1024, noverlap=1024 - HOP)
-    mag = np.log1p(40 * np.abs(spec))
+    power = np.abs(spec)
+    mask = 1.0
+    if percussive:
+        across = median_filter(power, size=(PERCUSSIVE_KERNEL, 1), mode='nearest')
+        along = median_filter(power, size=(1, PERCUSSIVE_KERNEL), mode='nearest')
+        mask = across ** 2 / (across ** 2 + along ** 2 + 1e-12)
+    mag = np.log1p(40 * power * mask)
     flux = np.maximum(mag[:, 1:] - mag[:, :-1], 0).sum(0)
     flux = np.maximum(flux - np.convolve(flux, np.ones(87) / 87, 'same'), 0)
     if flux.size and flux.max() > 0:
         flux = np.minimum(flux, np.percentile(flux, 98))
-    low = mag[:8]
+    low = np.log1p(40 * power[:8])
     low_flux = np.maximum(low[:, 1:] - low[:, :-1], 0).sum(0)
     times = (np.arange(len(flux)) + 1) / FPS
     return flux, low_flux, times
@@ -65,9 +76,9 @@ class _Comb:
         return best
 
 
-def detect_samples(samples: np.ndarray, lo: float = 70, hi: float = 180) -> Beats:
+def detect_samples(samples: np.ndarray, lo: float = 70, hi: float = 180, percussive: bool = True) -> Beats:
     seconds = len(samples) / RATE
-    flux, low_flux, times = onset_flux(samples)
+    flux, low_flux, times = onset_flux(samples, percussive)
     comb = _Comb(flux, times, seconds)
     # Coarse search: best phase per bpm, keep the 8 strongest local maxima over bpm, then refine each.
     bpms = np.round(np.arange(lo, hi + 1e-9, 0.1), 3)
@@ -119,5 +130,18 @@ def detect_samples(samples: np.ndarray, lo: float = 70, hi: float = 180) -> Beat
                                            onbeat_ratio=round(min(c['onbeat_ratio'], 99.0), 3)) for c in candidates])
 
 
-def detect(path: Path, lo: float = 70, hi: float = 180) -> Beats:
-    return detect_samples(decode(path, RATE, mono=True), lo, hi)
+def detect(path: Path, lo: float = 70, hi: float = 180, percussive: bool = True) -> Beats:
+    return detect_samples(decode(path, RATE, mono=True), lo, hi, percussive)
+
+
+def song_guess(mix: Path) -> bool:
+    """A song when the mix has a steady beat: the beat comb of the whole spectrum well above the mean flux and above
+    the offbeats."""
+    stat = mix.stat()
+    return _song_guess(str(mix), stat.st_size, stat.st_mtime_ns)
+
+
+@lru_cache(maxsize=8)
+def _song_guess(path: str, size: int, modified: int) -> bool:
+    found = detect(Path(path), percussive=False)
+    return found.score >= 2.5 * max(found.flux_mean, 1e-6) and found.onbeat_ratio >= 1.2

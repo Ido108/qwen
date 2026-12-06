@@ -1,13 +1,13 @@
-"""transcribe (design 8.3): ElevenLabs Scribe v3. Songs run on the vocal stem and on the mix and keep the better
-answer; speech runs once (on the vocals when music plays under the voices). A squeezed answer is transcribed again in
-overlapping chunks; known words (exact_words) are aligned and kept as `spoken`."""
+"""transcribe (design 8.3, no_stems.md): ElevenLabs Scribe v3, once on the full mix (song mode for music, speech mode
+with diarization for speech). A squeezed answer is transcribed again in overlapping chunks; known words (exact_words)
+are aligned and kept as `spoken`."""
 from __future__ import annotations
 import re
 from pathlib import Path
 import numpy as np
 from ..analysis import scribe, squeeze
 from ..analysis.audio_io import cut, decode, duration, rms_curve
-from ..analysis.files import audio_kind, file_hash, folder, read, read_input, write
+from ..analysis.files import audio_kind, file_hash, folder, read_input, write
 from ..schemas import Words
 from .base import Ctx
 
@@ -20,10 +20,6 @@ COUNTS = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6,
           'שני': 2, 'שתי': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4}
 SPEAKER_COUNT = re.compile(r'(?<!\w)(\d|' + '|'.join(COUNTS) + r')\s+(?:speakers|voices|people|דוברים|דוברות|קולות|'
                            r'אנשים)(?!\w)', re.I)
-
-
-def plausible(words: list[dict]) -> int:
-    return sum(1 for w in words if w['type'] == 'word' and 0.04 <= w['end'] - w['start'] <= 3.0)
 
 
 def tail_loud(path: Path, words: list[dict]) -> bool:
@@ -62,47 +58,34 @@ def same_language(answer: str | None, wanted: str) -> bool:
 
 class Transcribe:
     name = 'transcribe'
-    code_version = 2
-    needs = ('stems',)
+    code_version = 3
+    needs = ('ingest',)
 
     def applies(self, p) -> bool:
         return read_input(p).audio is not None
 
     def inputs(self, p) -> dict:
         inp = read_input(p)
-        return {'source': file_hash(p, 'audio/source.wav'), 'vocals': file_hash(p, 'stems/vocals.wav'),
-                'stems': file_hash(p, 'stems/stems.json'), 'format': inp.format, 'language': inp.options.language,
+        return {'source': file_hash(p, 'audio/source.wav'), 'format': inp.format, 'language': inp.options.language,
                 'exact_words': inp.exact_words.model_dump(), 'brief_language': brief_language(inp.brief),
                 'speakers': stated_speakers(inp.brief)}
 
     def run(self, p, ctx: Ctx) -> dict[str, Path]:
         root, inp = folder(p), read_input(p)
         key = scribe.elevenlabs_key()
-        stems = read(p, 'stems/stems.json') or {}
-        source = root / 'audio' / 'source.wav'
-        vocals = root / 'stems' / 'vocals.wav'
-        has_vocals = vocals.is_file()
+        path = root / 'audio' / 'source.wav'
         language = inp.options.language
-        total = duration(source)
-        if audio_kind(inp, stems) == 'music':
-            tries = ([('vocals', vocals)] if has_vocals else []) + [('mix', source)]
-            mode = 'song'
-        else:
-            tries = [('vocals', vocals)] if has_vocals and stems.get('music_bed') else [('mix', source)]
-            mode = 'speech'
+        total = duration(path)
+        mode = 'song' if audio_kind(p, inp) == 'music' else 'speech'
         speakers = stated_speakers(inp.brief) if mode == 'speech' else None
         wanted = None if language else brief_language(inp.brief)
-        answers = []
-        for order, (name, path) in enumerate(tries):
-            asked = language
+        asked = language
+        answer = scribe.transcribe(path, mode, num_speakers=speakers, language=asked, key=key)
+        if wanted and total <= SHORT_CLIP and answer.get('language') and not same_language(answer['language'], wanted):
+            asked = wanted
             answer = scribe.transcribe(path, mode, num_speakers=speakers, language=asked, key=key)
-            if wanted and total <= SHORT_CLIP and answer.get('language') and not same_language(answer['language'], wanted):
-                asked = wanted
-                answer = scribe.transcribe(path, mode, num_speakers=speakers, language=asked, key=key)
-                ctx.log({'type': 'note', 'step': self.name, 'message': f'Transcribed again in the language of the brief ({wanted}).'})
-            squeezed = squeeze.looks_squeezed(answer['words'], total, tail_loud(path, answer['words']))
-            answers.append((not squeezed, plausible(answer['words']), -order, name, path, answer, squeezed, asked))
-        _, _, _, name, path, answer, squeezed, asked = max(answers, key=lambda a: a[:3])
+            ctx.log({'type': 'note', 'step': self.name, 'message': f'Transcribed again in the language of the brief ({wanted}).'})
+        squeezed = squeeze.looks_squeezed(answer['words'], total, tail_loud(path, answer['words']))
         words = answer['words']
         chunks = [{'start': 0.0, 'end': round(total, 3)}]
         if squeezed:
@@ -120,7 +103,7 @@ class Transcribe:
         if inp.exact_words.kind != 'none' and inp.exact_words.value.strip():
             words = scribe.apply_alignment(words, scribe.forced_align(path, inp.exact_words.value, key=key))
             aligned = True
-        doc = Words(engine=scribe.MODEL, source=name, language=answer.get('language'), duration=round(total, 3),
+        doc = Words(engine=scribe.MODEL, source='mix', language=answer.get('language'), duration=round(total, 3),
                     squeeze_repaired=squeezed, chunks=chunks, aligned_to_text=aligned, words=words)
         return {'analysis/words.json': write(p, 'analysis/words.json', doc)}
 

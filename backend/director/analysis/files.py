@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from ...common import write_json
 from ..schemas import BlockedReason, Input
 from ..steps.base import sha256_file
+from .beats import song_guess
 
 
 class StepBlocked(Exception):
@@ -50,14 +51,16 @@ def write(p, rel: str, data) -> Path:
     return path
 
 
-def audio_kind(inp: Input, stems: dict | None) -> str:
+def audio_kind(p, inp: Input | None = None) -> str:
     """'music' or 'speech', for the steps that run before classify: a chosen format decides, then the kind of exact
-    words, then the stems step's song guess (music near the voice level most of the time)."""
+    words, then a steady beat in the full mix (beats.song_guess)."""
+    inp = inp or read_input(p)
     if inp.format != 'auto':
         return 'music' if inp.format == 'music_clip' else 'speech'
     if inp.exact_words.kind != 'none' and inp.exact_words.value.strip():
         return 'music' if inp.exact_words.kind == 'lyrics' else 'speech'
-    return 'music' if (stems or {}).get('song_like') else 'speech'
+    mix = folder(p) / 'audio' / 'mix44.wav'
+    return 'music' if mix.is_file() and song_guess(mix) else 'speech'
 
 
 def speakers_with_singers(p) -> dict | None:

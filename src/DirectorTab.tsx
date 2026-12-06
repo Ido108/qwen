@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import type {Api,ModelState} from './ModelSettings';
 import type {QueueState} from './JobQueue';
 import type {VideoLibraryData} from './VideoImageLibrary';
-import type {AudioTools,CharacterPatch,CreatedProject,DirectorSettings,PartBody,ProjectState,ProjectSummary,ProjectView,Section,SpeakersBody} from './director/directorTypes';
+import type {CharacterPatch,CreatedProject,DirectorSettings,PartBody,ProjectState,ProjectSummary,ProjectView,Section,SpeakersBody} from './director/directorTypes';
 import {DRAFT_KEY,changedSinceFilm,clock,pageState,pollDelay,type PanelKey} from './director/directorState';
 import {EMPTY_DRAFT,InputsPanel,type Draft} from './director/InputsPanel';
 import {StepList} from './director/StepList';
@@ -34,7 +34,7 @@ export function DirectorTab({api,visible,models,queue,onQueued,library,openProje
   const [form,setForm]=useState<Draft|null>(null);
   const [projects,setProjects]=useState<ProjectSummary[]|null>(null);
   const [panel,setPanel]=useState<PanelKey|null>(null);
-  const [settings,setSettings]=useState<DirectorSettings|null>(null),[tools,setTools]=useState<AudioTools|null>(null);
+  const [settings,setSettings]=useState<DirectorSettings|null>(null);
   const [selected,setSelected]=useState<number[]>([]),[keyFocus,setKeyFocus]=useState(0);
   const [working,setWorking]=useState(false),[error,setError]=useState('');
   const revision=useRef<number|null>(null),patchTimer=useRef<number>(0),wake=useRef<()=>void>(()=>{});
@@ -70,15 +70,6 @@ export function DirectorTab({api,visible,models,queue,onQueued,library,openProje
   },[api,visible,projectId]);
   const viewRef=useRef<ProjectView|null>(null);viewRef.current=view;
 
-  const audioSet=!!view?.input.audio;
-  useEffect(()=>{
-    if(!visible||!audioSet)return;
-    let alive=true,timer=0;
-    const load=()=>api('/api/director/audio-tools').then((t:AudioTools)=>{if(!alive)return;setTools(t);if(t.installing)timer=window.setTimeout(load,3000);}).catch(()=>{});
-    void load();
-    return ()=>{alive=false;window.clearTimeout(timer);};
-  },[api,visible,audioSet,tools?.installing]);
-
   const page=pageState(view,connected);
   useEffect(()=>{setPanel(null);},[page.key,projectId]);
   useEffect(()=>{setForm(null);setSelected([]);},[projectId]);
@@ -105,7 +96,6 @@ export function DirectorTab({api,visible,models,queue,onQueued,library,openProje
     if(reason==='connect_llm')return onConnect();
     if(reason==='elevenlabs_key')return setKeyFocus(Date.now());
     if(reason==='app_rendering_cloud')return openSettings();
-    if(reason==='audio_tools')return void act(()=>api('/api/director/audio-tools/install',json({})).then(()=>setTools(t=>t&&{...t,installing:true})));
     return void act(()=>api(`${url}/run`,json({})));
   }
 
@@ -168,7 +158,7 @@ export function DirectorTab({api,visible,models,queue,onQueued,library,openProje
           <div><strong dir="auto">{p.title||'Untitled'}</strong><span>{[p.duration?clock(p.duration):null,STATE_TEXT[p.state],p.progress.total?`${p.progress.done}/${p.progress.total}`:null].filter(Boolean).join(' · ')}</span></div>
         </button>)}</div>:<div className="video-empty"><strong>Your videos will appear here</strong></div>)
       :shown==='empty'?<div className="video-empty"><strong>Nothing made yet</strong></div>
-      :shown==='analysis'?<AnalysisPanel api={api} view={view} tools={tools} editable={editable} onInstall={()=>void act(()=>api('/api/director/audio-tools/install',json({})).then(()=>setTools(t=>t&&{...t,installing:true})))}
+      :shown==='analysis'?<AnalysisPanel api={api} view={view} editable={editable}
           onSpeakers={(body:SpeakersBody)=>put('/speakers',body).catch(e=>setError((e as Error).message))}
           onSections={(sections:Section[])=>put('/sections',{sections}).catch(e=>setError((e as Error).message))}
           onSpeakerMap={(speaker,character)=>put('/cast',{characters:[],speaker_map:{[speaker]:character}}).catch(e=>setError((e as Error).message))}/>

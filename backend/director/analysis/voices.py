@@ -28,7 +28,7 @@ TEXT_SYSTEM = TRAITS_SYSTEM.replace('You listen to short clips of the speakers o
                                     'each voice from the words, the content and how people address each other.') + \
     ' Without audio every confidence is at most 0.5.'
 
-LISTEN_SYSTEM = """You listen to the vocal stem of a song and the numbered list of its sung lines with their times.
+LISTEN_SYSTEM = """You listen to a song and the numbered list of its sung lines with their times.
 For every line say who sings it: voice is lead (one lead voice), choir (a group or backing voices) or both; give the
 singer_gender of the lead (male, female or unknown) and a confidence from 0 to 1. Also give lead_singers, the number
 of different lead voices in the whole song. Answer with JSON only."""
@@ -99,16 +99,16 @@ def traits(llm, clips: list[dict], speakers: dict, brief: str, song: bool) -> tu
     return answer, result, True
 
 
-def listen_song_lines(llm, vocals: Path, line_list: list[dict], work_dir: Path, ffmpeg: str | None = None) -> dict | None:
-    """The listening pass over the whole vocal stem (3-minute MP3 pieces) and the numbered lines:
+def listen_song_lines(llm, song: Path, line_list: list[dict], work_dir: Path, ffmpeg: str | None = None) -> dict | None:
+    """The listening pass over the whole song (3-minute MP3 pieces) and the numbered lines:
     {lead_singers, lines: [{line, voice, singer_gender, confidence}]}. None when no model takes audio."""
     if not line_list:
         return None
-    total = duration(vocals)
+    total = duration(song)
     pieces, start = [], 0.0
     while start < total - 0.05:
         length = min(LISTEN_PIECE, total - start)
-        path = to_mp3(vocals, Path(work_dir) / f'vocals_{len(pieces) + 1}.mp3', start, length, ffmpeg=ffmpeg)
+        path = to_mp3(song, Path(work_dir) / f'song_{len(pieces) + 1}.mp3', start, length, ffmpeg=ffmpeg)
         pieces.append(Attachment('audio', 'audio/mpeg', path.read_bytes(),
                                  f'Part {len(pieces) + 1} = {_clock(start)} to {_clock(start + length)}'))
         start += length

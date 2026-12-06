@@ -15,17 +15,10 @@ from ..llm_client import LlmClient
 from ..schemas import STEP_NAMES  # noqa: F401  (re-exported: the manifest keys in graph order)
 
 
-class StemsRunner(Protocol):
-    """Voice and music separation: the audio-stems queue kind in production, fixture WAVs in tests."""
-    def separate(self, source: Path, out_dir: Path, cache_key: str) -> str: ...   # job id
-    def status(self, job_id: str) -> dict: ...    # the job (public_job shape): status, message, output_path stays out
-
-
 @dataclass
 class Ctx:
     llm: LlmClient
     jobs: JobApi
-    stems: StemsRunner
     ffmpeg: str = 'ffmpeg'
     clock: Callable[[], float] = time.time
     log: Callable[[dict], None] = lambda event: None            # one events.jsonl line

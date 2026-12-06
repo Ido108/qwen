@@ -15,9 +15,9 @@ SCHEMA_VERSION = 1
 
 ProjectState = Literal['draft', 'running', 'waiting', 'blocked', 'paused', 'done', 'failed', 'cancelled']
 Gate = Literal['review_cast', 'design_pick', 'approve_render']
-BlockedReason = Literal['connect_llm', 'elevenlabs_key', 'audio_tools', 'disk_space', 'app_rendering_cloud']
+BlockedReason = Literal['connect_llm', 'elevenlabs_key', 'disk_space', 'app_rendering_cloud']
 StepStatus = Literal['pending', 'running', 'done', 'failed', 'skipped']
-StepName = Literal['ingest', 'stems', 'transcribe', 'diarize', 'beats', 'voice_traits', 'duet', 'script_write',
+StepName = Literal['ingest', 'transcribe', 'diarize', 'beats', 'voice_traits', 'duet', 'script_write',
                    'voice_cast', 'tts', 'refs_analysis', 'classify', 'structure', 'cast', 'design', 'grid', 'coverage',
                    'timing', 'story', 'write', 'validate', 'fix', 'compose', 'render', 'qa', 'redo', 'assemble',
                    'captions', 'deliver']
@@ -53,8 +53,8 @@ PartState = Literal['waiting', 'queued', 'rendering', 'checking', 'passed', 'red
                     'cancelled', 'filler']
 FinalState = Literal['none', 'building', 'ready', 'outdated']
 ElevenLabsSource = Literal['own', 'moise']
-# A part's audio guide: mix | music | vocals | silence | speaker:<S> (design 10.6).
-AUDIO_SOURCE_PATTERN = r'^(mix|music|vocals|silence|speaker:S\d+)$'
+# A part's audio guide: mix | music | silence | speaker:<S> (design 10.6, no_stems.md).
+AUDIO_SOURCE_PATTERN = r'^(mix|music|silence|speaker:S\d+)$'
 SETUP_CODE_PATTERN = r'^(A|C\d+|D\d+|E|I\d+|X|P|R|N)$'
 PROJECT_ID_PATTERN = r'^d\d{8}-\d{6}-[0-9a-f]{6}$'
 
@@ -177,7 +177,7 @@ class Chunk(_Model):
 
 class Words(_Model):
     engine: str = 'scribe_v3'
-    source: Literal['vocals', 'mix', 'tts'] = 'vocals'
+    source: Literal['mix', 'tts'] = 'mix'
     language: str | None = None
     duration: float
     squeeze_repaired: bool = False
@@ -212,15 +212,9 @@ class SongLine(_Model):
     start: float
     end: float
     voice: Voice
-    ratio: float | None = None
     n_words: int = 0
-    method: Literal['mid_side', 'listen'] = 'mid_side'
+    method: Literal['words', 'listen'] = 'words'
     singer: str | None = None
-
-
-class Span(_Model):
-    start: float
-    end: float
 
 
 class MergeSuggestion(_Model):
@@ -239,7 +233,6 @@ class Speakers(_Model):
     speakers: list[Speaker] = Field(default_factory=list)
     cut_candidates: list[CutCandidate] = Field(default_factory=list)
     song_lines: list[SongLine] = Field(default_factory=list)
-    wordless_voice: list[Span] = Field(default_factory=list)
     suggestions: SpeakerSuggestions = Field(default_factory=SpeakerSuggestions)
 
 
@@ -953,21 +946,6 @@ class DirectorSettings(_Model):
     elevenlabs_saved: bool = False
     elevenlabs_source: ElevenLabsSource = 'own'     # lead decision 3: the own key first, the Moise relay opt-in
     moise_available: bool = False
-
-
-class AudioToolsProgress(_Model):
-    stage: str
-    done_bytes: int = 0
-    total_bytes: int = 0
-
-
-class AudioTools(_Model):
-    ready: bool = False
-    python: str | None = None
-    install_bytes: int = 0
-    installing: bool = False
-    progress: AudioToolsProgress | None = None
-    error: str | None = None
 
 
 class ActivityProject(_Model):

@@ -189,6 +189,6 @@ def dialogue(turns: list[dict], voices: dict[str, str], out: Path, work: Path, f
         ids.setdefault(w['speaker'], f'S{len(ids) + 1}')
     turn_list = make_turns(words, ids)
     speakers = {'turns': turn_list, 'speakers': speakers_summary(turn_list, ids),
-                'cut_candidates': cut_candidates(words), 'song_lines': [], 'wordless_voice': [],
+                'cut_candidates': cut_candidates(words), 'song_lines': [],
                 'suggestions': {'speaker_merges': []}}
     return Path(out), words, speakers

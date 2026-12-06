@@ -3,9 +3,9 @@
 
 export type ProjectState='draft'|'running'|'waiting'|'blocked'|'paused'|'done'|'failed'|'cancelled';
 export type Gate='review_cast'|'design_pick'|'approve_render';
-export type BlockedReason='connect_llm'|'elevenlabs_key'|'audio_tools'|'disk_space'|'app_rendering_cloud';
+export type BlockedReason='connect_llm'|'elevenlabs_key'|'disk_space'|'app_rendering_cloud';
 export type StepStatus='pending'|'running'|'done'|'failed'|'skipped';
-export type StepName='ingest'|'stems'|'transcribe'|'diarize'|'beats'|'voice_traits'|'duet'|'script_write'|'voice_cast'|'tts'
+export type StepName='ingest'|'transcribe'|'diarize'|'beats'|'voice_traits'|'duet'|'script_write'|'voice_cast'|'tts'
   |'refs_analysis'|'classify'|'structure'|'cast'|'design'|'grid'|'coverage'|'timing'|'story'|'write'|'validate'|'fix'
   |'compose'|'render'|'qa'|'redo'|'assemble'|'captions'|'deliver';
 export type Format='music_clip'|'podcast_interview'|'dialogue_scene'|'cartoon_scene'|'story_ad';
@@ -22,7 +22,7 @@ export type CharacterKind='user_character'|'real_person'|'cartoon'|'invented'|'n
 export type SectionLabel='intro'|'verse'|'pre_chorus'|'chorus'|'bridge'|'solo'|'instrumental'|'outro'|'segment'|'act';
 export type PartKind='instrumental'|'sung'|'speech'|'silent';
 export type Engine='ref2va'|'t2v';
-/** mix | music | vocals | silence | speaker:S<n> */
+/** mix | music | silence | speaker:S<n> */
 export type AudioSource=string;
 export type TakeStatus='submitting'|'queued'|'running'|'succeeded'|'failed'|'cancelled';
 export type QaClass='off_model'|'off_style'|'child_like'|'text_or_stamps'|'graphic'|'broken'|'line_not_shown'|'wrong_mouth'
@@ -105,8 +105,6 @@ export type RerenderResponse={take:number};
 export type MessageResponse={message:{id:string;at:number}};
 export type EventsResponse={events:Record<string,unknown>[];next:number};
 export type DirectorSettings={elevenlabs_saved:boolean;elevenlabs_source:ElevenLabsSource;moise_available:boolean};
-export type AudioToolsProgress={stage:string;done_bytes:number;total_bytes:number};
-export type AudioTools={ready:boolean;python:string|null;install_bytes:number;installing:boolean;progress:AudioToolsProgress|null;error:string|null};
 export type DirectorActivity={running:number;projects:{id:string;title:string;step:string|null}[]};
 
 /** Request bodies (section 6). Only the keys that are sent count; an explicit null (for example lipsync) clears. */

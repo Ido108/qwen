@@ -292,7 +292,6 @@ function App(){
   function restoreJob(saved:SavedJob){
     // An upscale has no image settings of its own: Use settings loads the image it was made from.
     if(saved.kind==='image-upscale'){const original=saved.request.source_job;if(original)api(`/api/jobs/${original}`).then((job:SavedJob)=>restoreJob(job)).catch(()=>setError('The settings of the original image are not available.'));else setError('The settings of the original image are not available.');return;}
-    if(saved.kind==='audio-stems'){showVideo('director');return;}
     setImageRestoreKey(key=>key+1);
     const restoredImage={...defaults,...saved.request,seed:saved.seed??saved.request.seed??0,randomize_seed:false,steps:saved.actual_steps??(saved.total_steps>0?saved.total_steps:saved.request.steps??null),cfg:resultCfg({cfg:saved.cfg,true_cfg_scale:saved.true_cfg_scale,guidance:saved.guidance})??saved.request.cfg??null};
     // A restored run keeps its exact sampling: the automatic LoRA advice does not overwrite it.
@@ -336,7 +335,7 @@ function App(){
       if(item.kind==='image-lora')setParams(p=>{const selected=compatibleLoras(p.loras,modelState?.models||[],fitting?.family||family);return {...p,...(fitting?{model_id:fitting.id,steps:null,cfg:null,sampler:null,scheduler:null}:{}),loras:selected.some(l=>l.id===item.id)?selected:[...selected,{id:item.id,strength:lora?.default_strength??1}]};});
       else{manualSampling.current.clear();setParams(p=>({...p,model_id:item.id,steps:null,cfg:null,sampler:null,scheduler:null}));}
       setTab('image');window.history.replaceState(null,'','#images');setNotice(item.kind==='image-lora'?`LoRA added${fitting?`, and the model changed to ${fitting.title}, which the LoRA works with`:''}. Its strength is under LoRAs.`:'Model selected.');}
-  function viewJob(saved:SavedJob){if(['training','captioning','audio-stems'].includes(saved.kind||'')){restoreJob(saved);return;}setGalleryView({job:saved,key:Date.now()});setTab('gallery');window.history.replaceState(null,'','#gallery');}
+  function viewJob(saved:SavedJob){if(['training','captioning'].includes(saved.kind||'')){restoreJob(saved);return;}setGalleryView({job:saved,key:Date.now()});setTab('gallery');window.history.replaceState(null,'','#gallery');}
   useEffect(()=>{let alive=true,timer:number; async function connect(){try{
     const [cfg,ex,old]=await Promise.all([api('/api/config'),api('/api/examples'),api('/api/history')]);
     if(!alive)return; token.current=cfg.token; setConfig(cfg);setError('');setModelState(cfg.catalog); setExamples(ex); setHistory(old);setResult(old[0]&&old[0].id!==clearedResult()?old[0]:null);

@@ -65,19 +65,15 @@ def lipsync_plan(parts: list[GridPart], cast: Cast, option: str, default: str, m
     return plan
 
 
-def audio_source(part: GridPart, lipsync: tuple[str, str] | None, music: bool, has_music_stem: bool,
-                 no_audio_model: bool = False) -> str:
-    """10.6. A project without audio in voice_mode model has no guide at all (the render step sends none); 'silence'
-    keeps the field valid."""
+def audio_source(lipsync: tuple[str, str] | None, music: bool, no_audio_model: bool = False) -> str:
+    """10.6 (no_stems.md): the lip-sync speaker's own lines (`speaker:<S>`); else the music between the voices in a song
+    and silence in speech. A project without audio in voice_mode model has no guide at all (the render step sends
+    none); 'silence' keeps the field valid."""
     if no_audio_model:
         return 'silence'
-    if music:
-        if lipsync:
-            return 'mix'
-        return 'music' if has_music_stem else 'mix'
     if lipsync:
         return f'speaker:{lipsync[1]}'
-    return 'music' if has_music_stem else 'silence'
+    return 'music' if music else 'silence'
 
 
 def engine_for(cast_ids: list[str], cast: Cast) -> str:

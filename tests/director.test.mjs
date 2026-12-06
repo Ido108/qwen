@@ -100,8 +100,8 @@ test('page states: every row of the 15.2 table as a pure function of the Project
   assert.deepEqual(row(view({state:'running',activity:{step:'assemble',text:'',started_at:0}})),['running_assemble','video',null,true]);
   assert.deepEqual(row(view({state:'done',activity:null})),['done','video','Build again',false]);
   assert.deepEqual(row(view({state:'paused',activity:null,steps:steps([['transcribe','done'],['write','pending']])})),['paused','plan','Continue',false]);
-  const blocked=ds.pageState(view({state:'blocked',activity:null,blocked:{reason:'audio_tools',message:null}}),true);
-  assert.deepEqual([blocked.key,blocked.main.label,blocked.banner],['blocked','Install voice separation','Voice separation is not installed.']);
+  const blocked=ds.pageState(view({state:'blocked',activity:null,blocked:{reason:'elevenlabs_key',message:null}}),true);
+  assert.deepEqual([blocked.key,blocked.main.label,blocked.banner],['blocked','Add the ElevenLabs key','Add your ElevenLabs key so the words can be read.']);
   const failed=ds.pageState(view({state:'failed',activity:null,steps:steps([['transcribe','failed','The words could not be read.']])}),true);
   assert.deepEqual([failed.key,failed.panel,failed.main.label,failed.banner],['failed','analysis','Try again','The words could not be read.']);
 });
@@ -115,7 +115,7 @@ test('Build again is enabled only after a change to the finished video',()=>{
 });
 
 test('every blocked reason has its plain words and the one action that unblocks it',()=>{
-  for(const reason of ['connect_llm','elevenlabs_key','audio_tools','disk_space','app_rendering_cloud']){
+  for(const reason of ['connect_llm','elevenlabs_key','disk_space','app_rendering_cloud']){
     const s=ds.pageState(view({state:'blocked',activity:null,blocked:{reason,message:null}}),true);
     assert.equal(s.main.label,ds.BLOCKED[reason].action);
     assert.ok(s.banner);
@@ -140,8 +140,6 @@ test('the render estimate and the time labels',()=>{
   assert.equal(ds.partsText([3]),'part 3');
   assert.equal(ds.partsText([4,2,3]),'parts 2 to 4');
   assert.equal(ds.partsText([1,3,5]),'parts 1, 3 and 5');
-  assert.equal(ds.sizeText(3.2e9),'3.2 GB');
-  assert.equal(ds.sizeText(40e6),'40 MB');
 });
 
 test('Use anyway only for a needs_you part whose take has only soft problems',()=>{
@@ -161,13 +159,6 @@ test('shot texts split and join back to the same writer prompt, and tokens show 
   const names={C1:'Kai'};
   assert.equal(ds.namesToTokens(ds.tokensToNames(prompt,names),names),prompt);
   assert.match(ds.tokensToNames(prompt,names),/\{Kai\} walks/);
-});
-
-test('restoreJob and viewJob open the Director page for an audio-stems job',()=>{
-  const main=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
-  const body=name=>main.slice(main.indexOf(`function ${name}(`),main.indexOf('\n',main.indexOf(`function ${name}(`)+400));
-  assert.match(main,/function restoreJob\(saved:SavedJob\)\{[\s\S]*?if\(saved\.kind==='audio-stems'\)\{showVideo\('director'\);return;\}/);
-  assert.match(body('viewJob'),/'audio-stems'\]\.includes\(saved\.kind\|\|''\)\)\{restoreJob\(saved\)/);
 });
 
 test('the preview and final players are reloaded only when their picture can change, not on every revision',()=>{

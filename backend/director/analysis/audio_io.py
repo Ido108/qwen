@@ -134,8 +134,9 @@ def write_wav(path: Path, samples: np.ndarray, sr: int) -> Path:
 
 def gate_speakers(piece: Path, spans: list[tuple[float, float]], db: float = -30, fade: float = 0.03,
                   dst: Path | None = None) -> Path:
-    """The piece with every span (the other speakers' words, seconds from the piece start) lowered by `db`.
-    The level ramps over `fade` seconds inside each span, so the own words outside the spans stay untouched."""
+    """The piece with every span (seconds from the piece start) lowered by `db`. The level ramps over `fade` seconds
+    inside each span, so the sound outside the spans stays untouched; a span that reaches the start or the end of the
+    piece is low right to that edge."""
     samples, sr = read_wav(piece)
     gain = np.ones(len(samples), np.float32)
     low = 10 ** (db / 20)
@@ -148,8 +149,10 @@ def gate_speakers(piece: Path, spans: list[tuple[float, float]], db: float = -30
         envelope = np.full(b - a, low, np.float32)
         if n:
             ramp = np.linspace(1.0, low, n + 1, dtype=np.float32)[1:]
-            envelope[:n] = ramp
-            envelope[-n:] = ramp[::-1]
+            if a > 0:
+                envelope[:n] = ramp
+            if b < len(samples):
+                envelope[-n:] = ramp[::-1]
         gain[a:b] = np.minimum(gain[a:b], envelope)
     out = Path(dst) if dst else Path(piece).with_name(Path(piece).stem + '_gated.wav')
     return write_wav(out, samples * gain[:, None], sr)

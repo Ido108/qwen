@@ -76,7 +76,7 @@ class CodeCheckTests(RenderCase):
 class VisionTests(RenderCase):
     def run_checks(self, p, judge):
         llm = FakeLlm(handler=judge)
-        ctx = Ctx(llm=llm, jobs=self.jobs, stems=None, log=self.events.append, clock=lambda: self.jobs.now)
+        ctx = Ctx(llm=llm, jobs=self.jobs, log=self.events.append, clock=lambda: self.jobs.now)
         render.STEP.run(p, ctx)
         qa_step.STEP.run(p, ctx)
         return llm
@@ -142,7 +142,7 @@ class RedoTests(RenderCase):
         return indexes
 
     def run_all(self, p, judge):
-        ctx = Ctx(llm=FakeLlm(handler=judge), jobs=self.jobs, stems=None, log=self.events.append,
+        ctx = Ctx(llm=FakeLlm(handler=judge), jobs=self.jobs, log=self.events.append,
                   clock=lambda: self.jobs.now)
         with patch.object(redo, 'rewrite', self.fix):
             for step in (render.STEP, qa_step.STEP, redo.STEP):
@@ -210,7 +210,7 @@ class RedoTests(RenderCase):
         p = self.project([{'keep': 52}])
         self.jobs.inject = ['frozen']
         llm = FakeLlm(handler=Judge())
-        ctx = Ctx(llm=llm, jobs=self.jobs, stems=None, log=self.events.append, clock=lambda: self.jobs.now)
+        ctx = Ctx(llm=llm, jobs=self.jobs, log=self.events.append, clock=lambda: self.jobs.now)
         render.STEP.run(p, ctx)
         qa_step.STEP.run(p, ctx)
         self.assertEqual(len(llm.calls('hard_check')), 1)
@@ -243,7 +243,7 @@ class RedoTests(RenderCase):
 
     def test_a_part_ido_cancelled_is_skipped_by_every_redo(self):
         p = self.project([{'keep': 52}, {'keep': 52}])
-        ctx = Ctx(llm=FakeLlm(handler=Judge({0: lambda step, n: SOFT})), jobs=self.jobs, stems=None,
+        ctx = Ctx(llm=FakeLlm(handler=Judge({0: lambda step, n: SOFT})), jobs=self.jobs,
                   clock=lambda: self.jobs.now)
         submit.submit_wave(p, ctx)
         self.jobs.cancel_by_user(self.history(p, 1)[0]['job_id'])

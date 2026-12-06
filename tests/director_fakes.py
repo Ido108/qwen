@@ -1,7 +1,7 @@
 """Stand-ins for the Director tests (design 18.1): no GPU, no network.
 
 FakeLlm answers by (step, call index) from a dict, a callable or fixture files; FakeJobApi keeps uploads and jobs in
-memory and checks payloads with the real request models; FakeStems returns fixture WAVs.
+memory and checks payloads with the real request models.
 FakeJobApi(videos=True) writes a synthetic MP4 for every succeeded video job (exact frames, hard cuts where the prompt
 plans its shots) and can inject failures; FakeProject and write_render_project give the render package a project
 folder without the orchestrator.
@@ -10,7 +10,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 import uuid
 from pathlib import Path
@@ -207,42 +206,6 @@ class FakeJobApi:
                 if self.jobs[i]['kind'] == kind and self.jobs[i]['status'] == 'succeeded'][:100]
 
 
-class FakeStems:
-    """StemsRunner: copies fixture WAVs (vocals.wav, music.wav) into out_dir, at once or on tick()."""
-
-    def __init__(self, vocals: Path, music: Path, instant: bool = True):
-        self.vocals, self.music, self.instant = Path(vocals), Path(music), instant
-        self.jobs: dict[str, dict] = {}
-
-    def separate(self, source: Path, out_dir: Path, cache_key: str) -> str:
-        job_id = uuid.uuid4().hex
-        self.jobs[job_id] = {'id': job_id, 'kind': 'audio-stems', 'status': 'queued', 'out_dir': Path(out_dir),
-                             'cache_key': cache_key, 'source': str(source)}
-        if self.instant:
-            self._finish(job_id)
-        return job_id
-
-    def _finish(self, job_id: str) -> None:
-        job = self.jobs[job_id]
-        job['out_dir'].mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(self.vocals, job['out_dir'] / 'vocals.wav')
-        shutil.copyfile(self.music, job['out_dir'] / 'music.wav')
-        job['status'] = 'succeeded'
-
-    def tick(self) -> None:
-        for job_id, job in self.jobs.items():
-            if job['status'] == 'queued':
-                self._finish(job_id)
-
-    def cancel(self, job_id: str) -> None:
-        if self.jobs[job_id]['status'] == 'queued':
-            self.jobs[job_id]['status'] = 'cancelled'
-
-    def status(self, job_id: str) -> dict:
-        job = self.jobs[job_id]
-        return {'id': job_id, 'kind': 'audio-stems', 'status': job['status'], 'cache_key': job['cache_key']}
-
-
 PALETTE = [(220, 40, 40), (40, 160, 230), (250, 210, 40), (40, 180, 90), (170, 60, 200), (240, 130, 30),
            (30, 60, 140), (230, 230, 230)]
 
@@ -313,7 +276,6 @@ def write_render_project(root: Path, parts: list[dict], options: dict | None = N
     if audio:
         write_wav(p.root / 'audio' / 'source.wav', total / 24, 220.0)
         write_wav(p.root / 'audio' / 'mix44.wav', total / 24, 220.0)
-        write_wav(p.root / 'stems' / 'music.wav', total / 24, 330.0, level=0.1)
     lineup = p.root / 'refs' / 'lineup_test.png'
     lineup.parent.mkdir(parents=True, exist_ok=True)
     Image.new('RGB', (700, 600), (250, 250, 250)).save(lineup)

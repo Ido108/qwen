@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {Api} from '../ModelSettings';
-import type {AudioTools,LineView,ProjectView,Section,SectionLabel,SpeakersBody,Voice} from './directorTypes';
-import {analysisSteps,clock,sizeText} from './directorState';
+import type {LineView,ProjectView,Section,SectionLabel,SpeakersBody,Voice} from './directorTypes';
+import {analysisSteps,clock} from './directorState';
 
 const LABELS:SectionLabel[]=['intro','verse','pre_chorus','chorus','bridge','solo','instrumental','outro','segment','act'];
 const COLORS=['#cfdcfb','#fbe0c2','#d6f0dc','#f3d1e8','#e3dcfb','#d4eef2'];
@@ -23,9 +23,9 @@ function Waveform({api,audio,duration,sections,lines,speakers}:{api:Api;audio:st
   </div>;
 }
 
-export function AnalysisPanel({api,view,tools,editable,onSpeakers,onSections,onSpeakerMap,onInstall}:{
-  api:Api;view:ProjectView;tools:AudioTools|null;editable:boolean;onSpeakers:(body:SpeakersBody)=>Promise<void>;
-  onSections:(sections:Section[])=>Promise<void>;onSpeakerMap:(speaker:string,character:string)=>Promise<void>;onInstall:()=>void;
+export function AnalysisPanel({api,view,editable,onSpeakers,onSections,onSpeakerMap}:{
+  api:Api;view:ProjectView;editable:boolean;onSpeakers:(body:SpeakersBody)=>Promise<void>;
+  onSections:(sections:Section[])=>Promise<void>;onSpeakerMap:(speaker:string,character:string)=>Promise<void>;
 }){
   const analysis=view.analysis;
   const [sections,setSections]=useState<Section[]>(analysis?.structure||[]);
@@ -42,8 +42,6 @@ export function AnalysisPanel({api,view,tools,editable,onSpeakers,onSections,onS
     {view.state==='running'||!analysis?<ul className="dr-substeps">{steps.map(step=><li key={step.label} className={step.state==='waiting'?'dr-waiting':''}>
       {step.state==='done'?<span className="dr-check" aria-hidden="true">✓</span>:step.state==='running'?<span className="vs-spinner" aria-hidden="true"/>:<span aria-hidden="true">·</span>}
       {step.label}{step.state==='done'?<span className="sr-only"> (done)</span>:step.state==='running'?<span className="sr-only"> (running)</span>:null}</li>)}</ul>:null}
-    {view.input.audio&&tools&&!tools.ready?<div className="dr-banner dr-row"><span className="dr-grow">{tools.installing?`Installing voice separation${tools.progress?.total_bytes?`: ${Math.round(tools.progress.done_bytes/tools.progress.total_bytes*100)}%`:''}`:'Voice separation is not installed.'}</span>
-      {!tools.installing?<button type="button" className="button secondary" onClick={onInstall}>Install ({sizeText(tools.install_bytes)})</button>:<span className="vs-spinner" aria-hidden="true"/>}</div>:null}
     {analysis?<>
       <p className="dr-muted">{[analysis.duration?clock(analysis.duration):null,analysis.bpm?`${analysis.bpm.toFixed(1)} bpm`:null,analysis.language].filter(Boolean).join(' · ')}</p>
       {view.input.audio&&analysis.duration?<Waveform api={api} audio={view.input.audio.upload_id} duration={analysis.duration} sections={analysis.structure} lines={analysis.lines} speakers={speakers.map(s=>s.id)}/>:null}

@@ -8,7 +8,7 @@ import numpy as np
 from backend.director import schemas
 from backend.director.steps.base import Ctx, canonical_json, input_hash, sha256_file
 from backend.llm.api import LlmError, TextRequest, call_json, call_text_model
-from tests.director_fakes import FIXTURES, FakeJobApi, FakeLlm, FakeStems
+from tests.director_fakes import FIXTURES, FakeJobApi, FakeLlm
 
 _spec = importlib.util.spec_from_file_location('synth_audio', FIXTURES / 'synth_audio.py')
 synth_audio = importlib.util.module_from_spec(_spec)
@@ -163,7 +163,7 @@ class StepContractTests(unittest.TestCase):
             path = Path(folder) / 'x.bin'
             path.write_bytes(b'abc')
             self.assertEqual(sha256_file(path), 'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
-        ctx = Ctx(llm=FakeLlm(), jobs=FakeJobApi(Path('.')), stems=None)
+        ctx = Ctx(llm=FakeLlm(), jobs=FakeJobApi(Path('.')))
         self.assertFalse(ctx.cancelled())
         self.assertIsNone(ctx.log({'type': 'x'}))
 
@@ -227,38 +227,23 @@ class FakesTests(unittest.TestCase):
             self.assertEqual(api.job(other)['status'], 'cancelled')
             self.assertEqual(api.cancelled, [])
 
-    def test_fake_stems_copies_fixture_wavs(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            vocals, music = root / 'v.wav', root / 'm.wav'
-            synth_audio.write_wav(vocals, np.zeros(100, np.float32), 16000)
-            synth_audio.write_wav(music, np.zeros(100, np.float32), 16000)
-            stems = FakeStems(vocals, music, instant=False)
-            job_id = stems.separate(root / 'song.wav', root / 'out', 'upload_0_1000')
-            self.assertEqual(stems.status(job_id)['status'], 'queued')
-            stems.tick()
-            self.assertEqual(stems.status(job_id)['status'], 'succeeded')
-            self.assertTrue((root / 'out' / 'vocals.wav').is_file())
-
 
 class SyntheticAudioTests(unittest.TestCase):
-    def test_lengths_and_the_lead_choir_side_ratio(self):
+    def test_lengths_and_gaps(self):
         self.assertEqual(len(synth_audio.click_track(125.145, 10.0)), 220500)
         speech = synth_audio.speech_bursts(synth_audio.SPEECH, 15.0)
         self.assertEqual(float(np.abs(speech[int(3.3 * 16000):int(3.5 * 16000)]).max()), 0.0)
-        stereo = synth_audio.lead_choir_stereo(synth_audio.LEAD, synth_audio.CHOIR, 10.0)
-        rms = lambda x: float(np.sqrt(np.mean(x ** 2))) + 1e-9
-        def ratio(start, end):
-            piece = stereo[int(start * 44100):int(end * 44100)]
-            return rms((piece[:, 0] - piece[:, 1]) / 2) / rms((piece[:, 0] + piece[:, 1]) / 2)
-        self.assertLess(ratio(1.2, 2.8), 0.01)
-        self.assertGreater(ratio(3.5, 4.5), 0.33)
+        sung = synth_audio.sung_words([(1.0, 1.4), (2.0, 2.3)], 3.0)
+        self.assertEqual(float(np.abs(sung[int(1.5 * 22050):int(1.9 * 22050)]).max()), 0.0)
+        self.assertGreater(float(np.abs(sung[int(1.1 * 22050):int(1.3 * 22050)]).max()), 0.5)
+        drums = synth_audio.drum_track(120, 2.0, phase=0.25)
+        self.assertEqual(float(np.abs(drums[:int(0.24 * 22050)]).max()), 0.0)
 
     def test_main_writes_every_file_with_its_truth(self):
         with tempfile.TemporaryDirectory() as folder:
             truth = synth_audio.main(Path(folder))
             self.assertEqual(sorted(truth['clicks']), sorted(f'click_{b}.wav' for b in synth_audio.BPMS))
-            for name in [*truth['clicks'], 'speech.wav', 'lead_choir.wav', 'truth.json']:
+            for name in [*truth['clicks'], 'speech.wav', 'truth.json']:
                 self.assertTrue((Path(folder) / name).is_file(), name)
 
 

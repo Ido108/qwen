@@ -166,7 +166,7 @@ class PlanStepsTests(unittest.TestCase):
         store.save(self.p, 'analysis/speakers.json', speakers)
 
     def ctx(self, llm, **extra):
-        ctx = Ctx(llm=llm, jobs=self.jobs, stems=None, log=self.events.append, **extra)
+        ctx = Ctx(llm=llm, jobs=self.jobs, log=self.events.append, **extra)
         ctx.sleep = lambda seconds: self.jobs.tick()
         return ctx
 
@@ -246,6 +246,7 @@ class PlanStepsTests(unittest.TestCase):
         self.assertIn('the prompt does not end with the fixed ending sentence', fix_items[0]['problems'])
         script = self.assert_valid_script()
         self.assertTrue(all(p.lipsync is None for p in script.parts))
+        self.assertTrue(all(p.audio_source == 'music' for p in script.parts))      # voices lowered, mouths closed
         self.assertEqual(script.style.ending, REALISTIC)
         with_kai = [p for p in script.parts if 'C1' in p.cast]
         self.assertTrue(with_kai)
@@ -491,6 +492,17 @@ class PlanStepsTests(unittest.TestCase):
         self.assertEqual(sum(1 for v in plan.values() if v), 1)              # at most a third of the sung parts
         self.project('music_clip', brief='a party at the beach')
         self.assertFalse(any(plan_lipsync(self.p, Grid(parts=parts), cast_file).values()))
+
+
+
+class AudioSourceTests(unittest.TestCase):
+    def test_every_situation(self):
+        from backend.director.plan.parts import audio_source
+        self.assertEqual(audio_source(('C1', 'S1'), music=True), 'speaker:S1')        # a lead or duet singer
+        self.assertEqual(audio_source(None, music=True), 'music')                     # sung without lip sync, instrumental
+        self.assertEqual(audio_source(('C2', 'S2'), music=False), 'speaker:S2')       # speech or a TTS line
+        self.assertEqual(audio_source(None, music=False), 'silence')                  # listener, two-shot, insert
+        self.assertEqual(audio_source(('C1', 'S1'), music=False, no_audio_model=True), 'silence')   # no guide is sent
 
 
 if __name__ == '__main__':

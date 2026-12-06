@@ -240,33 +240,24 @@ class TranscribeStepTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def project(self, fmt, stems=None, vocals=True, **fields):
+    def project(self, fmt, **fields):
         folder = make_project(self.root / fmt, audio={'upload_id': 'b' * 32 + '.mp3'}, format=fmt, **fields)
         wav(folder / 'audio' / 'source.wav', stereo=True)
-        if vocals:
-            wav(folder / 'stems' / 'vocals.wav', stereo=True)
-        (folder / 'stems').mkdir(exist_ok=True)
-        (folder / 'stems' / 'stems.json').write_text(json.dumps(stems or {}), encoding='utf-8')
         return folder
 
-    def test_song_runs_on_vocals_and_mix_and_keeps_the_more_plausible(self):
+    def test_song_runs_once_on_the_full_mix(self):
         folder = self.project('music_clip')
-        few = scribe_answer([('la', 0.5, 0.9)])
-        many = scribe_answer([('la', 0.5, 0.9), ('li', 1.0, 1.3), ('lo', 3.0, 3.3)])
-        with own_key(), http(Router([('POST', '/speech-to-text', by_file({'vocals.wav': few, 'source.wav': many}))])) as router:
+        answer = scribe_answer([('la', 0.5, 0.9), ('li', 1.0, 1.3), ('lo', 3.0, 3.3)])
+        with own_key(), http(Router([('POST', '/speech-to-text', by_file({'source.wav': answer}))])) as router:
             TRANSCRIBE.run(folder, make_ctx(folder))
-        self.assertEqual([form(r)['diarize'] for r in router.requests], ['false', 'false'])
+        self.assertEqual([form(r)['diarize'] for r in router.requests], ['false'])
         words = Words.model_validate(read(folder, 'analysis/words.json'))
         self.assertEqual(words.source, 'mix')
         self.assertEqual(len(words.words), 3)
         self.assertEqual(words.engine, 'scribe_v3')
-        same = scribe_answer([('la', 0.5, 0.9)])
-        with own_key(), http(Router([('POST', '/speech-to-text', same)])):
-            TRANSCRIBE.run(folder, make_ctx(folder))
-        self.assertEqual(read(folder, 'analysis/words.json')['source'], 'vocals')        # a tie goes to the vocals
 
-    def test_speech_runs_once_with_diarize_on_the_mix_without_a_music_bed(self):
-        folder = self.project('podcast_interview', stems={'music_bed': False})
+    def test_speech_runs_once_with_diarize_on_the_full_mix(self):
+        folder = self.project('podcast_interview')
         with own_key(), http(Router([('POST', '/speech-to-text', scribe_answer(WORDS))])) as router:
             outputs = TRANSCRIBE.run(folder, make_ctx(folder))
         self.assertEqual(list(outputs), ['analysis/words.json'])
@@ -276,13 +267,14 @@ class TranscribeStepTests(unittest.TestCase):
         words = read(folder, 'analysis/words.json')
         self.assertEqual([w['i'] for w in words['words']], [0, 1, 2, 3])
         self.assertEqual(words['chunks'], [{'start': 0.0, 'end': 4.0}])
-        folder = self.project('dialogue_scene', stems={'music_bed': True})
+        folder = self.project('dialogue_scene')
         with own_key(), http(Router([('POST', '/speech-to-text', scribe_answer(WORDS))])) as router:
             TRANSCRIBE.run(folder, make_ctx(folder))
-        self.assertIn(b'filename="vocals.wav"', router.requests[0].read())
+        self.assertEqual(len(router.requests), 1)
+        self.assertIn(b'filename="source.wav"', router.requests[0].read())
 
     def test_squeezed_answer_is_transcribed_again_in_chunks(self):
-        folder = self.project('podcast_interview', vocals=False)
+        folder = self.project('podcast_interview')
         crammed = scribe_answer([('w', 0.5 + k * 0.05, 0.53 + k * 0.05) for k in range(12)])
         events = []
         chunk_answers = [scribe_answer([('a', 0.5, 0.9)]), scribe_answer([('b', 1.0, 1.5)])]
@@ -297,7 +289,7 @@ class TranscribeStepTests(unittest.TestCase):
         self.assertTrue(events)
 
     def test_exact_words_are_aligned(self):
-        folder = self.project('podcast_interview', vocals=False, exact_words={'kind': 'script', 'value': 'Hello there. Hi'})
+        folder = self.project('podcast_interview', exact_words={'kind': 'script', 'value': 'Hello there. Hi'})
         router = Router([('POST', '/speech-to-text', scribe_answer(WORDS)),
                          ('POST', '/forced-alignment', httpx.Response(200, json={'words': [
                              {'text': 'Hello', 'start': 0.5, 'end': 0.9}, {'text': 'there.', 'start': 1.0, 'end': 1.4},
@@ -309,7 +301,7 @@ class TranscribeStepTests(unittest.TestCase):
         self.assertEqual([w['spoken'] for w in words['words']], ['Hello', 'there.', None, 'Hi'])
 
     def test_brief_states_the_speakers_and_its_language_is_asked_again(self):
-        folder = self.project('podcast_interview', stems={'music_bed': False}, brief='שיחה בין שני דוברים על מוזיקה')
+        folder = self.project('podcast_interview', brief='שיחה בין שני דוברים על מוזיקה')
         events = []
         router = Router([('POST', '/speech-to-text', [scribe_answer(WORDS, language='eng'),
                                                       scribe_answer(WORDS, language='heb')])])
@@ -320,14 +312,14 @@ class TranscribeStepTests(unittest.TestCase):
         self.assertEqual([f.get('language_code') for f in sent], [None, 'he'])
         self.assertEqual(read(folder, 'analysis/words.json')['language'], 'heb')
         self.assertTrue(events)
-        folder = self.project('dialogue_scene', stems={'music_bed': False}, brief='שיחה קצרה')
+        folder = self.project('dialogue_scene', brief='שיחה קצרה')
         with own_key(), http(Router([('POST', '/speech-to-text', scribe_answer(WORDS, language='heb'))])) as router:
             TRANSCRIBE.run(folder, make_ctx(folder))
         self.assertEqual(len(router.requests), 1)                   # the right language: asked once
         self.assertNotIn('num_speakers', form(router.requests[0]))
 
     def test_squeeze_repair_keeps_the_language_of_the_retry(self):
-        folder = self.project('podcast_interview', stems={'music_bed': False}, brief='שיחה בין שני דוברים')
+        folder = self.project('podcast_interview', brief='שיחה בין שני דוברים')
         crammed = [('w', 0.5 + k * 0.05, 0.53 + k * 0.05) for k in range(12)]
         router = Router([('POST', '/speech-to-text', [scribe_answer(crammed, language='eng'),
                                                       scribe_answer(crammed, language='heb'),
@@ -367,11 +359,11 @@ class TranscribeStepTests(unittest.TestCase):
 
 
 LINES = [  # lead lines 1 and 3 by one voice, 2 and 4 by another, 5 is the choir
-    {'start': 1.0, 'end': 2.0, 'voice': 'lead', 'ratio': 0.0, 'n_words': 2, 'method': 'mid_side', 'singer': None},
-    {'start': 3.0, 'end': 4.0, 'voice': 'lead', 'ratio': 0.0, 'n_words': 2, 'method': 'mid_side', 'singer': None},
-    {'start': 5.0, 'end': 6.0, 'voice': 'lead', 'ratio': 0.0, 'n_words': 2, 'method': 'mid_side', 'singer': None},
-    {'start': 7.0, 'end': 8.0, 'voice': 'lead', 'ratio': 0.0, 'n_words': 2, 'method': 'mid_side', 'singer': None},
-    {'start': 9.0, 'end': 10.0, 'voice': 'choir', 'ratio': 0.9, 'n_words': 2, 'method': 'mid_side', 'singer': None}]
+    {'start': 1.0, 'end': 2.0, 'voice': 'lead', 'n_words': 2, 'method': 'words', 'singer': None},
+    {'start': 3.0, 'end': 4.0, 'voice': 'lead', 'n_words': 2, 'method': 'words', 'singer': None},
+    {'start': 5.0, 'end': 6.0, 'voice': 'lead', 'n_words': 2, 'method': 'words', 'singer': None},
+    {'start': 7.0, 'end': 8.0, 'voice': 'lead', 'n_words': 2, 'method': 'words', 'singer': None},
+    {'start': 9.0, 'end': 10.0, 'voice': 'choir', 'n_words': 2, 'method': 'listen', 'singer': None}]
 HEARD = [{'line': n, 'voice': 'lead', 'singer_gender': g, 'confidence': 0.9}
          for n, g in ((1, 'male'), (2, 'female'), (3, 'male'), (4, 'female'))]
 
@@ -387,14 +379,12 @@ class DuetTests(unittest.TestCase):
     def project(self, name, brief='', lead_singers=1, heard=HEARD, references=()):
         folder = make_project(self.root / name, audio={'upload_id': 'c' * 32 + '.mp3'}, format='music_clip',
                               brief=brief, references=list(references))
-        wav(folder / 'stems' / 'vocals.wav', 11.0, stereo=True)
         wav(folder / 'audio' / 'source.wav', 11.0, stereo=True)
-        (folder / 'stems' / 'stems.json').write_text('{"song_like": true}', encoding='utf-8')
         (folder / 'analysis').mkdir()
         (folder / 'analysis' / 'speakers.json').write_text(json.dumps({'song_lines': LINES, 'turns': [], 'speakers': []}),
                                                          encoding='utf-8')
         (folder / 'analysis' / 'song_listen.json').write_text(json.dumps(
-            {'mid_side_usable': True, 'lead_singers': lead_singers, 'lines': heard}), encoding='utf-8')
+            {'lead_singers': lead_singers, 'lines': heard}), encoding='utf-8')
         return folder
 
     def test_applies_only_with_two_singers(self):
@@ -413,7 +403,7 @@ class DuetTests(unittest.TestCase):
             words += [('la', start + 0.1, start + 0.4, speaker), ('la', start + 0.5, start + 0.9, speaker)]
         return scribe_answer(words)
 
-    def test_trusted_split_sends_diarize_on_the_vocals(self):
+    def test_trusted_split_sends_diarize_on_the_full_mix(self):
         folder = self.project('trusted', lead_singers=2)
         router = Router([('POST', '/speech-to-text', self.sung(['speaker_0', 'speaker_1', 'speaker_0', 'speaker_1']))])
         with own_key(), http(router):
@@ -421,7 +411,7 @@ class DuetTests(unittest.TestCase):
         self.assertEqual(list(outputs), ['analysis/singers.json'])
         fields = form(router.requests[0])
         self.assertEqual((fields['diarize'], fields['num_speakers']), ('true', '2'))
-        self.assertIn(b'filename="vocals.wav"', router.requests[0].read())
+        self.assertIn(b'filename="source.wav"', router.requests[0].read())
         singers = read(folder, 'analysis/singers.json')
         self.assertEqual(singers['method'], 'scribe')
         self.assertFalse(singers['check'])

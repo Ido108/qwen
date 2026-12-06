@@ -29,7 +29,6 @@ class Writing:
         self.coverage = load_coverage(p)
         self.story = load_story(p)
         self.lipsync = plan_lipsync(p, self.data.grid, store.load(p, 'plan/cast.json', Cast) or Cast())
-        self.has_music_stem = store.exists(p, 'stems/music.wav')
         self.no_audio_model = self.data.input.audio is None and self.data.input.options.voice_mode == 'model'
         coverage = store.load(p, 'plan/coverage.json') or {}
         self.setups = {s['code']: s for s in coverage.get('setups', [])}
@@ -88,7 +87,7 @@ class Writing:
 
     def script_part(self, index: int, written: dict, previous: ScriptPart | None = None) -> ScriptPart:
         """A written part with the code-owned fields; Ido's part edits win."""
-        part, timing = self.grid_part(index), self.data.timing[index]
+        timing = self.data.timing[index]
         edit = store.edits_of(self.p).parts.get(str(index))
         sent = edit.model_fields_set if edit else set()
         prompt = edit.writer_prompt if 'writer_prompt' in sent and edit.writer_prompt else (
@@ -100,7 +99,7 @@ class Writing:
         if 'cast' in sent and edit.cast is not None:
             cast_ids = list(edit.cast)
         lipsync = self.lipsync.get(index)
-        source = audio_source(part, lipsync, self.music, self.has_music_stem, self.no_audio_model)
+        source = audio_source(lipsync, self.music, self.no_audio_model)
         values = {
             'index': index, 'cast': cast_ids, 'lipsync': lipsync[0] if lipsync else None, 'audio_source': source,
             'shots': timing.shots, 'lipsync_shot': timing.lipsync_shot,

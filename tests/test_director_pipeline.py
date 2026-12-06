@@ -18,7 +18,7 @@ from backend.director.project import Project, project_view
 from backend.director.schemas import CreateProjectBody, STEP_NAMES
 from backend.director.steps.base import Ctx
 from backend.llm.api import LlmError
-from tests.director_fakes import FakeJobApi, FakeLlm, FakeStems
+from tests.director_fakes import FakeJobApi, FakeLlm
 
 
 class Ticker:
@@ -51,15 +51,12 @@ class DirectorCase(unittest.TestCase):
         self.addCleanup(setattr, project_module, 'ROOT', None)
         self.jobs = FakeJobApi(Path(self.folder.name) / 'videos')
         self.llm = FakeLlm()
-        silence = Path(self.folder.name) / 'silence.wav'
-        silence.write_bytes(b'')
-        self.stems = FakeStems(silence, silence)
         self.ticker = Ticker(self.jobs)
         self.addCleanup(self.ticker.close)
         self.stop = threading.Event()
 
     def ctx(self, **changes) -> Ctx:
-        return Ctx(llm=changes.get('llm', self.llm), jobs=self.jobs, stems=self.stems, cancelled=self.stop.is_set)
+        return Ctx(llm=changes.get('llm', self.llm), jobs=self.jobs, cancelled=self.stop.is_set)
 
     def make(self, audio=True, **options) -> Project:
         body = {'title': 'Test song', 'brief': 'a night out', 'options': options}
@@ -233,14 +230,14 @@ class BlockedTests(DirectorCase):
         self.assertEqual(p.step_state('transcribe').attempts, transcribe)
 
     def test_a_step_can_block_with_its_own_reason(self):
-        real = pipeline.STEPS['stems']
-        def needs_tools(p, c):
-            raise pipeline.StepBlocked('audio_tools', 'Voice separation is not installed.')
-        pipeline.STEPS['stems'] = pipeline.StubStep('stems', real.needs, needs_tools, lambda p: True)
-        self.addCleanup(pipeline.STEPS.__setitem__, 'stems', real)
+        real = pipeline.STEPS['transcribe']
+        def needs_key(p, c):
+            raise pipeline.StepBlocked('elevenlabs_key', 'Add your ElevenLabs key.')
+        pipeline.STEPS['transcribe'] = pipeline.StubStep('transcribe', real.needs, needs_key, lambda p: True)
+        self.addCleanup(pipeline.STEPS.__setitem__, 'transcribe', real)
         p = self.make()
         self.assertEqual(pipeline.run(p, self.ctx()), 'blocked')
-        self.assertEqual(p.manifest().blocked.model_dump(), {'reason': 'audio_tools', 'message': 'Voice separation is not installed.'})
+        self.assertEqual(p.manifest().blocked.model_dump(), {'reason': 'elevenlabs_key', 'message': 'Add your ElevenLabs key.'})
 
     def test_llm_errors_map_to_connect_llm_and_others_fail(self):
         self.assertEqual(pipeline.blocked_reason(LlmError('OAUTH_RECONNECT_REQUIRED')), 'connect_llm')

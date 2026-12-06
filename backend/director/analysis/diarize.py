@@ -1,18 +1,12 @@
-"""Who speaks or sings when (design 8.4): turns, cut candidates, speakers, merge suggestions, song lines and the
-mid/side lead vs choir labels of the vocal stem."""
+"""Who speaks or sings when (design 8.4, no_stems.md): turns, cut candidates, speakers, merge suggestions and song
+lines, all from the transcript word times and speaker labels of the full mix."""
 from __future__ import annotations
 import re
-from pathlib import Path
-import numpy as np
-from .audio_io import decode, rms_db
 
 TURN_GAP = 0.6
 CUT_GAP = 0.12
 LINE_GAP = 0.35
 SHORT_SECONDS = 2.0
-SIDE_THRESHOLD = 0.33
-USABLE_RATIO = 0.12
-STEREO_RATE = 22050
 LINE_END = re.compile(r'[.!?,]["\')\]]*$')
 
 
@@ -111,72 +105,14 @@ def lines(words: list[dict]) -> list[dict]:
              'text': ' '.join(w['text'] for w in ws)} for ws in out]
 
 
-def mid_side_labels(stereo: np.ndarray, sr: int, line_list: list[dict]) -> tuple[list[dict], bool]:
-    """Per line: 'none' when the mid level is under the song's floor, 'choir' when side/mid rms > 0.33, else 'lead'.
-    floor = 10th percentile of the line levels - 6 dB, clamped to [-45, -30]. The method is unusable (every voiced
-    line 'lead', the listening pass decides) when the whole-file side/mid ratio is under 0.12 (mono or centered choir)."""
-    mid = (stereo[:, 0] + stereo[:, 1]) / 2
-    side = (stereo[:, 0] - stereo[:, 1]) / 2
-    whole_mid = float(np.sqrt(np.mean(np.square(mid, dtype=np.float64)))) if len(mid) else 0.0
-    whole_side = float(np.sqrt(np.mean(np.square(side, dtype=np.float64)))) if len(side) else 0.0
-    usable = whole_mid > 1e-6 and whole_side / whole_mid >= USABLE_RATIO
-    levels, ratios = [], []
-    for line in line_list:
-        a, b = int(line['start'] * sr), max(int(line['start'] * sr) + 1, int(line['end'] * sr))
-        m, s = mid[a:b], side[a:b]
-        levels.append(rms_db(m))
-        rm = float(np.sqrt(np.mean(np.square(m, dtype=np.float64)))) if len(m) else 0.0
-        rs = float(np.sqrt(np.mean(np.square(s, dtype=np.float64)))) if len(s) else 0.0
-        ratios.append(rs / rm if rm > 1e-6 else 0.0)
-    floor = min(-30.0, max(-45.0, float(np.percentile(levels, 10)) - 6)) if levels else -38.0
-    out = []
-    for line, level, ratio in zip(line_list, levels, ratios):
-        voice = 'none' if level < floor else 'choir' if usable and ratio > SIDE_THRESHOLD else 'lead'
-        out.append({'start': line['start'], 'end': line['end'], 'voice': voice, 'ratio': round(ratio, 3),
-                    'n_words': len(line['words']), 'method': 'mid_side', 'singer': None})
-    return out, usable
+def song_lines(words: list[dict]) -> list[dict]:
+    """Every sung line as `lead` (method `words`) until the listening pass says lead, choir or both."""
+    return [{'start': l['start'], 'end': l['end'], 'voice': 'lead', 'n_words': len(l['words']), 'method': 'words',
+             'singer': None} for l in lines(words)]
 
 
-def song_lines(vocals_wav: Path | None, words: list[dict]) -> tuple[list[dict], bool, list[dict]]:
-    """(song_lines, mid/side usable, wordless_voice). Without a vocal stem every line is 'lead' and unusable."""
-    line_list = lines(words)
-    if not vocals_wav:
-        return ([{'start': l['start'], 'end': l['end'], 'voice': 'lead', 'ratio': None, 'n_words': len(l['words']),
-                  'method': 'mid_side', 'singer': None} for l in line_list], False, [])
-    stereo = decode(vocals_wav, STEREO_RATE, mono=False)
-    labelled, usable = mid_side_labels(stereo, STEREO_RATE, line_list)
-    return labelled, usable, wordless_voice(stereo.mean(axis=1), STEREO_RATE, words, labelled)
-
-
-def wordless_voice(mono: np.ndarray, sr: int, words: list[dict], labelled: list[dict]) -> list[dict]:
-    """0.5 s windows with vocal energy above the song floor and no word in them (noisy; only a hint)."""
-    levels = [rms_db(mono[int(l['start'] * sr):int(l['end'] * sr)]) for l in labelled if l['voice'] != 'none']
-    if not levels:
-        return []
-    floor = min(-30.0, max(-45.0, float(np.percentile(levels, 10)) - 6))
-    busy = [(w['start'], w['end']) for w in words]
-    out: list[dict] = []
-    for a in np.arange(0, len(mono) / sr - 0.5 + 1e-9, 0.5):
-        b = a + 0.5
-        if rms_db(mono[int(a * sr):int(b * sr)]) < floor or any(s < b and e > a for s, e in busy):
-            continue
-        if out and abs(out[-1]['end'] - a) < 1e-6:
-            out[-1]['end'] = round(b, 3)
-        else:
-            out.append({'start': round(float(a), 3), 'end': round(float(b), 3)})
-    return out
-
-
-def merge_listening(labelled: list[dict], listened: dict | None, usable: bool) -> list[dict]:
-    """The listening pass (lines numbered from 1) wins where mid/side is unusable, or where it disagrees with a
-    confidence above 0.7. A line mid/side found silent stays 'none' only when the listening pass does not hear it."""
-    if not listened:
-        return labelled
-    by_line = {item['line']: item for item in listened.get('lines', [])}
-    out = []
-    for n, line in enumerate(labelled, start=1):
-        heard = by_line.get(n)
-        if heard and (not usable or (heard['voice'] != line['voice'] and heard['confidence'] > 0.7)):
-            line = {**line, 'voice': heard['voice'], 'method': 'listen'}
-        out.append(line)
-    return out
+def merge_listening(labelled: list[dict], listened: dict | None) -> list[dict]:
+    """The listening pass (lines numbered from 1) gives the voice of every line it heard."""
+    by_line = {item['line']: item for item in (listened or {}).get('lines', [])}
+    return [{**line, 'voice': by_line[n]['voice'], 'method': 'listen'} if n in by_line else line
+            for n, line in enumerate(labelled, start=1)]

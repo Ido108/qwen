@@ -11,7 +11,7 @@ import httpx
 from backend.director.analysis import scribe
 from backend.director.schemas import Input
 from backend.director.steps.base import Ctx
-from tests.director_fakes import FIXTURES, FakeJobApi, FakeLlm, FakeStems
+from tests.director_fakes import FIXTURES, FakeJobApi, FakeLlm
 
 _spec = importlib.util.spec_from_file_location('synth_audio', FIXTURES / 'synth_audio.py')
 synth = importlib.util.module_from_spec(_spec)
@@ -29,11 +29,9 @@ def make_project(root: Path, **fields) -> Path:
     return folder
 
 
-def make_ctx(folder: Path, llm=None, stems=None, events: list | None = None, cancelled=lambda: False) -> Ctx:
+def make_ctx(folder: Path, llm=None, events: list | None = None, cancelled=lambda: False) -> Ctx:
     log = events.append if events is not None else (lambda event: None)
-    silent = Path(folder) / '_fake_stems'
-    return Ctx(llm=llm or FakeLlm(answers={}), jobs=FakeJobApi(Path(folder) / '_jobs'),
-               stems=stems or FakeStems(silent / 'vocals.wav', silent / 'music.wav'), log=log, cancelled=cancelled)
+    return Ctx(llm=llm or FakeLlm(answers={}), jobs=FakeJobApi(Path(folder) / '_jobs'), log=log, cancelled=cancelled)
 
 
 def form(request: httpx.Request) -> dict[str, str]:

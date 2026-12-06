@@ -8,7 +8,7 @@
  "words": {"min": 30, "max": 190},
  "reference_mode": "part_cast_lineup",
  "lipsync_default": "speakers",
- "audio_guide": {"lipsync": "mix", "sung_no_lipsync": "music", "instrumental": "music", "speech_listener": "music"},
+ "audio_guide": {"lipsync": "speaker", "sung_no_lipsync": "music", "instrumental": "music", "speech_listener": "silence"},
  "limits": {"place_repeat_max": 3, "crowd_parts_max": 8, "sky_shots_max": 6, "silhouettes_max": 5,
             "back_and_forth": [0, 0]},
  "writer_group_size": 13, "critic": true, "checker": true, "style": "realistic"}

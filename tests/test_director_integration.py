@@ -1,6 +1,6 @@
 """Integration test 1 (design 18.2, 19.8 step 4): the whole step graph with the real step modules, FakeLlm,
-FakeJobApi (synthetic MP4s) and FakeStems, on a 30 s music fixture and a 40 s two-speaker speech fixture, to
-final/clean.mp4 with exact frame counts; then the resume and edit tests. No GPU, no network."""
+FakeJobApi (synthetic MP4s), on a 30 s music fixture and a 40 s two-speaker speech fixture (each one full mix, never
+separated), to final/clean.mp4 with exact frame counts; then the resume and edit tests. No GPU, no network."""
 import os
 import tempfile
 from pathlib import Path
@@ -20,13 +20,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 from backend import common
 from backend.director import pipeline, project as project_module
-from backend.director.analysis import refs, stems_runtime
+from backend.director.analysis import refs
 from backend.director.plan import playbooks
 from backend.director.project import Project
-from backend.director.render import estimate, ffmpeg as ff, files, submit, wait
+from backend.director.render import estimate, ffmpeg as ff, files, pieces, submit, wait
 from backend.director.schemas import STEP_NAMES, CreateProjectBody, PartEdit
 from backend.director.steps.base import Ctx
-from tests.director_fakes import FakeJobApi, FakeLlm, FakeStems
+from tests.director_fakes import FakeJobApi, FakeLlm
 from tests.fixtures.director.wp2.helpers import Router, http, own_key, scribe_answer, synth
 from tests.test_director_plan_steps import Writer, data_of
 
@@ -111,7 +111,7 @@ SPEECH_CAST = {'characters': [
 
 
 class Fixture:
-    """One audio upload with its stems, Scribe answer, reference pictures and cast."""
+    """One audio upload (the full mix), its Scribe answer, reference pictures and cast."""
 
     def __init__(self, folder: Path, kind: str):
         self.kind = kind
@@ -121,21 +121,18 @@ class Fixture:
         if kind == 'music':
             self.seconds = MUSIC_SECONDS
             music = synth.click_track(96, MUSIC_SECONDS, phase=0.25, sr=RATE) * 0.6
-            vocals = synth.speech_bursts([(s, e, 190) for s, e in MUSIC_LINES], MUSIC_SECONDS, sr=RATE)[:len(music)]
+            voice = synth.speech_bursts([(s, e, 190) for s, e in MUSIC_LINES], MUSIC_SECONDS, sr=RATE)[:len(music)]
             words = words_in(MUSIC_LINES)
             names = {'Kai': (90, 60, 50)}
             cast = MUSIC_CAST
         else:
             self.seconds = SPEECH_SECONDS
-            vocals = synth.speech_bursts([(s, e, F0[w]) for s, e, w in SPEECH_TURNS], SPEECH_SECONDS, sr=RATE)
-            music = np.zeros_like(vocals)
+            voice = synth.speech_bursts([(s, e, F0[w]) for s, e, w in SPEECH_TURNS], SPEECH_SECONDS, sr=RATE)
+            music = np.zeros_like(voice)
             words = words_in(SPEECH_TURNS)
             names = {'Noa': (60, 90, 160), 'Amit': (150, 70, 60)}
             cast = SPEECH_CAST
-        mix = (music + vocals).astype(np.float32)
-        synth.write_wav(upload, mix, RATE)
-        self.vocals = synth.write_wav(folder / f'{kind}_vocals.wav', vocals.astype(np.float32), RATE)
-        self.music = synth.write_wav(folder / f'{kind}_music.wav', music.astype(np.float32), RATE)
+        synth.write_wav(upload, (music + voice).astype(np.float32), RATE)
         self.scribe = scribe_answer(words)
         self.images = {}
         for n, (name, color) in enumerate(names.items()):
@@ -185,7 +182,6 @@ class IntegrationCase(unittest.TestCase):
                 (submit, 'videos_dir', lambda: self.root / 'videos'),
                 (estimate, 'speed_file', lambda: self.root / '.speed.json'),
                 (wait, 'sleep', lambda seconds: self.jobs.tick()),
-                (stems_runtime, 'python', lambda: Path('demucs-python')),
                 (refs, 'faces', face), (refs, 'embedding', lambda path: None)):
             patcher = patch.object(target, name, value)
             patcher.start()
@@ -212,15 +208,24 @@ class IntegrationCase(unittest.TestCase):
         llm = llm or FakeLlm(handler=Analyst('music_clip' if fixture.kind == 'music' else 'podcast_interview',
                                              fixture.cast))
         self.llm = llm
-        ctx = Ctx(llm=llm, jobs=self.jobs, stems=FakeStems(fixture.vocals, fixture.music),
-                  log=self.events.append, clock=lambda: self.jobs.now, cancelled=cancelled)
+        ctx = Ctx(llm=llm, jobs=self.jobs, log=self.events.append, clock=lambda: self.jobs.now, cancelled=cancelled)
         ctx.sleep = lambda seconds: self.jobs.tick()
         return ctx
 
     def run_pipeline(self, p: Project, fixture: Fixture, **kwargs) -> str:
-        router = Router([('POST', '/v1/speech-to-text', fixture.scribe)])
-        with http(router):
+        self.router = Router([('POST', '/v1/speech-to-text', fixture.scribe)])
+        with http(self.router):
             return pipeline.run(p, self.ctx(fixture, **kwargs))
+
+    def assert_full_mix(self, p: Project) -> None:
+        """Every step used the full mix: one Scribe pass on audio/source.wav, no separated track anywhere."""
+        sent = self.router.calls('/v1/speech-to-text')
+        self.assertTrue(sent)
+        self.assertTrue(all(b'filename="source.wav"' in r.read() for r in sent))
+        self.assertEqual(p.read('analysis/words.json')['source'], 'mix')
+        names = {f.name.lower() for f in p.folder.rglob('*')}
+        self.assertFalse(names & {'stems', 'stems.json', 'vocals.wav', 'music.wav'}, 'a separated track was written')
+        self.assertNotIn('stems', p.manifest().steps)
 
     def takes(self, p: Project) -> dict[int, list[dict]]:
         return {int(k): v for k, v in p.takes().items()}
@@ -260,6 +265,10 @@ class EndToEndTests(IntegrationCase):
         script = p.read('plan/script.json')['parts']
         engines = {part['engine'] for part in script}
         self.assertEqual(engines, {'ref2va', 't2v'})
+        self.assert_full_mix(p)
+        self.assertAlmostEqual(p.read('analysis/beats.json')['bpm'], 96.0, delta=0.1)   # the beat of the full mix
+        for part in script:
+            self.assertEqual(part['audio_source'].split(':')[0], 'speaker' if part['lipsync'] else 'music')
         kinds = {self.jobs.jobs[t['job_id']]['kind'] for h in self.takes(p).values() for t in h}
         self.assertEqual(kinds, {'multi-reference', 'video'})
         self.assertEqual(len(self.jobs.order), len(script), self.take_report(p))   # one take per part
@@ -274,6 +283,19 @@ class EndToEndTests(IntegrationCase):
         lip = [part for part in script if part.get('lipsync')]
         self.assertTrue(lip)
         self.assertTrue(all(part['audio_source'].startswith('speaker:S') for part in lip))
+        self.assert_full_mix(p)
+        turns = p.read('analysis/speakers.json')['turns']
+        grid = {g['index']: g for g in p.read('plan/grid.json')['parts']}
+        from backend.director.schemas import GridPart
+        for part in lip:                          # every word of the other speaker inside the piece is lowered
+            gpart = GridPart.model_validate(grid[part['index']])
+            speaker = part['audio_source'].split(':', 1)[1]
+            low = pieces.lowered_spans(p, gpart, part['audio_source'])
+            start, length = gpart.first_frame / 24, gpart.render / 24
+            for turn in (t for t in turns if t['speaker'] != speaker):
+                a, b = max(0.0, turn['start'] - start), min(length, turn['end'] - start)
+                if b > a:
+                    self.assertTrue(any(s <= a + 1e-3 and b <= e + 1e-3 for s, e in low), (part['index'], turn))
         self.assertEqual(len(self.jobs.order), len(script), self.take_report(p))
 
 

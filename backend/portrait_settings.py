@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 PORTRAIT_KINDS = ('animate', 'lipsync', 'extract-audio', 'face-restore')
-AUDIO_KINDS = {'extract-audio', 'audio-stems'}  # audio-stems: the Director's voice and music separation (not a portrait tool)
+AUDIO_KINDS = {'extract-audio'}
 
 ANIMATION_OPTIONS = {
     'animation_engine', 'perform_mode', 'perform_expression', 'mrfa_checkpoint', 'mrfa_alignment', 'mrfa_relative',

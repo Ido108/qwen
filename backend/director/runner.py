@@ -22,7 +22,7 @@ STOPPING_WAIT = 10.0      # seconds start() waits for a pausing run to finish it
 CTX_FACTORY = None
 
 STEP_TEXT = {
-    'ingest': 'Reading the audio', 'stems': 'Separating voices and music', 'transcribe': 'Reading the words',
+    'ingest': 'Reading the audio', 'transcribe': 'Reading the words',
     'diarize': 'Finding who speaks', 'beats': 'Finding the beat', 'voice_traits': 'Listening to the voices',
     'duet': 'Listening to the singers', 'script_write': 'Writing the script', 'voice_cast': 'Choosing the voices',
     'tts': 'Recording the voices', 'refs_analysis': 'Looking at the pictures', 'classify': 'Reading the piece',
@@ -72,21 +72,13 @@ class _NoJobs:
         return unavailable
 
 
-class _NoStems:
-    def separate(self, *args, **kwargs):
-        raise pipeline.StepBlocked('audio_tools', 'Voice separation is not installed.')
-
-    def status(self, job_id: str) -> dict:
-        return {'id': job_id, 'status': 'failed'}
-
-
 _services: dict | None = None
 _services_lock = threading.Lock()
 
 
 def _fake_services() -> dict:
     """Dev only (QWEN_DIRECTOR_FAKE=1): the test stand-ins, with a ticker that moves the fake jobs along."""
-    from tests.director_fakes import FakeJobApi, FakeLlm, FakeStems
+    from tests.director_fakes import FakeJobApi, FakeLlm
     from .project import root
     jobs = FakeJobApi(root() / '.fake-videos')
     def tick():
@@ -94,12 +86,11 @@ def _fake_services() -> dict:
             time.sleep(float(os.environ.get('QWEN_DIRECTOR_FAKE_TICK', '3')))
             jobs.tick()
     threading.Thread(target=tick, name='director-fake-jobs', daemon=True).start()
-    silent = root() / '.fake-videos' / 'silence.wav'
-    return {'llm': FakeLlm(), 'jobs': jobs, 'stems': FakeStems(silent, silent)}
+    return {'llm': FakeLlm(), 'jobs': jobs}
 
 
 def _production_services() -> dict:
-    services = {'llm': _NoLlm(), 'jobs': _NoJobs(), 'stems': _NoStems()}
+    services = {'llm': _NoLlm(), 'jobs': _NoJobs()}
     from . import llm_client, job_api
     if hasattr(llm_client, 'RealLlmClient'):
         services['llm'] = llm_client.RealLlmClient()
@@ -107,14 +98,6 @@ def _production_services() -> dict:
         from .. import server
         port = os.environ.get('QWEN_SERVER_PORT', '47821')
         services['jobs'] = job_api.LoopbackJobApi(f'http://127.0.0.1:{port}', server.SESSION_TOKEN)
-    for module in ('stems_runtime', 'stems_cache', 'stems_worker'):
-        try:
-            found = getattr(__import__(f'{__package__}.analysis.{module}', fromlist=['ProductionStems']), 'ProductionStems', None)
-        except ImportError:
-            continue
-        if found:
-            services['stems'] = found()
-            break
     return services
 
 
@@ -130,7 +113,7 @@ def base_ctx(project: Project) -> Ctx:
     if CTX_FACTORY:
         return CTX_FACTORY(project)
     found = services()
-    return Ctx(llm=found['llm'], jobs=found['jobs'], stems=found['stems'])
+    return Ctx(llm=found['llm'], jobs=found['jobs'])
 
 
 def jobs_queue(project: Project) -> dict:

@@ -10,7 +10,7 @@ export type MainButton={label:string;action:MainAction;gate?:Gate;enabled:boolea
 export type PageState={key:string;panel:PanelKey;main:MainButton|null;formReadOnly:boolean;banner:string|null};
 
 const GROUPS:Record<'analysis'|'cast'|'plan'|'render'|'video',StepName[]>={
-  analysis:['ingest','stems','transcribe','diarize','beats','voice_traits','duet','script_write','voice_cast','tts','refs_analysis','classify','structure'],
+  analysis:['ingest','transcribe','diarize','beats','voice_traits','duet','script_write','voice_cast','tts','refs_analysis','classify','structure'],
   cast:['cast','design'],
   plan:['grid','coverage','timing','story','write','validate','fix','compose'],
   render:['render','qa','redo'],
@@ -43,7 +43,6 @@ export const changedSinceFilm=(view:ProjectView)=>view.final.state==='outdated'|
 export const BLOCKED:Record<BlockedReason,{text:string;action:string}>={
   connect_llm:{text:'Connect a language model to go on.',action:'Connect a model'},
   elevenlabs_key:{text:'Add your ElevenLabs key so the words can be read.',action:'Add the ElevenLabs key'},
-  audio_tools:{text:'Voice separation is not installed.',action:'Install voice separation'},
   disk_space:{text:'There is not enough free space for the videos.',action:'Try again'},
   app_rendering_cloud:{text:'The app renders on RunPod. Director videos render on this PC.',action:'Switch to local rendering'},
 };
@@ -94,7 +93,7 @@ export function stepStrip(view:ProjectView|null):StripItem[]{
   });
 }
 
-const SUBSTEPS:[StepName,string][]=[['transcribe','Reading the words'],['stems','Separating voices and music'],['beats','Finding the beat'],['voice_traits','Listening to the voices'],['refs_analysis','Looking at the pictures']];
+const SUBSTEPS:[StepName,string][]=[['transcribe','Reading the words'],['beats','Finding the beat'],['voice_traits','Listening to the voices'],['refs_analysis','Looking at the pictures']];
 
 export function analysisSteps(view:ProjectView):{label:string;state:'done'|'running'|'waiting'}[]{
   const states=new Map<string,StepStatus>(view.steps.map(s=>[s.name,s.state]));
@@ -166,8 +165,5 @@ export function partsText(parts:number[]):string{
   return run?`parts ${sorted[0]} to ${sorted[sorted.length-1]}`:`parts ${sorted.slice(0,-1).join(', ')} and ${sorted[sorted.length-1]}`;
 }
 
-export const AUDIO_SOURCES:[string,string][]=[['mix','Song'],['music','Music only'],['vocals','Vocals'],['silence','Silence']];
+export const AUDIO_SOURCES:[string,string][]=[['mix','Song'],['music','Music only'],['silence','Silence']];
 
-export function sizeText(bytes:number):string{
-  return bytes>=1e9?`${(bytes/1e9).toFixed(1)} GB`:`${Math.max(1,Math.round(bytes/1e6))} MB`;
-}

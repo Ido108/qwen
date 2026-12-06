@@ -2,7 +2,6 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-import numpy as np
 from backend.director.analysis import diarize as dz
 from backend.director.analysis.voices import TEXT_ONLY_CONFIDENCE
 from backend.director.schemas import Speakers, VoiceTraits
@@ -85,47 +84,28 @@ class SongTests(unittest.TestCase):
                           w(4, 'e', 1.9, 2.0), w(5, '[x]', 2.0, 2.5, kind='audio_event')])
         self.assertEqual([l['words'] for l in lines], [[0, 1], [2, 3], [4]])
 
-    def test_mid_side_on_the_stereo_fixture(self):
-        path = synth.write_wav(self.root / 'vocals.wav', synth.lead_choir_stereo(synth.LEAD, synth.CHOIR, 10.0), 44100)
-        labelled, usable, wordless = dz.song_lines(path, self.words)
-        self.assertTrue(usable)
-        self.assertEqual([l['voice'] for l in labelled], ['lead', 'choir', 'lead', 'choir'])
-        self.assertTrue(all(l['method'] == 'mid_side' for l in labelled))
-        self.assertLess(labelled[0]['ratio'], 0.05)
-        self.assertGreater(labelled[1]['ratio'], 0.33)
-        self.assertIsInstance(wordless, list)
-
-    def test_mono_file_makes_the_method_unusable(self):
-        stereo = synth.lead_choir_stereo(synth.LEAD, synth.CHOIR, 10.0)
-        mono = stereo.mean(axis=1)
-        path = synth.write_wav(self.root / 'mono.wav', np.stack([mono, mono], 1), 44100)
-        labelled, usable, _ = dz.song_lines(path, self.words)
-        self.assertFalse(usable)
-        self.assertEqual({l['voice'] for l in labelled}, {'lead'})
-
-    def test_silent_lines_are_none(self):
-        stereo = synth.lead_choir_stereo(synth.LEAD, [], 10.0)
-        path = synth.write_wav(self.root / 'lead.wav', stereo, 44100)
-        labelled, _, _ = dz.song_lines(path, self.words)
-        self.assertEqual([l['voice'] for l in labelled], ['lead', 'none', 'lead', 'none'])
+    def test_song_lines_start_as_the_lead_from_the_words(self):
+        noisy = self.words + [w(len(self.words), '[cheering]', 9.6, 9.9, kind='audio_event')]
+        labelled = dz.song_lines(noisy)
+        self.assertEqual([(l['start'], l['end'], l['voice'], l['method']) for l in labelled],
+                         [(s, e, 'lead', 'words') for s, e in sorted(synth.LEAD + synth.CHOIR)])
+        self.assertEqual({l['n_words'] for l in labelled}, {2})
 
     def test_listening_pass_merge(self):
-        labelled = [{'start': 0, 'end': 1, 'voice': v, 'ratio': 0.1, 'n_words': 1, 'method': 'mid_side', 'singer': None}
-                    for v in ('lead', 'lead', 'choir')]
-        heard = {'lead_singers': 1, 'lines': [{'line': 1, 'voice': 'choir', 'singer_gender': 'male', 'confidence': 0.6},
-                                              {'line': 2, 'voice': 'both', 'singer_gender': 'male', 'confidence': 0.9},
-                                              {'line': 3, 'voice': 'choir', 'singer_gender': 'male', 'confidence': 0.95}]}
-        merged = dz.merge_listening(labelled, heard, usable=True)
+        labelled = [{'start': 0, 'end': 1, 'voice': 'lead', 'n_words': 1, 'method': 'words', 'singer': None}
+                    for _ in range(3)]
+        heard = {'lead_singers': 1, 'lines': [{'line': 2, 'voice': 'both', 'singer_gender': 'male', 'confidence': 0.9},
+                                              {'line': 3, 'voice': 'choir', 'singer_gender': 'male', 'confidence': 0.4}]}
+        merged = dz.merge_listening(labelled, heard)
         self.assertEqual([(l['voice'], l['method']) for l in merged],
-                         [('lead', 'mid_side'), ('both', 'listen'), ('choir', 'mid_side')])
-        merged = dz.merge_listening(labelled, heard, usable=False)
-        self.assertEqual([l['voice'] for l in merged], ['choir', 'both', 'choir'])
-        self.assertEqual(dz.merge_listening(labelled, None, usable=False), labelled)
+                         [('lead', 'words'), ('both', 'listen'), ('choir', 'listen')])
+        self.assertEqual(dz.merge_listening(labelled, None), labelled)
 
     def song_project(self, name='song', llm_lines=None):
         project = make_project(self.root / name, audio={'upload_id': 'a' * 32 + '.mp3'}, format='music_clip')
-        (project / 'stems').mkdir()
-        synth.write_wav(project / 'stems' / 'vocals.wav', synth.lead_choir_stereo(synth.LEAD, synth.CHOIR, 10.0), 44100)
+        (project / 'audio').mkdir()
+        mix = 0.3 * synth.drum_track(120, 10.0) + synth.sung_words(synth.LEAD + synth.CHOIR, 10.0)
+        synth.write_wav(project / 'audio' / 'source.wav', mix, 22050)
         (project / 'analysis').mkdir()
         (project / 'analysis' / 'words.json').write_text(json.dumps({'duration': 10.0, 'words': self.words}),
                                                        encoding='utf-8')
@@ -147,14 +127,14 @@ class SongTests(unittest.TestCase):
         self.assertEqual(speakers.song_lines[2].method, 'listen')
         self.assertEqual(read(project, 'analysis/song_listen.json')['lead_singers'], 2)
 
-    def test_no_audio_model_keeps_mid_side(self):
+    def test_no_audio_model_keeps_every_line_as_the_lead(self):
         project = self.song_project('deaf')
         events = []
         llm = FakeLlm(answers={'song_lines': LlmError('UNSUPPORTED_ATTACHMENT')})
         DIARIZE.run(project, make_ctx(project, llm=llm, events=events))
         speakers = read(project, 'analysis/speakers.json')
-        self.assertEqual([l['voice'] for l in speakers['song_lines']], ['lead', 'choir', 'lead', 'choir'])
-        self.assertIsNone(read(project, 'analysis/song_listen.json')['lead_singers'])
+        self.assertEqual([(l['voice'], l['method']) for l in speakers['song_lines']], [('lead', 'words')] * 4)
+        self.assertEqual(read(project, 'analysis/song_listen.json'), {'lead_singers': None, 'lines': []})
         self.assertTrue(events)
         with self.assertRaises(LlmError):           # any other model error stops the step
             DIARIZE.run(project, make_ctx(project, llm=FakeLlm(answers={'song_lines': LlmError('PROVIDER_ERROR')})))
