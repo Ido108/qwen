@@ -77,6 +77,17 @@ class DirectorClientTests(LlmTestCase):
         self.assertEqual({(r.provider, r.auth_mode, r.model, r.system, r.user) for r in calls.requests},
                          {(None, None, None, 'sys', 'user')})
 
+    def test_the_hard_check_goes_to_another_connected_model_of_the_chain(self):
+        calls = Recorder(result())
+        client = RealLlmClient(calls)
+        self.save_token('gemini', geminiProjectId='p')
+        client.call_json('check', 'hard_check', 's', 'u', SCHEMA)        # nothing else connected: a fresh request
+        self.save_token('xai')
+        client.call_json('check', 'hard_check', 's', 'u', SCHEMA)
+        client.call_json('check', 'qa', 's', 'u', SCHEMA)
+        self.assertEqual([(r.provider, r.model, r.auth_mode) for r in calls.requests],
+                         [(None, None, None), ('xai', 'grok-4.7', 'oauth'), (None, None, None)])
+
     def test_other_errors_pass_through(self):
         client = RealLlmClient(Recorder(LlmError('OAUTH_RECONNECT_REQUIRED', 'Reconnect', 'gemini')))
         with self.assertRaises(LlmError) as caught:

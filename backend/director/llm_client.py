@@ -59,6 +59,18 @@ class RealLlmClient:
                 return auth
         return None
 
+    def _second_model(self, request):
+        """The hard check (design 13.2) on the first connected model of the role chain other than the saved selection,
+        so a second model looks for the hard problems; the same model with a fresh request when none is connected."""
+        from dataclasses import replace
+        from ..llm import settings
+        saved = settings.load()
+        for provider, model in self.REFUSAL_CHAIN:
+            auth = self._fallback_auth(provider, saved['allowApiKeyFallback'])
+            if auth is not None and (provider, model) != (saved['provider'], saved['model']):
+                return replace(request, provider=provider, model=model, auth_mode=auth, reasoning=None)
+        return request
+
     def call_json(self, role, step: str, system: str, user: str, schema: dict,
                   attachments: tuple[Attachment, ...] = (), repairs: int = 2) -> tuple[dict, TextResult]:
         from dataclasses import replace
@@ -66,6 +78,8 @@ class RealLlmClient:
         from ..llm.api import LlmError
         from ..llm.errors import MODEL_DECLINED_MESSAGE
         request = self._request(role, step, system, user, attachments)
+        if step == 'hard_check':
+            request = self._second_model(request)
         try:
             return self._call_json(request, schema, repairs)
         except LlmError as failure:
