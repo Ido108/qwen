@@ -43,7 +43,7 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
   const setReference=(index:number,patch:Partial<ReferenceInput>)=>onChange({references:form.references.map((r,i)=>i===index?{...r,...patch}:r)});
   return <section className="panel vs-panel dr-inputs">
     <div className="section-heading"><h2>Director</h2></div>
-    <div className="dr-field"><span>Your audio</span><AudioGuide api={api} value={form.audio?.upload_id??null} disabled={lockedInputs}
+    <div className="dr-field"><AudioGuide api={api} value={form.audio?.upload_id??null} disabled={lockedInputs}
       onChange={id=>onChange({audio:id?{upload_id:id,name:'',start:0,end:null}:null})}/></div>
     <label className="dr-field"><span>What you want</span><textarea dir="auto" value={form.brief} disabled={readOnly} placeholder="Who is in it, where it happens, the feeling"
       onChange={e=>onChange({brief:e.target.value})}/></label>
