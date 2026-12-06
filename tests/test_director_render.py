@@ -1,0 +1,400 @@
+"""Render (design 12, 17, 18.2, 18.3): payloads, waves, the re-render policy, retries, user cancels, adoption on
+resume, LoopbackJobApi, the step contract and delivery. FakeJobApi writes real MP4s; nothing uses the GPU."""
+import os
+import tempfile
+from pathlib import Path
+TEMP = Path(__file__).resolve().parents[1] / '.engine-tests' / 'director-tests'
+TEMP.mkdir(parents=True, exist_ok=True)
+if 'QWEN_TEST_DATA_DIR' not in os.environ:      # one data folder for every director test module, removed at exit
+    _data = tempfile.TemporaryDirectory(prefix='data-', dir=TEMP)
+    os.environ['QWEN_TEST_DATA_DIR'] = _data.name
+os.environ['QWEN_DATA_DIR'] = os.environ['QWEN_TEST_DATA_DIR']
+import json
+import re
+import unittest
+from unittest.mock import patch
+import httpx
+import numpy as np
+from scipy.io import wavfile
+from backend.director import schemas
+from backend.director.job_api import JobApiError, LoopbackJobApi
+from backend.director.render import RenderBlocked, estimate, files, pieces, status, submit, wait
+from backend.director.steps import assemble as assemble_step, captions, deliver, qa as qa_step, redo, render
+from backend.director.steps.base import Ctx, input_hash
+from tests.director_fakes import FakeJobApi, FakeLlm, gate_speakers, set_prompt, write_json, write_render_project
+
+PARTS = [{'keep': 69, 'shots': 2}, {'keep': 92, 'shots': 3, 'section': 'chorus'}, {'keep': 52, 'shots': 2},
+         {'keep': 69, 'shots': 2, 'engine': 't2v'}]
+
+
+class RenderCase(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory(dir=TEMP)
+        self.root = Path(self.folder.name)
+        self.videos = self.root / 'videos'
+        self.jobs = FakeJobApi(self.root / 'renders-out', videos=True)
+        self.events = []
+        for target, value in ((submit, 'videos_dir'), (estimate, 'speed_file')):
+            patcher = patch.object(target, value, (lambda v=self.videos: v) if value == 'videos_dir'
+                                   else (lambda r=self.root: r / '.speed.json'))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        sleeper = patch.object(wait, 'sleep', self.jobs.tick)
+        sleeper.start()
+        self.addCleanup(sleeper.stop)
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def project(self, parts=PARTS, **kwargs):
+        return write_render_project(self.root / 'project', parts, **kwargs)
+
+    def ctx(self, cancelled=lambda: False):
+        return Ctx(llm=FakeLlm(), jobs=self.jobs, stems=None, log=self.events.append, clock=lambda: self.jobs.now,
+                   cancelled=cancelled)
+
+    def history(self, p, index):
+        return files.takes(p).get(str(index), [])
+
+
+class PayloadTests(RenderCase):
+    def test_ref2va_and_t2v_payloads_follow_the_design(self):
+        p = self.project()
+        ctx = self.ctx()
+        submit.submit_take(p, ctx, 1, 'first')
+        submit.submit_take(p, ctx, 3, 'first')
+        ref, t2v = self.history(p, 1)[0], self.history(p, 3)[0]
+        self.assertEqual((ref['kind'], ref['endpoint']), ('multi-reference', '/api/multi-reference/generate'))
+        payload = ref['payload']
+        self.assertEqual(payload['model_id'], 'h3-ref-singularity-v2-int8')
+        self.assertEqual(payload['image_labels'], ['characters'])
+        self.assertEqual(payload['seed'], 20261206 + 1 * 10 + 1)
+        self.assertEqual((payload['frames'], payload['fps'], payload['width'], payload['height']), (107, 24, 256, 256))
+        self.assertIs(payload['randomize_seed'], False)
+        self.assertIs(payload['audio_length'], False)
+        self.assertEqual(payload['output_dir'], str(self.videos))
+        self.assertRegex(payload['audio_guide'], r'^[0-9a-f]{32}\.wav$')
+        self.assertEqual(payload['reference_images'], ref['ref_uploads'])
+        self.assertEqual(ref['ref_files'], ['refs/lineup_test.png'])
+        self.assertEqual(ref['final_prompt_hash'], files.script(p).parts[1].final_prompt_hash)
+        self.assertEqual(t2v['kind'], 'video')
+        self.assertEqual({k: t2v['payload'][k] for k in ('workflow', 'model_id', 'mode', 'first_frame', 'enhance')},
+                         {'workflow': 'create', 'model_id': 'h3-int8', 'mode': 'text', 'first_frame': None,
+                          'enhance': False})
+        self.assertNotIn('reference_images', t2v['payload'])
+        names = [u['name'] for u in self.jobs.uploads.values()]
+        self.assertIn('Rooftop song part 02.wav', names)
+        for take in (ref, t2v):
+            schemas.Take.model_validate(take)
+
+    def test_audio_piece_is_render_long_and_made_once(self):
+        p = self.project()
+        part = files.grid(p).parts[1]
+        piece = pieces.audio_piece(p, part, 'music')
+        rate, data = wavfile.read(piece)
+        self.assertEqual((rate, data.shape[1]), (48000, 2))
+        self.assertAlmostEqual(len(data) / rate, part.render / 24, delta=0.002)
+        self.assertEqual(pieces.audio_piece(p, part, 'music'), piece)
+        self.assertNotEqual(pieces.audio_piece(p, part, 'silence'), piece)
+        self.assertEqual(np.abs(wavfile.read(pieces.audio_piece(p, part, 'silence'))[1]).max(), 0)
+
+    def test_speaker_piece_lowers_the_other_speaker_by_30_db(self):
+        p = self.project([{'keep': 158 - 4, 'shots': 1, 'kind': 'speech', 'audio_source': 'speaker:S1'}])
+        words = [{'i': 0, 'text': 'a', 'start': 0.5, 'end': 1.5, 'type': 'word'},
+                 {'i': 1, 'text': 'b', 'start': 3.0, 'end': 4.0, 'type': 'word'}]
+        write_json(p.root / 'analysis' / 'words.json', {'duration': 6.6, 'words': words})
+        write_json(p.root / 'analysis' / 'speakers.json', {'turns': [
+            {'id': 'T0', 'speaker': 'S1', 'start': 0.5, 'end': 1.5, 'words': [0, 0]},
+            {'id': 'T1', 'speaker': 'S2', 'start': 3.0, 'end': 4.0, 'words': [1, 1]}]})
+        part = files.grid(p).parts[0]
+        self.assertEqual(pieces.speaker_spans(p, part, 'S1'), [[2.92, 4.08]])
+        with patch.object(pieces, 'gate_speakers', gate_speakers):
+            piece = pieces.audio_piece(p, part, 'speaker:S1')
+        self.assertNotEqual(piece, pieces.audio_piece(p, part, 'mix'))
+        rate, data = wavfile.read(piece)
+        rms = lambda a, b: float(np.sqrt(np.mean(data[int(a * rate):int(b * rate)].astype(float) ** 2)))
+        self.assertAlmostEqual(20 * np.log10(rms(3.1, 3.9) / rms(0.6, 1.4)), -30, delta=0.5)
+
+    def test_no_guide_when_the_video_model_makes_the_sound(self):
+        p = self.project(PARTS[:1], options={'voice_mode': 'model'}, audio=False)
+        submit.submit_take(p, self.ctx(), 0, 'first')
+        self.assertIsNone(self.history(p, 0)[0]['payload']['audio_guide'])
+
+
+class WaveTests(RenderCase):
+    def test_preview_order_first_last_and_the_first_chorus(self):
+        p = self.project(PARTS + [{'keep': 52}])
+        self.assertEqual(submit.preview_order(files.grid(p)), [0, 1, 4, 2, 3])
+
+    def test_take_is_written_as_submitting_before_the_post(self):
+        p = self.project(PARTS[:1])
+        seen = []
+        self.jobs.on_submit = lambda request: seen.append(self.history(p, 0)[-1])
+        submit.submit_take(p, self.ctx(), 0, 'first')
+        self.assertEqual(seen[0]['status'], 'submitting')
+        self.assertIsNone(seen[0]['job_id'])
+        self.assertEqual(seen[0]['payload']['seed'], 20261207)
+        self.assertEqual(self.history(p, 0)[0]['status'], 'queued')
+
+    def test_render_step_submits_every_part_at_once_and_waits(self):
+        p = self.project()
+        out = render.STEP.run(p, self.ctx())
+        self.assertEqual([self.jobs.jobs[j]['request']['seed'] for j in self.jobs.order],
+                         [20261207, 20261217, 20261237, 20261227])          # part 0, the chorus, the last part, 2
+        for index in range(4):
+            [take] = self.history(p, index)
+            self.assertEqual(take['status'], 'succeeded')
+            self.assertTrue(Path(take['video_path']).is_file())
+        self.assertEqual(json.loads(out['renders/render.json'].read_text())['0'], {'take': 1, 'status': 'succeeded'})
+        self.assertEqual(len([e for e in self.events if e['event'] == 'job_submitted']), 4)
+        render.STEP.run(p, self.ctx())
+        self.assertEqual(len(self.jobs.jobs), 4)                    # nothing is submitted twice
+
+    def test_disk_space_blocks_before_submitting(self):
+        p = self.project()
+        with patch.object(submit, 'free_bytes', lambda folder: 10):
+            with self.assertRaises(RenderBlocked) as caught:
+                submit.submit_wave(p, self.ctx())
+        self.assertEqual(caught.exception.reason, 'disk_space')
+        self.assertEqual(self.jobs.jobs, {})
+
+    def test_cloud_not_ready_blocks_and_submits_again_later(self):
+        p = self.project(PARTS[:1])
+        self.jobs.unavailable = 'Connect a RunPod video endpoint and network volume in Settings.'
+        with self.assertRaises(RenderBlocked) as caught:
+            render.STEP.run(p, self.ctx())
+        self.assertEqual(caught.exception.reason, 'app_rendering_cloud')
+        self.assertEqual(self.history(p, 0)[0]['status'], 'failed')
+        self.jobs.unavailable = None
+        render.STEP.run(p, self.ctx())
+        self.assertEqual([t['status'] for t in self.history(p, 0)], ['failed', 'succeeded'])
+
+    def test_a_refused_payload_waits_for_ido_and_the_others_go_on(self):
+        p = self.project(PARTS[:2])
+        real = self.jobs.submit_reference
+
+        def refuse(payload):
+            if payload['frames'] == 107:
+                raise JobApiError(400, 'Image 2 is not selected. Add it or remove its mention.')
+            return real(payload)
+        with patch.object(self.jobs, 'submit_reference', refuse):
+            render.STEP.run(p, self.ctx())
+        self.assertEqual(self.history(p, 0)[0]['status'], 'succeeded')
+        self.assertEqual(status.part_states(p)[1], 'needs_you')
+        self.assertIn('Image 2', files.state(p)['parts']['1']['needs_you'])
+
+    def test_pause_stops_at_a_safe_point_and_the_next_run_goes_on(self):
+        p = self.project(PARTS[:2])
+        with self.assertRaises(InterruptedError):
+            render.STEP.run(p, self.ctx(cancelled=lambda: True))
+        render.STEP.run(p, self.ctx())
+        self.assertEqual(len(self.jobs.jobs), 2)
+
+    def test_cancel_open_cancels_only_queued_and_running_jobs(self):
+        p = self.project(PARTS[:2])
+        ctx = self.ctx()
+        submit.submit_wave(p, ctx)
+        cancelled = submit.cancel_open(p, ctx)
+        self.assertEqual(sorted(cancelled), sorted(self.jobs.order))
+        self.assertTrue(all(t['cancelled_by'] == 'director' for i in (0, 1) for t in self.history(p, i)))
+
+
+class PolicyTests(RenderCase):
+    def test_changed_prompt_cancels_a_queued_job_but_keeps_running_and_finished_takes(self):
+        p = self.project(PARTS[:3] + [{'keep': 52, 'pinned_take': 1}, {'keep': 52, 'validation_ok': False}])
+        ctx = self.ctx()
+        submit.submit_wave(p, ctx, [1])
+        self.jobs.tick(), self.jobs.tick()           # part 1 finished
+        submit.submit_wave(p, ctx, [0])
+        self.jobs.tick()                             # part 0 running
+        submit.submit_wave(p, ctx, [2])              # part 2 queued
+        wait.poll_once(p, ctx)
+        for index in (0, 1, 2, 3):
+            set_prompt(p, index, f'STYLE. Shot 1: a new idea {index}. Cut to shot 2: more.')
+        submitted = submit.submit_wave(p, ctx)
+        self.assertEqual(submitted, [2])
+        old, new = self.history(p, 2)
+        self.assertEqual((old['status'], old['cancelled_by']), ('cancelled', 'director'))
+        self.assertEqual((new['take'], new['seed'], new['status']), (2, 20261206 + 20 + 2, 'queued'))
+        self.assertEqual(len(self.history(p, 0)), 1)
+        self.assertEqual(len(self.history(p, 1)), 1)
+        self.assertEqual(self.history(p, 3), [])     # pinned: never a new take
+        self.assertEqual(self.history(p, 4), [])     # did not validate
+        self.assertIn(old['job_id'], self.jobs.cancelled)
+
+    def test_failure_retries_once_then_a_new_seed_then_needs_you(self):
+        p = self.project(PARTS[:1])
+        self.jobs.inject = ['failed'] * 4
+        render.STEP.run(p, self.ctx())
+        first, second = self.history(p, 0)
+        self.assertEqual((first['status'], len(first['previous_job_ids'])), ('failed', 1))
+        self.assertEqual((second['status'], len(second['previous_job_ids'])), ('failed', 1))
+        self.assertEqual((first['seed'], second['seed']), (20261207, 20261208))
+        self.assertEqual(len(self.jobs.jobs), 4)
+        self.assertEqual(files.state(p)['parts']['0']['needs_you'], 'Out of memory.')
+        self.assertEqual(status.part_states(p)[0], 'needs_you')
+
+    def test_app_closed_is_retried_with_the_same_seed(self):
+        p = self.project(PARTS[:1])
+        self.jobs.inject = ['app_closed']
+        render.STEP.run(p, self.ctx())
+        [take] = self.history(p, 0)
+        self.assertEqual(take['status'], 'succeeded')
+        self.assertEqual(self.jobs.jobs[take['job_id']]['request']['seed'], take['seed'])
+        self.assertEqual(take['previous_job_ids'], [self.jobs.order[0]])
+
+    def test_a_job_ido_cancelled_is_never_submitted_again_by_an_automatic_path(self):
+        p = self.project(PARTS[:2])
+        ctx = self.ctx()
+        submit.submit_wave(p, ctx)
+        self.jobs.cancel_by_user(self.history(p, 1)[0]['job_id'])
+        render.STEP.run(p, ctx)
+        take = self.history(p, 1)[0]
+        self.assertEqual((take['status'], take['cancelled_by']), ('cancelled', 'user'))
+        self.assertEqual(status.part_states(p)[1], 'cancelled')
+        set_prompt(p, 1, 'STYLE. Shot 1: a changed idea. Cut to shot 2: more. Cut to shot 3: end.')
+        render.STEP.run(p, ctx)                          # a new wave and a resume
+        self.assertEqual(redo.candidates(p), [])         # QA redo skips it
+        self.assertEqual(len(self.history(p, 1)), 1)
+        submit.rerender(p, ctx, 1, 'try again')          # only Ido's Render again
+        self.assertEqual(len(self.history(p, 1)), 2)
+
+
+class ResumeTests(RenderCase):
+    def crash_after_post(self, p):
+        real = submit._post
+
+        def post_then_crash(ctx, kind, payload):
+            real(ctx, kind, payload)
+            raise RuntimeError('the app closed')
+        with patch.object(submit, '_post', post_then_crash):
+            with self.assertRaises(RuntimeError):
+                submit.submit_take(p, self.ctx(), 0, 'first')
+        self.assertEqual(self.history(p, 0)[0]['status'], 'submitting')
+
+    def test_a_take_cut_off_after_the_post_adopts_the_queued_job(self):
+        p = self.project(PARTS[:1])
+        self.crash_after_post(p)
+        render.STEP.run(p, self.ctx())
+        [take] = self.history(p, 0)
+        self.assertEqual((take['job_id'], take['status']), (self.jobs.order[0], 'succeeded'))
+        self.assertEqual(len(self.jobs.jobs), 1)
+        self.assertTrue(any(e['event'] == 'take_adopted' for e in self.events))
+
+    def test_a_finished_job_is_found_in_the_history(self):
+        p = self.project(PARTS[:1])
+        self.crash_after_post(p)
+        self.jobs.tick(), self.jobs.tick()
+        with patch.object(self.jobs, 'queue', lambda: {'paused': False, 'active': None, 'pending': [], 'recent': []}):
+            render.STEP.run(p, self.ctx())
+        self.assertEqual(self.history(p, 0)[0]['status'], 'succeeded')
+        self.assertEqual(len(self.jobs.jobs), 1)
+
+    def test_a_take_cut_off_before_the_post_is_submitted_once(self):
+        p = self.project(PARTS[:1])
+        with patch.object(submit, '_post', side_effect=RuntimeError('the app closed')):
+            with self.assertRaises(RuntimeError):
+                submit.submit_take(p, self.ctx(), 0, 'first')
+        render.STEP.run(p, self.ctx())
+        self.assertEqual(len(self.jobs.jobs), 1)
+        self.assertEqual(self.history(p, 0)[0]['status'], 'succeeded')
+
+
+class LoopbackTests(unittest.TestCase):
+    def api(self, handler, folder=None):
+        client = httpx.Client(base_url='http://127.0.0.1:52817', transport=httpx.MockTransport(handler))
+        return LoopbackJobApi('http://127.0.0.1:52817', 'session-token', download_dir=folder, client=client)
+
+    def test_every_call_has_the_token_and_the_server_shapes(self):
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            path = request.url.path
+            if path == '/api/uploads':
+                return httpx.Response(200, json=[{'id': 'a' * 32 + '.png', 'name': 'x.png'}])
+            if path == '/api/audio-uploads':
+                return httpx.Response(200, json={'id': 'b' * 32 + '.wav', 'name': 'p.wav', 'url': '/x'})
+            if path.endswith('/generate') or path.endswith('/retry'):
+                return httpx.Response(202, json={'id': 'c' * 32, 'status': 'queued'})
+            if path == '/api/history':
+                return httpx.Response(200, json=[{'id': 'd' * 32, 'q': request.url.params['kind']}])
+            if path.endswith('/cancel'):
+                return httpx.Response(409, json={'detail': 'This generation is no longer running.'})
+            return httpx.Response(200, json={'id': 'e' * 32, 'status': 'running'})
+        with tempfile.TemporaryDirectory(dir=TEMP) as folder:
+            picture, sound = Path(folder) / 'lineup.png', Path(folder) / 'piece.wav'
+            picture.write_bytes(b'png'), sound.write_bytes(b'wav')
+            api = self.api(handler)
+            self.assertEqual(api.upload_image(picture)['id'], 'a' * 32 + '.png')
+            self.assertEqual(api.upload_audio(sound, 'Song part 01.wav')['id'], 'b' * 32 + '.wav')
+            self.assertEqual(api.submit_reference({'prompt': 'x'}), 'c' * 32)
+            self.assertEqual(api.submit_video({'prompt': 'x'}), 'c' * 32)
+            self.assertEqual(api.retry('c' * 32), 'c' * 32)
+            api.cancel('c' * 32)                                     # 409 is ignored
+            self.assertEqual(api.history('video')[0]['q'], 'video')
+            self.assertEqual(api.job('e' * 32)['status'], 'running')
+        self.assertTrue(all(r.headers['X-Studio-Token'] == 'session-token' for r in seen))
+        self.assertIn(b'name="files"; filename="lineup.png"', seen[0].content)
+        self.assertIn(b'name="file"; filename="Song part 01.wav"', seen[1].content)
+        self.assertIn(b'Content-Type: audio/wav', seen[1].content)
+        self.assertEqual(json.loads(seen[2].content), {'prompt': 'x'})
+        self.assertEqual(seen[2].url.path, '/api/multi-reference/generate')
+        self.assertEqual(seen[3].url.path, '/api/video/generate')
+
+    def test_errors_carry_the_server_detail(self):
+        api = self.api(lambda request: httpx.Response(503, json={'detail': 'Connect a RunPod video endpoint.'}))
+        with self.assertRaises(JobApiError) as caught:
+            api.submit_video({'prompt': 'x'})
+        self.assertEqual((caught.exception.status, caught.exception.detail), (503, 'Connect a RunPod video endpoint.'))
+        with self.assertRaises(JobApiError):
+            api.cancel('c' * 32)
+
+    def test_video_path_from_the_output_folder_or_downloaded(self):
+        with tempfile.TemporaryDirectory(dir=TEMP) as folder:
+            folder = Path(folder)
+            job_id = 'f' * 32
+            (folder / f'2026-12-06_10-00-00_{job_id[:8]}.video.mp4').write_bytes(b'part')
+            api = self.api(lambda request: httpx.Response(200, content=b'mp4 bytes'), folder / 'dl')
+            downloaded = api.video_path({'id': job_id, 'request': {'output_dir': str(folder)}})
+            self.assertEqual((downloaded, downloaded.read_bytes()), (folder / 'dl' / f'{job_id}.mp4', b'mp4 bytes'))
+            saved = folder / f'2026-12-06_10-00-00_{job_id[:8]}.mp4'
+            saved.write_bytes(b'video')
+            self.assertEqual(api.video_path({'id': job_id, 'request': {'output_dir': str(folder)}}), saved)
+
+
+class StepContractTests(RenderCase):
+    def test_steps_have_graph_names_and_stable_input_hashes(self):
+        p = self.project(PARTS[:1])
+        steps = [render.STEP, qa_step.STEP, redo.STEP, assemble_step.STEP, captions.STEP, deliver.STEP]
+        self.assertEqual([s.name for s in steps], ['render', 'qa', 'redo', 'assemble', 'captions', 'deliver'])
+        for step in steps:
+            self.assertTrue(set(step.needs) <= set(schemas.STEP_NAMES), step.name)
+            self.assertTrue(input_hash(step, p).startswith('sha256:'))
+        self.assertFalse(captions.STEP.applies(p))
+        before = input_hash(render.STEP, p)
+        self.assertEqual(input_hash(render.STEP, p), before)
+        set_prompt(p, 0, 'STYLE. Shot 1: another idea. Cut to shot 2: more.')
+        self.assertNotEqual(input_hash(render.STEP, p), before)
+
+    def test_render_to_delivery_end_to_end(self):
+        p = self.project()
+        llm = FakeLlm(handler=lambda step, index, request: {'parts': [
+            {'index': int(i), 'verdict': 'ok', 'severity': None, 'problems': [], 'fix': ''}
+            for i in re.findall(r'^Part (\d+):', request['user'], re.M)]})
+        ctx = Ctx(llm=llm, jobs=self.jobs, stems=None, log=self.events.append, clock=lambda: 1765030000.0)
+        for step in (render.STEP, qa_step.STEP, redo.STEP, assemble_step.STEP):
+            step.run(p, ctx)
+        out = deliver.STEP.run(p, ctx)
+        final = json.loads(out['final/final.json'].read_text())
+        self.assertEqual(final['frames'], sum(part['keep'] for part in PARTS))
+        self.assertEqual(final['takes_used'], {'0': 1, '1': 1, '2': 1, '3': 1})
+        copy = Path(final['copied_to'])
+        self.assertEqual(copy.parent, self.videos)
+        self.assertRegex(copy.name, r'^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_director_ab12cd\.mp4$')
+        self.assertEqual(json.loads(copy.with_suffix('.json').read_text())['project_id'], p.id)
+        self.assertEqual(status.part_states(p), {0: 'passed', 1: 'passed', 2: 'passed', 3: 'passed'})
+
+
+if __name__ == '__main__':
+    unittest.main()
