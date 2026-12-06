@@ -1,0 +1,90 @@
+"""compose (design 11.3): the final prompt, the reference choice and the prompt hash of every part. Ido's part edits
+and the rewrites of fix.rewrite() are applied here and checked again, so an edit changes only its own part."""
+from __future__ import annotations
+from ..plan import composer, store
+from ..plan.parts import reference_mode, referenced
+from ..plan.stepkit import PlanData, PlanStep, load_script
+from ..plan.validators import TOKEN, policy_problems, validate_part
+from ..plan.writing import Writing
+from ..schemas import Issue, PartReference, Refs, ScriptStyle, Validation
+from .story import READS
+from .write import edit_inputs
+
+MAX_PICTURES = 4
+
+
+def pictures(part, cast, mode: str) -> list:
+    """The characters in the part's reference picture(s), in picture order."""
+    by_id = {c.id: c for c in cast.characters}
+    stamped = sorted((c for c in cast.characters if c.on_screen and referenced(c)),
+                     key=lambda c: (c.reference.stamp or 99, c.id))
+    own = [by_id[c] for c in part.cast if c in by_id and referenced(by_id[c])]
+    if mode == 'leads_lineup':
+        return stamped
+    if mode == 'part_cast_lineup':
+        return [c for c in stamped if c in own][:MAX_PICTURES]
+    order = list(dict.fromkeys(TOKEN.findall(part.writer_prompt)))
+    return sorted(own, key=lambda c: order.index(c.id) if c.id in order else 99)[:MAX_PICTURES]
+
+
+class ComposeStep(PlanStep):
+    name = 'compose'
+    needs = ('fix',)
+    reads = READS + ('plan/fixed.json', 'plan/rewrites.json', 'plan/designs.json', 'analysis/refs.json',
+                     'analysis/words.json', 'plan/script_text.json')
+
+    def extra_inputs(self, p) -> dict:
+        edits = store.edits_of(p)
+        return {**edit_inputs(p), 'cast_edits': {k: v.model_dump(exclude_unset=True) for k, v in edits.cast.items()},
+                'part_edits': {k: v.model_dump(exclude_unset=True) for k, v in edits.parts.items()}}
+
+    def run(self, p, ctx):
+        data = PlanData(p)
+        w = Writing(p, data)
+        script = load_script(p, 'plan/fixed.json')
+        rewrites = store.load(p, 'plan/rewrites.json') or {}
+        options = data.input.options
+        cast = data.cast
+        refs = store.load(p, 'analysis/refs.json', Refs) or Refs()
+        real_photos = {image.image_id for image in refs.images if image.kind == 'real_photo'}
+        labels = {r.image_id: r.label for r in data.input.references if r.label}
+        leads = composer.refset('leads_lineup', pictures(script.parts[0], cast, 'leads_lineup')) if script.parts \
+            else composer.RefSet('leads_lineup')
+        prefix = composer.style_prefix(cast, leads)
+        parts = []
+        for part in script.parts:
+            source = {**part.model_dump(), 'prompt': part.writer_prompt}
+            if str(part.index) in rewrites and not part.locked:
+                source.update(rewrites[str(part.index)], prompt=rewrites[str(part.index)]['writer_prompt'])
+            new = w.script_part(part.index, source, part)
+            plan_ctx = data.ctx_for(part.index)
+            issues = validate_part(new, plan_ctx)
+            new.validation = Validation(ok=not issues, issues=issues)
+            new.needs_rewrite = bool(issues) and (part.needs_rewrite or new.writer_prompt != part.writer_prompt)
+            mode = reference_mode(new.cast, cast, options.reference_mode, data.playbook.config['reference_mode'],
+                                  real_photos)
+            chars = pictures(new, cast, mode) if new.engine == 'ref2va' else []
+            refset = composer.refset(mode, chars, [labels.get((c.reference.image_ids or [''])[0]) or composer.noun(c)
+                                                   for c in chars]) if chars else composer.RefSet(mode)
+            if new.validation.ok:
+                final, image_labels = composer.compose(new, cast, {'prefix': prefix if mode == 'leads_lineup'
+                                                                   else ''}, refset)
+                # the cast descriptions and the style prefix join the prompt here, so the policy runs again
+                late = [Issue(rule=8, detail=d) for d in policy_problems(final, new, plan_ctx)]
+                if late:
+                    new.validation = Validation(ok=False, issues=late)
+                    new.needs_rewrite = True
+                    parts.append(new)
+                    continue
+                model = options.ref_model if new.engine == 'ref2va' else options.t2v_model
+                new.final_prompt = final
+                new.final_prompt_hash = composer.prompt_hash(final, model, options.width, options.height, refset,
+                                                             new.audio_source)
+                new.reference = PartReference(mode=mode, files=list(refset.files), image_labels=image_labels) \
+                    if chars else None
+            parts.append(new)
+        result = script.model_copy(update={'style': ScriptStyle(prefix=prefix, ending=data.ending), 'parts': parts})
+        return {'plan/script.json': store.save(p, 'plan/script.json', result)}
+
+
+STEP = ComposeStep()
