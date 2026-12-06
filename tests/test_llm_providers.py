@@ -1,5 +1,6 @@
 """Wire formats per surface, streams, 401 retries and fallbacks (weboss_llm.md 9, design 7.5). All traffic is fake."""
 from __future__ import annotations
+import tests.test_llm_support  # noqa: F401 - sets the scratch data folder before the first backend import
 import json
 import unittest
 import httpx

@@ -9,10 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-import httpx
-from backend import secure_store
-from backend.llm import callback_server, config, flows, identity, transport
-from backend.llm.providers import antigravity, gemini, xai
 
 
 def _scratch() -> Path:
@@ -26,6 +22,14 @@ def _scratch() -> Path:
 
 
 SCRATCH = _scratch()
+# The app's data folder is read at the first backend import; these tests never touch the real one.
+os.environ.setdefault('QWEN_DATA_DIR', str(SCRATCH / 'data'))
+
+import httpx  # noqa: E402
+from backend import secure_store  # noqa: E402
+from backend.llm import callback_server, config, flows, identity, transport  # noqa: E402
+from backend.llm.providers import antigravity, gemini, xai  # noqa: E402
+
 T0 = 1_800_000_000_000
 
 

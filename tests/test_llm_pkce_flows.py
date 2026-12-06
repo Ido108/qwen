@@ -1,5 +1,6 @@
 """PKCE, Antigravity and xAI device sign-in flows (weboss_llm.md 4, design 7.4)."""
 from __future__ import annotations
+import tests.test_llm_support  # noqa: F401 - sets the scratch data folder before the first backend import
 import base64
 import hashlib
 import re

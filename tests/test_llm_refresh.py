@@ -1,5 +1,6 @@
 """Token refresh: the 5-minute window, one refresh at a time, dead tokens and reconnect (weboss_llm.md 6, design 7.3)."""
 from __future__ import annotations
+import tests.test_llm_support  # noqa: F401 - sets the scratch data folder before the first backend import
 import threading
 import time
 import unittest

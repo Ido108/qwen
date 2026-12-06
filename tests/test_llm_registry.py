@@ -1,5 +1,6 @@
 """The text model registry against the pinned weboss snapshot (design 7.6, models.md 1.4 and 1.5)."""
 from __future__ import annotations
+import tests.test_llm_support  # noqa: F401 - sets the scratch data folder before the first backend import
 import json
 import unittest
 from pathlib import Path
