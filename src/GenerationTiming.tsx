@@ -40,14 +40,14 @@ export function GenerationTiming({job,models,detailsOnly=false}:{job:Run;models?
   const live=job.status==='running'||job.status==='queued';
   if(!live&&!['succeeded','failed','cancelled'].includes(job.status))return null;
   const elapsed=valid(job.elapsed_seconds)?job.elapsed_seconds:valid(job.started_at)&&valid(job.finished_at)&&job.finished_at>=job.started_at?job.finished_at-job.started_at:null;
-  const portrait=PORTRAIT_KINDS.includes(job.kind||'');
-  const model=portrait?portraitModel(job):modelLabel(models?.models.find(item=>item.id===job.request.model_id)?.title||job.request.model_id||'');
-  const seed=portrait||job.seed_used===false?null:valid(job.seed)?job.seed:job.request.randomize_seed===false&&valid(job.request.seed)?job.request.seed:null;
+  const portrait=PORTRAIT_KINDS.includes(job.kind||''),kie=job.kind==='kie-video';
+  const model=kie?String((job.request as {title?:string}).title||job.request.model_id||''):portrait?portraitModel(job):modelLabel(models?.models.find(item=>item.id===job.request.model_id)?.title||job.request.model_id||'');
+  const seed=portrait||kie||job.seed_used===false?null:valid(job.seed)?job.seed:job.request.randomize_seed===false&&valid(job.request.seed)?job.request.seed:null;
   const imageUpscale=job.kind==='image-upscale';
   const steps=job.kind==='upscale'?job.total_chunks:imageUpscale||portrait?undefined:[job.actual_steps,job.total_steps,job.request.steps].find(positive);
   const cfg=resultCfg(job);
   const sampling=resultSampling(job);
-  const showSampling=job.kind!=='upscale'&&!imageUpscale&&!portrait&&job.kind!=='training'&&job.kind!=='captioning';
+  const showSampling=job.kind!=='upscale'&&!kie&&!imageUpscale&&!portrait&&job.kind!=='training'&&job.kind!=='captioning';
   const loras=resultLoras(job);
   const prompt=job.request.prompt;
   const usedPrompt=job.actual_prompt||job.expanded_prompt||job.rewritten_prompt;
@@ -77,8 +77,9 @@ export function GenerationTiming({job,models,detailsOnly=false}:{job:Run;models?
   if(positive(job.frames))facts.push(['Frames',String(job.frames)]);
   if(showSampling){facts.push(['Sampler',sampling.sampler??'Not saved']);facts.push(['Schedule',scheduleLabel(sampling.scheduler)]);}
   if(cfg!==null)facts.push(['CFG',String(cfg)]);
+  if(kie&&positive((job as {credits?:number}).credits))facts.push(['Kie.ai credits',String((job as {credits?:number}).credits)]);
   if(positive(job.peak_vram_gb))facts.push(['Peak GPU memory',`${job.peak_vram_gb.toFixed(2)} GB`]);
-  if(job.request.execution)facts.push(['Processing',job.request.execution==='runpod'?'RunPod':'Local']);
+  if(job.request.execution)facts.push(['Processing',job.request.execution==='runpod'?'RunPod':job.request.execution==='kie'?'Kie.ai':'Local']);
   if(job.model_reused!==undefined)facts.push(['Model reused',job.model_reused?'Yes':'No']);
   if(job.conditioning_reused!==undefined)facts.push(['Prompt and inputs reused',job.conditioning_reused?'Yes':'No']);
   if(positive(job.input_count)&&valid(job.input_cache_hits))facts.push(['Input images reused',`${job.input_cache_hits} of ${job.input_count}`]);
