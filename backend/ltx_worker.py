@@ -56,6 +56,10 @@ def run(request, job, directory, update):
         from .ltx_engine import generate
         frames, audio = generate(settings.model_dump(), images, voices, update, directory)
         prompt = settings.prompt
+        if settings.audio_guide:
+            # LTX 2.5 does not take an audio guide: the user's file is the video's sound.
+            from .reference_media import read_audio
+            audio = read_audio(resolve_audio_guide(settings.audio_guide), settings.frames / settings.fps)
     update(sent_prompt={'label': 'Prompt sent to the video model (after LoRA words)', 'text': prompt})
     sent_prompts.flush(update)
     if written:

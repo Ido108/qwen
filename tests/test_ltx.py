@@ -9,6 +9,11 @@ from backend.ltx_settings import MultiReferenceRequest, required_ltx, media_inpu
 
 
 class LtxTests(unittest.TestCase):
+    def test_your_audio_is_accepted_by_every_video_model(self):
+        guide = 'a' * 32 + '.wav'
+        for model_id, frames in (('ltx25-msr-q4_k_m', 121), ('h3-ref-turbo-int8', 124)):
+            required_ltx(MultiReferenceRequest(model_id=model_id, prompt='@Image1 walks.', reference_images=['a.png'], frames=frames, audio_guide=guide))
+
     def test_imported_ltx_files_use_reference_adapter_without_changing_keyframe_dependencies(self):
         from backend.common import VideoRequest
         original=models.entry

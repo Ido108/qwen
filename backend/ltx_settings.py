@@ -93,8 +93,6 @@ def required_ltx(request):
     for index, audio in enumerate(request.audio_references):
         if audio and index >= len(request.reference_images):
             raise ValueError('Each voice reference needs its matching subject image.')
-    if getattr(request, 'audio_guide', None) and not is_ref2va(item):
-        raise ValueError('Your own audio works with MiniMax H3 models. Choose one, or remove the audio.')
     if request.frames > 362 and not is_ref2va(item):
         raise ValueError('This model makes up to 15 seconds. Choose a MiniMax H3 model for a longer video.')
     if is_ref2va(item):
