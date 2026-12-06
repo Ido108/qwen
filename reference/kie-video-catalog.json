@@ -1,0 +1,5244 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "id": "kie:kling-4.0/reference-to-video",
+      "model": "kling-4.0/reference-to-video",
+      "title": "Kling 4.0 Reference",
+      "vendor": "Kling",
+      "pages": [
+        "text",
+        "references"
+      ],
+      "doc": "https://docs.kie.ai/market/kling/v4-reference-to-video.md",
+      "note": "Makes a video from text plus optional reference images, videos, subjects and voices that you mention in the prompt.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 8000,
+          "help": "Up to 8000 characters; mention materials as @image_1, @video_1 or @name, and every mention must match a material you added.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 30,
+          "step": 1,
+          "help": "3 to 30 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "option_labels": {
+            "4k": "4K"
+          },
+          "help": "4K takes noticeably longer.",
+          "advanced": false
+        },
+        {
+          "key": "dynamic_range",
+          "label": "Dynamic range",
+          "type": "select",
+          "required": false,
+          "default": "sdr",
+          "options": [
+            "sdr",
+            "hdr"
+          ],
+          "option_labels": {
+            "sdr": "SDR",
+            "hdr": "HDR"
+          },
+          "help": "HDR (HEVC 10-bit, HLG) works only at 1080p or 4K and may not play in every player.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "options": [
+            "auto",
+            "16:9",
+            "9:16",
+            "1:1",
+            "21:9",
+            "4:3",
+            "3:4"
+          ],
+          "option_labels": {
+            "auto": "Auto"
+          },
+          "help": "If empty: auto when materials are given, 16:9 when none are.",
+          "advanced": false
+        },
+        {
+          "key": "image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": false,
+          "max_items": 10,
+          "help": "Up to 10 images, each side 300 to 65536 px, aspect ratio 0.4 to 2.5; mention as @image_1, @image_2 in order.",
+          "advanced": false
+        },
+        {
+          "key": "video_urls",
+          "label": "Reference videos",
+          "type": "videos",
+          "required": false,
+          "max_items": 5,
+          "help": "Up to 5 videos of 2 to 30 seconds each; videos plus video subjects at most 5; mention as @video_1.",
+          "advanced": false
+        },
+        {
+          "key": "keep_original_sound",
+          "label": "Keep video sound",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Keeps the sound of the reference videos; without reference videos native audio is always made.",
+          "advanced": false
+        },
+        {
+          "key": "elements",
+          "label": "Subjects",
+          "type": "json",
+          "required": false,
+          "max_items": 7,
+          "item_fields": [
+            {
+              "key": "name",
+              "label": "Name",
+              "type": "text",
+              "required": true,
+              "max_length": 20,
+              "help": "Used in the prompt as @name: 1 to 20 letters, digits, underscores or Chinese characters, unique, not a reserved name such as image_1 or first_frame.",
+              "advanced": false
+            },
+            {
+              "key": "image_urls",
+              "label": "Images",
+              "type": "images",
+              "required": false,
+              "max_items": 4,
+              "help": "2 to 4 images of the same subject, the first is the main view; not together with a video.",
+              "advanced": false
+            },
+            {
+              "key": "video_url",
+              "label": "Video",
+              "type": "video",
+              "required": false,
+              "help": "One 3 to 8 second single-shot character video, short side at least 700 px; not together with images.",
+              "advanced": false
+            },
+            {
+              "key": "tag",
+              "label": "Category",
+              "type": "select",
+              "required": false,
+              "options": [
+                "character",
+                "animal",
+                "prop",
+                "costume",
+                "scene",
+                "effect",
+                "others"
+              ],
+              "help": "Optional for image subjects; video subjects are always character.",
+              "advanced": false
+            },
+            {
+              "key": "description",
+              "label": "Description",
+              "type": "text",
+              "required": false,
+              "max_length": 100,
+              "help": "Optional, up to 100 characters.",
+              "advanced": false
+            },
+            {
+              "key": "voice_url",
+              "label": "Voice",
+              "type": "audio",
+              "required": false,
+              "help": "Optional voice bound to a character subject; it cannot be mentioned on its own.",
+              "advanced": false
+            }
+          ],
+          "help": "Up to 7 subjects (at most 3 video subjects), mentioned as @name; all materials together at most 15.",
+          "advanced": false
+        },
+        {
+          "key": "voices",
+          "label": "Voices",
+          "type": "json",
+          "required": false,
+          "max_items": 3,
+          "item_fields": [
+            {
+              "key": "name",
+              "label": "Name",
+              "type": "text",
+              "required": true,
+              "max_length": 20,
+              "help": "Used in the prompt as @name: 1 to 20 letters, digits, underscores or Chinese characters, unique.",
+              "advanced": false
+            },
+            {
+              "key": "audio_url",
+              "label": "Voice audio",
+              "type": "audio",
+              "required": true,
+              "help": "The task fails if no usable voice is found in it.",
+              "advanced": false
+            }
+          ],
+          "help": "Up to 3 voices, mentioned in the prompt as @name.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 28.5,
+            "1080p": 42.5,
+            "4k": 99
+          }
+        },
+        "with_video": {
+          "720p": 17,
+          "1080p": 25.5,
+          "4k": 59
+        },
+        "addon": {
+          "when": {
+            "key": "dynamic_range",
+            "in": [
+              "hdr"
+            ]
+          },
+          "by": "resolution",
+          "rates": {
+            "1080p": 8.5,
+            "4k": 14
+          }
+        },
+        "seconds_from": "duration",
+        "extra": "HDR adds a per second charge at 1080p and 4K.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:kling-4.0/keyframe-to-video",
+      "model": "kling-4.0/keyframe-to-video",
+      "title": "Kling 4.0 Keyframe",
+      "vendor": "Kling",
+      "pages": [
+        "text",
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/kling/v4-keyframe-to-video.md",
+      "note": "Makes a video from text alone or from a first frame, up to 8 middle keyframes and a last frame.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 8000,
+          "help": "Up to 8000 characters; mention frames as @first_frame, @keyframe_1 or @last_frame, only frames you added.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 30,
+          "step": 1,
+          "help": "3 to 30 seconds; it also caps the total frames: 3 s 4 frames, 4 s 5, 5 s 6, 6 s 7, 7 s 8, 8 s 9, 9 s or more 10.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "option_labels": {
+            "4k": "4K"
+          },
+          "help": "4K takes noticeably longer.",
+          "advanced": false
+        },
+        {
+          "key": "dynamic_range",
+          "label": "Dynamic range",
+          "type": "select",
+          "required": false,
+          "default": "sdr",
+          "options": [
+            "sdr",
+            "hdr"
+          ],
+          "option_labels": {
+            "sdr": "SDR",
+            "hdr": "HDR"
+          },
+          "help": "HDR (HEVC 10-bit, HLG) works only at 1080p or 4K and may not play in every player.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "options": [
+            "auto",
+            "16:9",
+            "9:16",
+            "1:1",
+            "21:9",
+            "4:3",
+            "3:4"
+          ],
+          "option_labels": {
+            "auto": "Auto"
+          },
+          "help": "Used only without frames (default 16:9); with frames the video follows the first frame.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_url",
+          "label": "First frame",
+          "type": "image",
+          "required": false,
+          "help": "Mention it in the prompt as @first_frame.",
+          "advanced": false
+        },
+        {
+          "key": "keyframe_urls",
+          "label": "Middle keyframes",
+          "type": "images",
+          "required": false,
+          "max_items": 8,
+          "help": "Up to 8 images in time order, also limited by the duration; mention as @keyframe_1, @keyframe_2.",
+          "advanced": false
+        },
+        {
+          "key": "last_frame_url",
+          "label": "Last frame",
+          "type": "image",
+          "required": false,
+          "help": "Mention it in the prompt as @last_frame.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 28.5,
+            "1080p": 42.5,
+            "4k": 99
+          }
+        },
+        "addon": {
+          "when": {
+            "key": "dynamic_range",
+            "in": [
+              "hdr"
+            ]
+          },
+          "by": "resolution",
+          "rates": {
+            "1080p": 8.5,
+            "4k": 14
+          }
+        },
+        "seconds_from": "duration",
+        "extra": "HDR adds a per second charge at 1080p and 4K.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:kling-4.0/flash-reference-to-video",
+      "model": "kling-4.0/flash-reference-to-video",
+      "title": "Kling 4.0 Flash Reference",
+      "vendor": "Kling",
+      "pages": [
+        "text",
+        "references"
+      ],
+      "doc": "https://docs.kie.ai/market/kling/v4-flash-reference-to-video.md",
+      "note": "A faster 720p Kling 4.0 that makes video from text plus optional reference images, videos and subjects.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 8000,
+          "help": "Up to 8000 characters; mention materials as @image_1, @video_1 or @name, and every mention must match a material you added.",
+          "advanced": false
+        },
+        {
+          "key": "image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": false,
+          "max_items": 10,
+          "help": "Up to 10 images; mention as @image_1, @image_2 in order.",
+          "advanced": false
+        },
+        {
+          "key": "video_urls",
+          "label": "Reference videos",
+          "type": "videos",
+          "required": false,
+          "max_items": 5,
+          "help": "Up to 5 videos; videos plus video subjects at most 5, and their total length must be 2 to 20 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "keep_original_sound",
+          "label": "Keep video sound",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Keeps the sound of the reference videos; without reference videos native audio is always made.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 20,
+          "step": 1,
+          "help": "3 to 20 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "720p"
+          ],
+          "help": "Only 720p.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "options": [
+            "auto",
+            "16:9",
+            "9:16",
+            "1:1",
+            "21:9",
+            "4:3",
+            "3:4"
+          ],
+          "option_labels": {
+            "auto": "Auto"
+          },
+          "help": "If empty: auto when materials are given, 16:9 when none are.",
+          "advanced": false
+        },
+        {
+          "key": "elements",
+          "label": "Subjects",
+          "type": "json",
+          "required": false,
+          "max_items": 7,
+          "item_fields": [
+            {
+              "key": "name",
+              "label": "Name",
+              "type": "text",
+              "required": true,
+              "max_length": 20,
+              "help": "Used in the prompt as @name: 1 to 20 letters, digits, underscores or Chinese characters, unique, not a reserved name such as image_1 or first_frame.",
+              "advanced": false
+            },
+            {
+              "key": "type",
+              "label": "Type",
+              "type": "select",
+              "required": false,
+              "default": "image",
+              "options": [
+                "image",
+                "video"
+              ],
+              "option_labels": {
+                "image": "Image subject",
+                "video": "Video subject"
+              },
+              "help": "Image subject uses 2 to 4 images; video subject uses one video.",
+              "advanced": false
+            },
+            {
+              "key": "image_urls",
+              "label": "Images",
+              "type": "images",
+              "required": false,
+              "max_items": 4,
+              "help": "2 to 4 images of the same subject, the first is the main view; not together with a video.",
+              "advanced": false
+            },
+            {
+              "key": "video_url",
+              "label": "Video",
+              "type": "video",
+              "required": false,
+              "help": "One 3 to 8 second single-shot character video, short side at least 700 px; not together with images.",
+              "advanced": false
+            },
+            {
+              "key": "tag",
+              "label": "Category",
+              "type": "select",
+              "required": false,
+              "options": [
+                "character",
+                "animal",
+                "prop",
+                "costume",
+                "scene",
+                "effect",
+                "others"
+              ],
+              "help": "Optional for image subjects; video subjects are always character.",
+              "advanced": false
+            },
+            {
+              "key": "description",
+              "label": "Description",
+              "type": "text",
+              "required": false,
+              "max_length": 100,
+              "help": "Optional, up to 100 characters.",
+              "advanced": false
+            },
+            {
+              "key": "voice_url",
+              "label": "Voice",
+              "type": "audio",
+              "required": false,
+              "help": "Optional voice bound to a character subject; it cannot be mentioned on its own.",
+              "advanced": false
+            }
+          ],
+          "help": "Up to 7 subjects (at most 3 video subjects), mentioned as @name; all materials together at most 15.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 17
+          }
+        },
+        "with_video": {
+          "720p": 11.3
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:kling-4.0/flash-keyframe-to-video",
+      "model": "kling-4.0/flash-keyframe-to-video",
+      "title": "Kling 4.0 Flash Keyframe",
+      "vendor": "Kling",
+      "pages": [
+        "text",
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/kling/v4-flash-keyframe-to-video.md",
+      "note": "A faster 720p Kling 4.0 that makes a video from text alone or from a first frame.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 8000,
+          "help": "Up to 8000 characters; mention the first frame as @first_frame.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_url",
+          "label": "First frame",
+          "type": "image",
+          "required": false,
+          "help": "Optional; without it the video is made from text only. Middle and last frames are not supported.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 20,
+          "step": 1,
+          "help": "3 to 20 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "720p"
+          ],
+          "help": "Only 720p.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "options": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "21:9",
+            "4:3",
+            "3:4"
+          ],
+          "help": "Used only without a first frame (default 16:9); with a first frame the video follows the image.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 17
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:kling-3.0-omni/transformation",
+      "model": "kling-3.0-omni/transformation",
+      "title": "Kling 3.0 Omni Transformation",
+      "vendor": "Kling",
+      "pages": [
+        "video-to-video"
+      ],
+      "doc": "https://docs.kie.ai/market/kling/v3-omni-transformation.md",
+      "note": "Edits an existing video from a prompt, optionally guided by reference images and subjects.",
+      "fields": [
+        {
+          "key": "_scenario",
+          "label": "Input",
+          "type": "select",
+          "required": true,
+          "default": "video",
+          "options": [
+            "video",
+            "video_images"
+          ],
+          "option_labels": {
+            "video": "Video only",
+            "video_images": "Video with images"
+          },
+          "ui_only": true,
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 3072,
+          "help": "Up to 3072 characters, not empty.",
+          "advanced": false
+        },
+        {
+          "key": "video_urls",
+          "label": "Source video",
+          "type": "videos",
+          "required": true,
+          "max_items": 1,
+          "help": "Exactly 1 MP4 or MOV, up to 200 MB, 3 to 15.5 seconds, each side 700 to 4553 px, at most 8,294,400 pixels, aspect ratio 0.4 to 2, 24 to 60 fps.",
+          "advanced": false
+        },
+        {
+          "key": "image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": true,
+          "max_items": 4,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "video_images"
+            ]
+          },
+          "help": "Up to 4 JPG or PNG, up to 50 MB, each side at least 300 px, aspect ratio 0.4 to 2.5; images plus image subjects at most 4.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration",
+          "type": "text",
+          "required": false,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "video_images"
+            ]
+          },
+          "help": "Video duration, for example 5; may be set only when using a video with images.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "option_labels": {
+            "4k": "4K"
+          },
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "16:9",
+          "options": [
+            "16:9",
+            "9:16",
+            "1:1"
+          ],
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "video_images"
+            ]
+          },
+          "help": "With video only the ratio is always auto.",
+          "advanced": false
+        },
+        {
+          "key": "audio",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "No audio is generated when a video is given; keep it off.",
+          "advanced": true
+        },
+        {
+          "key": "elements",
+          "label": "Subjects",
+          "type": "json",
+          "required": false,
+          "item_fields": [
+            {
+              "key": "name",
+              "label": "Name",
+              "type": "text",
+              "required": true,
+              "help": "Unique in the request; mention it in the prompt as @name.",
+              "advanced": false
+            },
+            {
+              "key": "description",
+              "label": "Description",
+              "type": "text",
+              "required": true,
+              "help": "Text description of the subject.",
+              "advanced": false
+            },
+            {
+              "key": "element_input_urls",
+              "label": "Subject media",
+              "type": "json",
+              "required": true,
+              "max_items": 4,
+              "help": "2 to 4 image URLs, or exactly 1 video URL for a video character; images and videos cannot be mixed.",
+              "advanced": false
+            },
+            {
+              "key": "element_input_audio_urls",
+              "label": "Subject audio",
+              "type": "audios",
+              "required": false,
+              "help": "Optional audio for the subject.",
+              "advanced": false
+            }
+          ],
+          "help": "Up to 7 image subjects, or up to 3 video characters, or 3 video characters plus 4 image subjects.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 22.7,
+            "1080p": 30.2,
+            "4k": 75.5
+          }
+        },
+        "seconds_from": [
+          "duration",
+          "input_video"
+        ],
+        "extra": "Whether input or output seconds are billed is not stated.",
+        "verified": false
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:kling-3.0/motion-control",
+      "model": "kling-3.0/motion-control",
+      "title": "Kling 3.0 Motion Control",
+      "vendor": "Kling",
+      "pages": [
+        "video-to-video"
+      ],
+      "doc": "https://docs.kie.ai/market/kling/motion-control-v3.md",
+      "note": "Moves the person in your image with the motion of a driving video.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "max_length": 2500,
+          "help": "Optional, up to 2500 characters.",
+          "advanced": false
+        },
+        {
+          "key": "input_urls",
+          "label": "Image",
+          "type": "images",
+          "required": true,
+          "max_items": 1,
+          "help": "One JPEG or PNG up to 10 MB, larger than 340 px, aspect ratio 2:5 to 5:2, showing head, shoulders and torso.",
+          "advanced": false
+        },
+        {
+          "key": "video_urls",
+          "label": "Motion video",
+          "type": "videos",
+          "required": true,
+          "max_items": 1,
+          "help": "One MP4 or QuickTime, 3 to 30 seconds, up to 100 MB, larger than 340 px, aspect ratio 2:5 to 5:2, showing head, shoulders and torso.",
+          "advanced": false
+        },
+        {
+          "key": "mode",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "character_orientation",
+          "label": "Character orientation",
+          "type": "select",
+          "required": false,
+          "default": "video",
+          "options": [
+            "video",
+            "image"
+          ],
+          "option_labels": {
+            "video": "From video (recommended)",
+            "image": "From image"
+          },
+          "help": "Which input sets the direction the character faces.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "mode",
+          "rates": {
+            "720p": 22.7,
+            "1080p": 30.2
+          }
+        },
+        "seconds_from": "input_video",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:kling/ai-avatar-pro",
+      "model": "kling/ai-avatar-pro",
+      "title": "Kling AI Avatar Pro",
+      "vendor": "Kling",
+      "pages": [
+        "lipsync"
+      ],
+      "doc": "https://docs.kie.ai/market/kling/ai-avatar-pro.md",
+      "note": "Makes a 1080p talking video from one portrait and one speech clip; the video is as long as the audio.",
+      "fields": [
+        {
+          "key": "image_url",
+          "label": "Portrait",
+          "type": "image",
+          "required": true,
+          "help": "JPEG or PNG, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "audio_url",
+          "label": "Speech audio",
+          "type": "audio",
+          "required": true,
+          "help": "MP3, WAV, AAC, MP4 or OGG, up to 100 MB and 5 minutes.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "Required: describe expression, movement and camera, up to 5000 characters; the speech comes from the audio.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "rate": 20.2
+        },
+        "seconds_from": "input_audio",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:kling/ai-avatar-standard",
+      "model": "kling/ai-avatar-standard",
+      "title": "Kling AI Avatar Standard",
+      "vendor": "Kling",
+      "pages": [
+        "lipsync"
+      ],
+      "doc": "https://docs.kie.ai/market/kling/ai-avatar-standard.md",
+      "note": "Makes a 720p talking video from one portrait and one speech clip; the video is as long as the audio.",
+      "fields": [
+        {
+          "key": "image_url",
+          "label": "Portrait",
+          "type": "image",
+          "required": true,
+          "help": "JPEG or PNG, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "audio_url",
+          "label": "Speech audio",
+          "type": "audio",
+          "required": true,
+          "help": "MP3, WAV, AAC, MP4 or OGG, up to 100 MB and 5 minutes.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "Required: describe expression, movement and camera, up to 5000 characters; the speech comes from the audio.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "rate": 10.1
+        },
+        "seconds_from": "input_audio",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:bytedance/seedance-2-5",
+      "model": "bytedance/seedance-2-5",
+      "title": "Seedance 2.5",
+      "vendor": "ByteDance",
+      "pages": [
+        "text",
+        "image",
+        "references",
+        "video-to-video",
+        "extend"
+      ],
+      "doc": "https://docs.kie.ai/market/bytedance/seedance-2-5.md",
+      "note": "Text, first and last frame, and multimodal reference video with up to 30 images, 10 videos and 10 audio clips, including edit and extend.",
+      "fields": [
+        {
+          "key": "_scenario",
+          "label": "Mode",
+          "type": "select",
+          "required": true,
+          "default": "text",
+          "options": [
+            "text",
+            "first_frame",
+            "first_last",
+            "reference"
+          ],
+          "option_labels": {
+            "text": "Text to video",
+            "first_frame": "First frame",
+            "first_last": "First and last frame",
+            "reference": "References (images, videos, audio)"
+          },
+          "ui_only": true,
+          "help": "These modes cannot be mixed.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "max_length": 20480,
+          "help": "Up to 20480 characters; required for text to video.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_frame",
+              "first_last"
+            ]
+          },
+          "help": "Not together with reference images, videos or audio.",
+          "advanced": false
+        },
+        {
+          "key": "last_frame_url",
+          "label": "Last frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_last"
+            ]
+          },
+          "help": "Needs a first frame.",
+          "advanced": false
+        },
+        {
+          "key": "reference_image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": false,
+          "max_items": 30,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 30 jpeg, png or webp, aspect ratio 0.4 to 2.5, sides 300 to 6000 px, under 30 MB each.",
+          "advanced": false
+        },
+        {
+          "key": "reference_video_urls",
+          "label": "Reference videos",
+          "type": "videos",
+          "required": false,
+          "max_items": 10,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 10 mp4, mov or mkv, 480p or 720p, 409,600 to 927,408 pixels, up to 200 MB, 24 to 60 fps, 2 to 30 seconds each, 30 seconds in total.",
+          "advanced": false
+        },
+        {
+          "key": "reference_audio_urls",
+          "label": "Reference audio",
+          "type": "audios",
+          "required": false,
+          "max_items": 10,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 10 wav, mp3, aac or ogg, up to 15 MB, 2 to 30 seconds each, 30 seconds in total.",
+          "advanced": false
+        },
+        {
+          "key": "omni_reference_task_type",
+          "label": "Reference task",
+          "type": "select",
+          "required": false,
+          "options": [
+            "auto",
+            "reference",
+            "edit",
+            "extend"
+          ],
+          "option_labels": {
+            "auto": "Auto",
+            "reference": "New video from references",
+            "edit": "Edit the video",
+            "extend": "Extend the video"
+          },
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Empty means detected automatically. Edit needs a 4 to 30 second reference video, aspect ratio adaptive and duration Auto; extend needs a reference video and aspect ratio adaptive.",
+          "advanced": false
+        },
+        {
+          "key": "return_last_frame",
+          "label": "Return last frame",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Also returns the last frame of the video as a JPEG.",
+          "advanced": true
+        },
+        {
+          "key": "generate_audio",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "help": "Generates sound synchronized with the video.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "option_labels": {
+            "4k": "4K"
+          },
+          "help": "4K is 3840x2160 H.265 10-bit and takes longer.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "adaptive",
+          "options": [
+            "1:1",
+            "4:3",
+            "3:4",
+            "16:9",
+            "9:16",
+            "21:9",
+            "adaptive"
+          ],
+          "option_labels": {
+            "adaptive": "Adaptive"
+          },
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "default": 5,
+          "options": [
+            -1,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "option_labels": {
+            "-1": "Auto"
+          },
+          "help": "4 to 30 seconds, or Auto to let the model choose (for an edit it matches the input video).",
+          "advanced": false
+        },
+        {
+          "key": "output_format",
+          "label": "File format",
+          "type": "select",
+          "required": false,
+          "default": "mp4",
+          "options": [
+            "mp4",
+            "mov"
+          ],
+          "advanced": true
+        },
+        {
+          "key": "web_search",
+          "label": "Web search",
+          "type": "bool",
+          "required": false,
+          "help": "Lets the model search online.",
+          "advanced": true
+        },
+        {
+          "key": "draft",
+          "label": "Draft",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Draft mode allows only 480p; the draft can be finished later with Seedance 2.5 Draft within 7 days.",
+          "advanced": false
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "480p": 28,
+            "720p": 63,
+            "1080p": 158,
+            "4k": 251
+          }
+        },
+        "with_video": {
+          "480p": 17,
+          "720p": 38,
+          "1080p": 95,
+          "4k": 155
+        },
+        "adds_input_video_seconds": true,
+        "seconds_from": "duration",
+        "extra": "With reference videos, billed seconds are the output plus all reference video seconds; with Auto length, billing follows the generated length.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:bytedance/seedance-2-5-flash",
+      "model": "bytedance/seedance-2-5-flash",
+      "title": "Seedance 2.5 Flash",
+      "vendor": "ByteDance",
+      "pages": [
+        "text",
+        "image",
+        "references",
+        "video-to-video",
+        "extend"
+      ],
+      "doc": "https://docs.kie.ai/market/bytedance/seedance-2-5-flash.md",
+      "note": "A faster Seedance 2.5 for text, first and last frame, and reference based video at up to 720p, including edit and extend.",
+      "fields": [
+        {
+          "key": "_scenario",
+          "label": "Mode",
+          "type": "select",
+          "required": true,
+          "default": "text",
+          "options": [
+            "text",
+            "first_frame",
+            "first_last",
+            "reference"
+          ],
+          "option_labels": {
+            "text": "Text to video",
+            "first_frame": "First frame",
+            "first_last": "First and last frame",
+            "reference": "References (images, videos, audio)"
+          },
+          "ui_only": true,
+          "help": "These modes cannot be mixed.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "max_length": 20480,
+          "help": "Up to 20480 characters; required for text to video.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_frame",
+              "first_last"
+            ]
+          },
+          "help": "Not together with reference images, videos or audio.",
+          "advanced": false
+        },
+        {
+          "key": "last_frame_url",
+          "label": "Last frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_last"
+            ]
+          },
+          "help": "Needs a first frame.",
+          "advanced": false
+        },
+        {
+          "key": "reference_image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": false,
+          "max_items": 10,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 10 jpeg, png or webp, aspect ratio 0.4 to 2.5, sides 300 to 6000 px, under 30 MB each.",
+          "advanced": false
+        },
+        {
+          "key": "reference_video_urls",
+          "label": "Reference videos",
+          "type": "videos",
+          "required": false,
+          "max_items": 5,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 5 mp4 or mov, 480p or 720p, 409,600 to 927,408 pixels, up to 200 MB, 24 to 60 fps, 2 to 30 seconds each, 30 seconds in total.",
+          "advanced": false
+        },
+        {
+          "key": "reference_audio_urls",
+          "label": "Reference audio",
+          "type": "audios",
+          "required": false,
+          "max_items": 5,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 5 wav or mp3, up to 15 MB, 2 to 30 seconds each, 30 seconds in total; audio alone with a prompt also works.",
+          "advanced": false
+        },
+        {
+          "key": "omni_reference_task_type",
+          "label": "Reference task",
+          "type": "select",
+          "required": false,
+          "options": [
+            "auto",
+            "reference",
+            "edit",
+            "extend"
+          ],
+          "option_labels": {
+            "auto": "Auto",
+            "reference": "New video from references",
+            "edit": "Edit the video",
+            "extend": "Extend the video"
+          },
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Empty means detected automatically. Edit needs a 4 to 30 second reference video, aspect ratio adaptive and duration Auto; extend needs a reference video and aspect ratio adaptive.",
+          "advanced": false
+        },
+        {
+          "key": "return_last_frame",
+          "label": "Return last frame",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Also returns the last frame of the video as a JPEG.",
+          "advanced": true
+        },
+        {
+          "key": "generate_audio",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "help": "Generates sound synchronized with the video.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "480p",
+            "720p"
+          ],
+          "help": "480p is faster.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "adaptive",
+          "options": [
+            "1:1",
+            "4:3",
+            "3:4",
+            "16:9",
+            "9:16",
+            "21:9",
+            "adaptive"
+          ],
+          "option_labels": {
+            "adaptive": "Adaptive"
+          },
+          "help": "First frame and first and last frame support only adaptive.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "options": [
+            -1,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "option_labels": {
+            "-1": "Auto"
+          },
+          "help": "4 to 30 seconds, or Auto to let the model choose; empty also lets the model choose.",
+          "advanced": false
+        },
+        {
+          "key": "output_format",
+          "label": "File format",
+          "type": "select",
+          "required": false,
+          "default": "mp4",
+          "options": [
+            "mp4",
+            "mov"
+          ],
+          "advanced": true
+        },
+        {
+          "key": "web_search",
+          "label": "Web search",
+          "type": "bool",
+          "required": false,
+          "help": "Lets the model search online.",
+          "advanced": true
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "480p": 18.5,
+            "720p": 41
+          }
+        },
+        "with_video": {
+          "480p": 11.5,
+          "720p": 25.5
+        },
+        "adds_input_video_seconds": true,
+        "seconds_from": "duration",
+        "extra": "With reference videos, billed seconds are the output plus all reference video seconds; with Auto length, billing follows the generated length.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:bytedance/seedance-2-5-draft",
+      "model": "bytedance/seedance-2-5-draft",
+      "title": "Seedance 2.5 Draft",
+      "vendor": "ByteDance",
+      "pages": [
+        "upscale"
+      ],
+      "doc": "https://docs.kie.ai/market/bytedance/seedance-2-5-draft.md",
+      "note": "Finishes a Seedance 2.5 draft at 1080p or native 4K.",
+      "fields": [
+        {
+          "key": "draft_task_id",
+          "label": "Draft task id",
+          "type": "text",
+          "required": true,
+          "help": "Task id of a Seedance 2.5 task made with Draft on, valid for 7 days.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": true,
+          "default": "1080p",
+          "options": [
+            "1080p",
+            "4k"
+          ],
+          "option_labels": {
+            "4k": "4K"
+          },
+          "advanced": false
+        },
+        {
+          "key": "output_format",
+          "label": "File format",
+          "type": "select",
+          "required": false,
+          "options": [
+            "mp4",
+            "mov"
+          ],
+          "advanced": true
+        },
+        {
+          "key": "return_last_frame",
+          "label": "Return last frame",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Also returns the last frame of the video as a JPEG.",
+          "advanced": true
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "verified": false
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:bytedance/seed-audio-1-5-video-to-audio",
+      "model": "bytedance/seed-audio-1-5-video-to-audio",
+      "title": "Seed Audio 1.5 Video to Audio",
+      "vendor": "ByteDance",
+      "pages": [
+        "audio"
+      ],
+      "doc": "https://docs.kie.ai/market/bytedance/seed-audio-1-5-video-to-audio.md",
+      "note": "Creates a soundtrack with speech, sound effects and music for a video.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 10000,
+          "help": "Must contain the exact spoken words in quotes; describe who speaks, emotion, pace, effects and music, and you may add a timeline such as 00:02-00:05 Woman (surprised): \"What are you doing here?\".",
+          "advanced": false
+        },
+        {
+          "key": "video_url",
+          "label": "Video",
+          "type": "video",
+          "required": true,
+          "help": "MP4 or MOV, 4 to 360 seconds, up to 200 MB, 12 to 60 fps, about 480p to 1080p (407,696 to 2,086,876 pixels, sides 300 to 6000 px, aspect ratio 0.4 to 2.5).",
+          "advanced": false
+        },
+        {
+          "key": "reference_audio_urls",
+          "label": "Reference voices",
+          "type": "audios",
+          "required": false,
+          "max_items": 6,
+          "help": "Up to 6 MP3 or WAV voices, 2 to 30 seconds and up to 15 MB each, 180 seconds in total; refer to them in the prompt in upload order.",
+          "advanced": false
+        },
+        {
+          "key": "output_format",
+          "label": "File format",
+          "type": "select",
+          "required": false,
+          "default": "mp3",
+          "options": [
+            "mp3",
+            "wav"
+          ],
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "rate": 2.7
+        },
+        "seconds_from": "input_video",
+        "verified": true
+      },
+      "output": "audio"
+    },
+    {
+      "id": "kie:bytedance/seed-audio-1-5-video-dubbing",
+      "model": "bytedance/seed-audio-1-5-video-dubbing",
+      "title": "Seed Audio 1.5 Video Dubbing",
+      "vendor": "ByteDance",
+      "pages": [
+        "audio"
+      ],
+      "doc": "https://docs.kie.ai/market/bytedance/seed-audio-1-5-video-dubbing.md",
+      "note": "Translates the Chinese or English speech of a video into another language.",
+      "fields": [
+        {
+          "key": "video_url",
+          "label": "Video",
+          "type": "video",
+          "required": true,
+          "help": "MP4 or MOV, 4 to 360 seconds, up to 200 MB, 12 to 60 fps, about 480p to 1080p (407,696 to 2,086,876 pixels, sides 300 to 6000 px, aspect ratio 0.4 to 2.5). Its speech must be Chinese or English.",
+          "advanced": false
+        },
+        {
+          "key": "target_language",
+          "label": "Dub into",
+          "type": "select",
+          "required": true,
+          "options": [
+            "zh",
+            "en",
+            "ja",
+            "ko",
+            "de",
+            "fr",
+            "pt-BR",
+            "th",
+            "id",
+            "vi",
+            "ms",
+            "fil",
+            "it",
+            "ru",
+            "nl",
+            "pl",
+            "tr",
+            "sv",
+            "es-ES",
+            "es-MX",
+            "ar",
+            "pt-PT",
+            "fi",
+            "da",
+            "no",
+            "cs",
+            "hu",
+            "el",
+            "ro",
+            "hi"
+          ],
+          "option_labels": {
+            "zh": "Chinese",
+            "en": "English",
+            "ja": "Japanese",
+            "ko": "Korean",
+            "de": "German",
+            "fr": "French",
+            "pt-BR": "Portuguese (Brazil)",
+            "th": "Thai",
+            "id": "Indonesian",
+            "vi": "Vietnamese",
+            "ms": "Malay",
+            "fil": "Filipino",
+            "it": "Italian",
+            "ru": "Russian",
+            "nl": "Dutch",
+            "pl": "Polish",
+            "tr": "Turkish",
+            "sv": "Swedish",
+            "es-ES": "Spanish (Spain)",
+            "es-MX": "Spanish (Mexico)",
+            "ar": "Arabic",
+            "pt-PT": "Portuguese (Portugal)",
+            "fi": "Finnish",
+            "da": "Danish",
+            "no": "Norwegian",
+            "cs": "Czech",
+            "hu": "Hungarian",
+            "el": "Greek",
+            "ro": "Romanian",
+            "hi": "Hindi"
+          },
+          "advanced": false
+        },
+        {
+          "key": "output_format",
+          "label": "File format",
+          "type": "select",
+          "required": false,
+          "default": "mp3",
+          "options": [
+            "mp3",
+            "wav"
+          ],
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "rate": 1.8
+        },
+        "seconds_from": "input_video",
+        "verified": true
+      },
+      "output": "audio"
+    },
+    {
+      "id": "kie:omnihuman-2-0",
+      "model": "omnihuman-2-0",
+      "title": "OmniHuman 2.0",
+      "vendor": "ByteDance",
+      "pages": [
+        "lipsync"
+      ],
+      "doc": "https://docs.kie.ai/market/omnihuman-2-0.md",
+      "note": "Makes a 720p video that looks like your image and moves and lip syncs to your audio.",
+      "fields": [
+        {
+          "key": "image_urls",
+          "label": "Image",
+          "type": "images",
+          "required": true,
+          "max_items": 1,
+          "help": "One image (jpeg, png, webp, bmp, tiff, gif, heic or heif), under 30 MB, aspect ratio 0.4 to 2.5, sides 300 to 6000 px.",
+          "advanced": false
+        },
+        {
+          "key": "audio_url",
+          "label": "Audio",
+          "type": "audio",
+          "required": true,
+          "help": "WAV or MP3, 4 to 300 seconds, under 15 MB.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "max_length": 300,
+          "help": "Optional, up to 300 characters, for scene, motion and camera; Chinese, English, Japanese, Korean, Spanish (Mexico) or Indonesian.",
+          "advanced": false
+        },
+        {
+          "key": "enable_watermark",
+          "label": "Watermark",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "rate": 14
+        },
+        "seconds_from": "input_audio",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:volcengine/video-to-video-lip-sync",
+      "model": "volcengine/video-to-video-lip-sync",
+      "title": "Volcengine Video Lip Sync",
+      "vendor": "ByteDance",
+      "pages": [
+        "lipsync"
+      ],
+      "doc": "https://docs.kie.ai/market/volcengine/video-to-video-lip-sync.md",
+      "note": "Re-syncs the lips of a person in an existing video to new speech; the result is as long as the audio.",
+      "fields": [
+        {
+          "key": "mode",
+          "label": "Mode",
+          "type": "select",
+          "required": true,
+          "options": [
+            "lite",
+            "basic"
+          ],
+          "option_labels": {
+            "lite": "Lite: one person facing the camera, faster",
+            "basic": "Basic: complex scenes, scene split and speaker id"
+          },
+          "advanced": false
+        },
+        {
+          "key": "video_url",
+          "label": "Video",
+          "type": "video",
+          "required": true,
+          "help": "360p to 1080p MOV, MP4 or MKV, up to 500 MB, 1 to 30 Mbps, 24 to 60 fps; the video is trimmed or looped to the audio length.",
+          "advanced": false
+        },
+        {
+          "key": "audio_url",
+          "label": "Speech audio",
+          "type": "audio",
+          "required": true,
+          "help": "Clean vocals, over 1 second and up to 240 seconds in Lite or 210 seconds in Basic, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "separate_vocal",
+          "label": "Separate vocals",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Suppresses background noise in the audio.",
+          "advanced": false
+        },
+        {
+          "key": "open_scenedet",
+          "label": "Scene detection",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "when": {
+            "key": "mode",
+            "in": [
+              "basic"
+            ]
+          },
+          "help": "Scene split and speaker identification, Basic mode only.",
+          "advanced": false
+        },
+        {
+          "key": "align_audio",
+          "label": "Loop video to audio",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "when": {
+            "key": "mode",
+            "in": [
+              "lite"
+            ]
+          },
+          "help": "Loops the video when the audio is longer, Lite mode only.",
+          "advanced": false
+        },
+        {
+          "key": "align_audio_reverse",
+          "label": "Loop in reverse",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "when": {
+            "key": "mode",
+            "in": [
+              "lite"
+            ]
+          },
+          "help": "Loops the video backward; needs Loop video to audio on.",
+          "advanced": false
+        },
+        {
+          "key": "templ_start_seconds",
+          "label": "Video start (s)",
+          "type": "number",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "when": {
+            "key": "mode",
+            "in": [
+              "lite"
+            ]
+          },
+          "help": "Start time in the video, Lite mode only.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "rate": 8
+        },
+        "seconds_from": "input_audio",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:minimax-h3/text-to-video",
+      "model": "minimax-h3/text-to-video",
+      "title": "MiniMax H3 Text to Video",
+      "vendor": "MiniMax",
+      "pages": [
+        "text"
+      ],
+      "doc": "https://docs.kie.ai/market/minimax-h3/text-to-video.md",
+      "note": "Makes video with a built-in stereo soundtrack from a prompt; dialogue, music and effects can be described.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 7000,
+          "help": "1 to 7000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": true,
+          "default": "16:9",
+          "options": [
+            "21:9",
+            "16:9",
+            "4:3",
+            "1:1",
+            "3:4",
+            "9:16"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": true,
+          "default": 6,
+          "min": 4,
+          "max": 15,
+          "step": 1,
+          "help": "4 to 15 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "2K",
+          "options": [
+            "768P",
+            "2K"
+          ],
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "768P": 8,
+            "2K": 13
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:minimax-h3/image-to-video",
+      "model": "minimax-h3/image-to-video",
+      "title": "MiniMax H3 Image to Video",
+      "vendor": "MiniMax",
+      "pages": [
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/minimax-h3/image-to-video.md",
+      "note": "Animates a first frame, a last frame or both into video with a built-in stereo soundtrack.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 7000,
+          "help": "1 to 7000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_url",
+          "label": "First frame",
+          "type": "image",
+          "required": false,
+          "help": "JPG, PNG, WEBP, HEIC or HEIF, up to 30 MB, sides 256 to 5760 px, aspect ratio 0.4 to 2.5; give a first frame, a last frame or both.",
+          "advanced": false
+        },
+        {
+          "key": "last_frame_url",
+          "label": "Last frame",
+          "type": "image",
+          "required": false,
+          "help": "Same limits as the first frame.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": true,
+          "default": 6,
+          "min": 4,
+          "max": 15,
+          "step": 1,
+          "help": "4 to 15 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "2K",
+          "options": [
+            "768P",
+            "2K"
+          ],
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "768P": 8,
+            "2K": 13
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:minimax-h3/reference-to-video",
+      "model": "minimax-h3/reference-to-video",
+      "title": "MiniMax H3 Reference to Video",
+      "vendor": "MiniMax",
+      "pages": [
+        "references"
+      ],
+      "doc": "https://docs.kie.ai/market/minimax-h3/reference-to-video.md",
+      "note": "Makes video with a built-in stereo soundtrack that follows reference images, videos and audio.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 7000,
+          "help": "1 to 7000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "reference_image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": false,
+          "max_items": 9,
+          "help": "Up to 9, JPG, PNG, WEBP, HEIC or HEIF, up to 30 MB, sides 256 to 5760 px, aspect ratio 0.4 to 2.5; give at least one image or video.",
+          "advanced": false
+        },
+        {
+          "key": "reference_video_urls",
+          "label": "Reference videos",
+          "type": "videos",
+          "required": false,
+          "max_items": 3,
+          "help": "Up to 3 MP4 or MOV (H.264 or H.265), up to 50 MB, 2 to 15 seconds each, 15 seconds in total, 23.976 to 60 fps.",
+          "advanced": false
+        },
+        {
+          "key": "reference_audio_urls",
+          "label": "Reference audio",
+          "type": "audios",
+          "required": false,
+          "max_items": 3,
+          "help": "Up to 3 WAV or MP3, up to 15 MB, 2 to 15 seconds each, 15 seconds in total; needs an image or video too.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "adaptive",
+          "options": [
+            "adaptive",
+            "21:9",
+            "16:9",
+            "4:3",
+            "1:1",
+            "3:4",
+            "9:16"
+          ],
+          "option_labels": {
+            "adaptive": "Adaptive"
+          },
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": true,
+          "default": 6,
+          "min": 4,
+          "max": 15,
+          "step": 1,
+          "help": "4 to 15 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "2K",
+          "options": [
+            "768P",
+            "2K"
+          ],
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "768P": 8,
+            "2K": 13
+          }
+        },
+        "adds_input_video_seconds": true,
+        "image_extra": {
+          "key": "reference_image_urls",
+          "free": 5,
+          "credits_each": 4
+        },
+        "seconds_from": "duration",
+        "extra": "Reference video seconds are billed too; the first 5 reference images are free and each extra image costs 4 credits.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:wan/3-0-video",
+      "model": "wan/3-0-video",
+      "title": "Wan 3.0 Video",
+      "vendor": "Wan",
+      "pages": [
+        "text",
+        "image",
+        "references"
+      ],
+      "doc": "https://docs.kie.ai/market/wan/3-0-video.md",
+      "note": "Makes video from text, first and last frames, references, a document or a web page.",
+      "fields": [
+        {
+          "key": "_scenario",
+          "label": "Mode",
+          "type": "select",
+          "required": true,
+          "default": "text",
+          "options": [
+            "text",
+            "first_frame",
+            "first_last",
+            "reference",
+            "file",
+            "link"
+          ],
+          "option_labels": {
+            "text": "Text to video",
+            "first_frame": "First frame",
+            "first_last": "First and last frame",
+            "reference": "References (images, videos, audio)",
+            "file": "Document to video",
+            "link": "Web page to video"
+          },
+          "ui_only": true,
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "max_length": 20000,
+          "help": "Up to 20000 characters, Chinese or English; required for text to video; refer to media as Image1, Video1, Audio1.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_frame",
+              "first_last"
+            ]
+          },
+          "help": "JPEG, PNG without transparency, BMP or WEBP, sides 240 to 8000 px, aspect ratio up to 8:1, up to 20 MB.",
+          "advanced": false
+        },
+        {
+          "key": "last_frame_url",
+          "label": "Last frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_last"
+            ]
+          },
+          "help": "Same limits as the first frame.",
+          "advanced": false
+        },
+        {
+          "key": "reference_image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": false,
+          "max_items": 10,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 10, named Image1, Image2 in order; same limits as the first frame.",
+          "advanced": false
+        },
+        {
+          "key": "reference_video_urls",
+          "label": "Reference videos",
+          "type": "videos",
+          "required": false,
+          "max_items": 5,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 5 mp4 or mov, 1 to 15 seconds each, 15 seconds in total, sides 240 to 4096 px, up to 100 MB; input video seconds plus duration at most 30.",
+          "advanced": false
+        },
+        {
+          "key": "reference_audio_urls",
+          "label": "Reference audio",
+          "type": "audios",
+          "required": false,
+          "max_items": 5,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 5 wav or mp3, 1 to 15 seconds each, 15 seconds in total, up to 15 MB; audio can be the only media.",
+          "advanced": false
+        },
+        {
+          "key": "reference_file_urls",
+          "label": "Document",
+          "type": "json",
+          "required": true,
+          "max_items": 1,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "file"
+            ]
+          },
+          "help": "A list with one public file URL: docx, doc, xlsx, xls, pptx, ppt, pdf, txt, key, pages, numbers or md, up to 100 MB and 50 pages.",
+          "advanced": false
+        },
+        {
+          "key": "reference_link_urls",
+          "label": "Web page",
+          "type": "json",
+          "required": true,
+          "max_items": 1,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "link"
+            ]
+          },
+          "help": "A list with one public web page URL that needs no login.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080P",
+          "options": [
+            "480P",
+            "720P",
+            "1080P"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "adaptive",
+          "options": [
+            "adaptive",
+            "16:9",
+            "4:3",
+            "1:1",
+            "3:4",
+            "9:16"
+          ],
+          "option_labels": {
+            "adaptive": "Adaptive"
+          },
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "default": 5,
+          "options": [
+            -1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "option_labels": {
+            "-1": "Auto"
+          },
+          "help": "2 to 30 seconds, or Auto to let the model choose; with reference videos, their length plus this is at most 30.",
+          "advanced": false
+        },
+        {
+          "key": "audio",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "help": "Adds a soundtrack to the video.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Same settings and seed give a similar result; empty means random.",
+          "advanced": true
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "480P": 8,
+            "720P": 16,
+            "1080P": 32
+          }
+        },
+        "adds_input_video_seconds": true,
+        "seconds_from": "duration",
+        "extra": "Billed seconds are the output plus all reference video seconds; with Auto length, billing follows the generated length.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:wan/3-0-video-prime",
+      "model": "wan/3-0-video-prime",
+      "title": "Wan 3.0 Video Prime",
+      "vendor": "Wan",
+      "pages": [
+        "text",
+        "image",
+        "references"
+      ],
+      "doc": "https://docs.kie.ai/market/wan/3-0-video-prime.md",
+      "note": "The high-speed Wan 3.0 for video from text, first and last frames, references, a document or a web page.",
+      "fields": [
+        {
+          "key": "_scenario",
+          "label": "Mode",
+          "type": "select",
+          "required": true,
+          "default": "text",
+          "options": [
+            "text",
+            "first_frame",
+            "first_last",
+            "reference",
+            "file",
+            "link"
+          ],
+          "option_labels": {
+            "text": "Text to video",
+            "first_frame": "First frame",
+            "first_last": "First and last frame",
+            "reference": "References (images, videos, audio)",
+            "file": "Document to video",
+            "link": "Web page to video"
+          },
+          "ui_only": true,
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "max_length": 20000,
+          "help": "Up to 20000 characters, Chinese or English; required for text to video; refer to media as Image1, Video1, Audio1.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_frame",
+              "first_last"
+            ]
+          },
+          "help": "JPEG, PNG without transparency, BMP or WEBP, sides 240 to 8000 px, aspect ratio up to 8:1, up to 20 MB.",
+          "advanced": false
+        },
+        {
+          "key": "last_frame_url",
+          "label": "Last frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_last"
+            ]
+          },
+          "help": "Same limits as the first frame.",
+          "advanced": false
+        },
+        {
+          "key": "reference_image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": false,
+          "max_items": 10,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 10, named Image1, Image2 in order; same limits as the first frame.",
+          "advanced": false
+        },
+        {
+          "key": "reference_video_urls",
+          "label": "Reference videos",
+          "type": "videos",
+          "required": false,
+          "max_items": 5,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 5 mp4 or mov, 1 to 15 seconds each, 15 seconds in total, sides 240 to 4096 px, up to 100 MB; input video seconds plus duration at most 30.",
+          "advanced": false
+        },
+        {
+          "key": "reference_audio_urls",
+          "label": "Reference audio",
+          "type": "audios",
+          "required": false,
+          "max_items": 5,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "reference"
+            ]
+          },
+          "help": "Up to 5 wav or mp3, 1 to 15 seconds each, 15 seconds in total, up to 15 MB; audio can be the only media.",
+          "advanced": false
+        },
+        {
+          "key": "reference_file_urls",
+          "label": "Document",
+          "type": "json",
+          "required": true,
+          "max_items": 1,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "file"
+            ]
+          },
+          "help": "A list with one public file URL: docx, doc, xlsx, xls, pptx, ppt, pdf, txt, key, pages, numbers or md, up to 100 MB and 50 pages.",
+          "advanced": false
+        },
+        {
+          "key": "reference_link_urls",
+          "label": "Web page",
+          "type": "json",
+          "required": true,
+          "max_items": 1,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "link"
+            ]
+          },
+          "help": "A list with one public web page URL that needs no login.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080P",
+          "options": [
+            "480P",
+            "720P",
+            "1080P"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "adaptive",
+          "options": [
+            "adaptive",
+            "16:9",
+            "4:3",
+            "1:1",
+            "3:4",
+            "9:16"
+          ],
+          "option_labels": {
+            "adaptive": "Adaptive"
+          },
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "default": 5,
+          "options": [
+            -1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "option_labels": {
+            "-1": "Auto"
+          },
+          "help": "2 to 30 seconds, or Auto to let the model choose; with reference videos, their length plus this is at most 30.",
+          "advanced": false
+        },
+        {
+          "key": "audio",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "help": "Adds a soundtrack to the video.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Same settings and seed give a similar result; empty means random.",
+          "advanced": true
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "480P": 12.2,
+            "720P": 25.2,
+            "1080P": 50.4
+          }
+        },
+        "adds_input_video_seconds": true,
+        "seconds_from": "duration",
+        "extra": "Billed seconds are the output plus all reference video seconds; with Auto length, billing follows the generated length.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:wan/2-7-videoedit",
+      "model": "wan/2-7-videoedit",
+      "title": "Wan 2.7 Video Edit",
+      "vendor": "Wan",
+      "pages": [
+        "video-to-video"
+      ],
+      "doc": "https://docs.kie.ai/market/wan/2-7-videoedit.md",
+      "note": "Edits a short video from a prompt, optionally guided by a reference image for character, clothing or style.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "max_length": 5000,
+          "help": "Optional, up to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "negative_prompt",
+          "label": "Negative prompt",
+          "type": "text",
+          "required": false,
+          "max_length": 500,
+          "help": "What should not appear, up to 500 characters.",
+          "advanced": false
+        },
+        {
+          "key": "video_url",
+          "label": "Source video",
+          "type": "video",
+          "required": true,
+          "help": "One mp4 or mov, 2 to 10 seconds, sides 240 to 4096 px, aspect ratio 1:8 to 8:1, up to 100 MB.",
+          "advanced": false
+        },
+        {
+          "key": "reference_image",
+          "label": "Reference image",
+          "type": "image",
+          "required": false,
+          "help": "Optional JPEG, PNG without alpha or WEBP, sides 240 to 8000 px, aspect ratio 1:8 to 8:1.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "options": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "3:4"
+          ],
+          "help": "Empty keeps a ratio close to the input video.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "default": 0,
+          "options": [
+            0,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "option_labels": {
+            "0": "Full video"
+          },
+          "help": "Full video keeps the whole input; a number cuts the output from the start to that length.",
+          "advanced": false
+        },
+        {
+          "key": "audio_setting",
+          "label": "Audio",
+          "type": "select",
+          "required": false,
+          "default": "auto",
+          "options": [
+            "auto",
+            "origin"
+          ],
+          "option_labels": {
+            "auto": "Auto",
+            "origin": "Keep original"
+          },
+          "help": "Auto lets the model decide from the prompt whether to make new sound.",
+          "advanced": false
+        },
+        {
+          "key": "prompt_extend",
+          "label": "Prompt rewriting",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "help": "Expands the prompt; helps short prompts but takes longer.",
+          "advanced": true
+        },
+        {
+          "key": "watermark",
+          "label": "Watermark",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "advanced": true
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Same settings and seed give a similar result; empty means random.",
+          "advanced": true
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 16,
+            "1080p": 24
+          }
+        },
+        "seconds_from": [
+          "duration",
+          "input_video"
+        ],
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:wan/2-7-image-to-video",
+      "model": "wan/2-7-image-to-video",
+      "title": "Wan 2.7 Image to Video",
+      "vendor": "Wan",
+      "pages": [
+        "image",
+        "extend"
+      ],
+      "doc": "https://docs.kie.ai/market/wan/2-7-image-to-video.md",
+      "note": "Animates a first frame or first and last frames, or continues a video clip, with optional driving audio.",
+      "fields": [
+        {
+          "key": "_scenario",
+          "label": "Mode",
+          "type": "select",
+          "required": true,
+          "default": "first_frame",
+          "options": [
+            "first_frame",
+            "first_last",
+            "continuation"
+          ],
+          "option_labels": {
+            "first_frame": "First frame",
+            "first_last": "First and last frame",
+            "continuation": "Continue a video"
+          },
+          "ui_only": true,
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "Up to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "negative_prompt",
+          "label": "Negative prompt",
+          "type": "text",
+          "required": false,
+          "max_length": 500,
+          "help": "Up to 500 characters.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_frame",
+              "first_last"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "key": "last_frame_url",
+          "label": "Last frame",
+          "type": "image",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "first_last"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "key": "first_clip_url",
+          "label": "Video to continue",
+          "type": "video",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "continuation"
+            ]
+          },
+          "advanced": false
+        },
+        {
+          "key": "driving_audio_url",
+          "label": "Driving audio",
+          "type": "audio",
+          "required": false,
+          "help": "Optional audio that drives the video.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 2,
+          "max": 15,
+          "step": 1,
+          "help": "2 to 15 seconds; to continue a video it is the total length including the input clip.",
+          "advanced": false
+        },
+        {
+          "key": "prompt_extend",
+          "label": "Prompt rewriting",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "advanced": true
+        },
+        {
+          "key": "watermark",
+          "label": "Watermark",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "advanced": true
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Empty means random.",
+          "advanced": true
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 16,
+            "1080p": 24
+          }
+        },
+        "seconds_from": "duration",
+        "extra": "When continuing a video, the whole length including the input clip is billed.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:wan/2-2-animate-move",
+      "model": "wan/2-2-animate-move",
+      "title": "Wan 2.2 Animate Move",
+      "vendor": "Wan",
+      "pages": [
+        "video-to-video"
+      ],
+      "doc": "https://docs.kie.ai/market/wan/2-2-animate-move.md",
+      "note": "Animates the character in your image with the motion of a video.",
+      "fields": [
+        {
+          "key": "video_url",
+          "label": "Motion video",
+          "type": "video",
+          "required": true,
+          "help": "MP4, QuickTime or MKV, up to 100 MB.",
+          "advanced": false
+        },
+        {
+          "key": "image_url",
+          "label": "Character image",
+          "type": "image",
+          "required": true,
+          "help": "JPEG, PNG or WEBP, up to 5 MB.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "720p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 12.5
+          }
+        },
+        "seconds_from": "input_video",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:wan/2-2-animate-replace",
+      "model": "wan/2-2-animate-replace",
+      "title": "Wan 2.2 Animate Replace",
+      "vendor": "Wan",
+      "pages": [
+        "video-to-video"
+      ],
+      "doc": "https://docs.kie.ai/market/wan/2-2-animate-replace.md",
+      "note": "Replaces the character in a video with the character in your image.",
+      "fields": [
+        {
+          "key": "video_url",
+          "label": "Video",
+          "type": "video",
+          "required": true,
+          "help": "MP4, QuickTime or MKV, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "image_url",
+          "label": "Character image",
+          "type": "image",
+          "required": true,
+          "help": "JPEG, PNG or WEBP, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "480p",
+          "options": [
+            "480p",
+            "580p",
+            "720p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "480p": 6,
+            "580p": 9.5,
+            "720p": 12.5
+          }
+        },
+        "seconds_from": "input_video",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:wan/2-2-a14b-speech-to-video-turbo",
+      "model": "wan/2-2-a14b-speech-to-video-turbo",
+      "title": "Wan 2.2 Speech to Video Turbo",
+      "vendor": "Wan",
+      "pages": [
+        "lipsync"
+      ],
+      "doc": "https://docs.kie.ai/market/wan/2-2-a14b-speech-to-video-turbo.md",
+      "note": "Makes a talking video from an image, an audio clip and a prompt.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "Up to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "image_url",
+          "label": "Image",
+          "type": "image",
+          "required": true,
+          "help": "JPEG, PNG or WEBP, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "audio_url",
+          "label": "Audio",
+          "type": "audio",
+          "required": true,
+          "help": "MP3, WAV, OGG, M4A, FLAC, AAC or WMA, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "num_frames",
+          "label": "Frames",
+          "type": "integer",
+          "required": false,
+          "default": 80,
+          "min": 40,
+          "max": 120,
+          "step": 4,
+          "help": "40 to 120, a multiple of 4.",
+          "advanced": false
+        },
+        {
+          "key": "frames_per_second",
+          "label": "Frames per second",
+          "type": "integer",
+          "required": false,
+          "default": 16,
+          "min": 4,
+          "max": 60,
+          "step": 1,
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "480p",
+          "options": [
+            "480p",
+            "580p",
+            "720p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "negative_prompt",
+          "label": "Negative prompt",
+          "type": "text",
+          "required": false,
+          "max_length": 500,
+          "help": "Up to 500 characters.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "help": "Empty means random.",
+          "advanced": true
+        },
+        {
+          "key": "num_inference_steps",
+          "label": "Steps",
+          "type": "integer",
+          "required": false,
+          "default": 27,
+          "min": 2,
+          "max": 40,
+          "step": 1,
+          "help": "More steps give better quality but take longer.",
+          "advanced": true
+        },
+        {
+          "key": "guidance_scale",
+          "label": "Guidance",
+          "type": "number",
+          "required": false,
+          "default": 3.5,
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "help": "Higher follows the prompt more closely but may lower quality.",
+          "advanced": true
+        },
+        {
+          "key": "shift",
+          "label": "Shift",
+          "type": "number",
+          "required": false,
+          "default": 5,
+          "min": 1,
+          "max": 10,
+          "step": 0.1,
+          "advanced": true
+        },
+        {
+          "key": "nsfw_checker",
+          "label": "Extra content filter",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "When off, no extra Kie.ai filtering is applied and results come straight from the model.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "480p": 12,
+            "580p": 18,
+            "720p": 24
+          }
+        },
+        "seconds_from": "frames",
+        "extra": "Billed per second of output; the video length is frames divided by frames per second.",
+        "verified": false
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:happyhorse-1-1/text-to-video",
+      "model": "happyhorse-1-1/text-to-video",
+      "title": "HappyHorse 1.1 Text to Video",
+      "vendor": "HappyHorse",
+      "pages": [
+        "text"
+      ],
+      "doc": "https://docs.kie.ai/market/happyhorse-1-1/text-to-video.md",
+      "note": "Makes video from a prompt in any language.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "Any language, up to 5000 characters (2500 in Chinese).",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "16:9",
+          "options": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "3:4",
+            "4:5",
+            "5:4",
+            "9:21",
+            "21:9"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 15,
+          "step": 1,
+          "help": "3 to 15 seconds.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 22.5,
+            "1080p": 29
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:happyhorse-1-1/image-to-video",
+      "model": "happyhorse-1-1/image-to-video",
+      "title": "HappyHorse 1.1 Image to Video",
+      "vendor": "HappyHorse",
+      "pages": [
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/happyhorse-1-1/image-to-video.md",
+      "note": "Animates a first frame image; the video keeps the image's aspect ratio.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "default": "",
+          "max_length": 5000,
+          "help": "Optional, any language, up to 5000 characters (2500 in Chinese).",
+          "advanced": false
+        },
+        {
+          "key": "image_urls",
+          "label": "First frame",
+          "type": "images",
+          "required": true,
+          "max_items": 1,
+          "help": "One JPEG, PNG or WEBP, sides at least 300 px, aspect ratio 1:2.5 to 2.5:1, up to 20 MB.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 15,
+          "step": 1,
+          "help": "3 to 15 seconds.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 22.5,
+            "1080p": 29
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:happyhorse-1-1/reference-to-video",
+      "model": "happyhorse-1-1/reference-to-video",
+      "title": "HappyHorse 1.1 Reference to Video",
+      "vendor": "HappyHorse",
+      "pages": [
+        "references"
+      ],
+      "doc": "https://docs.kie.ai/market/happyhorse-1-1/reference-to-video.md",
+      "note": "Makes video that uses the people and objects in up to 9 reference images.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "Up to 5000 characters; refer to the images as [Image 1], [Image 2] in order, for example the woman in a red qipao in [Image 1].",
+          "advanced": false
+        },
+        {
+          "key": "reference_image",
+          "label": "Reference images",
+          "type": "images",
+          "required": true,
+          "max_items": 9,
+          "help": "Up to 9 JPEG, PNG or WEBP, short side at least 400 px (720p or more recommended), up to 20 MB.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "16:9",
+          "options": [
+            "16:9",
+            "9:16",
+            "3:4",
+            "4:3",
+            "4:5",
+            "5:4",
+            "1:1",
+            "9:21",
+            "21:9"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 15,
+          "step": 1,
+          "help": "3 to 15 seconds.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 22.5,
+            "1080p": 29
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:happyhorse/video-edit",
+      "model": "happyhorse/video-edit",
+      "title": "HappyHorse Video Edit",
+      "vendor": "HappyHorse",
+      "pages": [
+        "video-to-video"
+      ],
+      "doc": "https://docs.kie.ai/market/happyhorse/video-edit.md",
+      "note": "Edits a video from an instruction, such as a style change or a local replacement; the result is as long as the input.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Instruction",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "Describe the change, up to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "video_url",
+          "label": "Source video",
+          "type": "video",
+          "required": true,
+          "help": "One MP4 or MOV, 3 to 60 seconds, long side up to 2160 px, short side at least 320 px, aspect ratio 1:2.5 to 2.5:1, up to 100 MB, over 8 fps.",
+          "advanced": false
+        },
+        {
+          "key": "reference_image",
+          "label": "Reference images",
+          "type": "images",
+          "required": false,
+          "max_items": 5,
+          "help": "Optional, up to 5 JPEG, PNG or WEBP, sides at least 300 px, aspect ratio 1:2.5 to 2.5:1, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "audio_setting",
+          "label": "Audio",
+          "type": "select",
+          "required": false,
+          "default": "auto",
+          "options": [
+            "auto",
+            "origin"
+          ],
+          "option_labels": {
+            "auto": "Auto",
+            "origin": "Keep original"
+          },
+          "help": "Keep original keeps the input sound where possible.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Same settings and seed give a similar result; empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 28,
+            "1080p": 48
+          }
+        },
+        "adds_input_video_seconds": true,
+        "seconds_from": "input_video",
+        "extra": "Billed on the input video length plus the output length.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:pixverse-v6-max/text-to-video",
+      "model": "pixverse-v6-max/text-to-video",
+      "title": "PixVerse V6 Max Text to Video",
+      "vendor": "PixVerse",
+      "pages": [
+        "text"
+      ],
+      "doc": "https://docs.kie.ai/market/pixverse/v6-max-text-to-video.md",
+      "note": "Cinematic video for film, short drama and ads, with strong camera control, dialogue lip sync and on-screen text.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "1 to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": true,
+          "default": "16:9",
+          "options": [
+            "16:9",
+            "4:3",
+            "1:1",
+            "3:4",
+            "9:16",
+            "2:3",
+            "3:2",
+            "21:9"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "quality",
+          "label": "Resolution",
+          "type": "select",
+          "required": true,
+          "default": "720p",
+          "options": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": true,
+          "default": 5,
+          "min": 1,
+          "max": 15,
+          "step": 1,
+          "help": "1 to 15 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "generate_audio_switch",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Generates sound synchronized with the video.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Same settings and seed give a similar result; empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "quality",
+          "rates": {
+            "360p": 4.8,
+            "540p": 7.2,
+            "720p": 8.8,
+            "1080p": 17.6
+          }
+        },
+        "audio_rates": {
+          "key": "generate_audio_switch",
+          "rates": {
+            "360p": 7.2,
+            "540p": 8.8,
+            "720p": 12,
+            "1080p": 22.4
+          }
+        },
+        "seconds_from": "duration",
+        "extra": "Audio costs more.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:pixverse-v6-max/image-to-video",
+      "model": "pixverse-v6-max/image-to-video",
+      "title": "PixVerse V6 Max Image to Video",
+      "vendor": "PixVerse",
+      "pages": [
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/pixverse/v6-max-image-to-video.md",
+      "note": "Animates one image as the first frame into cinematic video; the video follows the image's aspect ratio.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "1 to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "image_urls",
+          "label": "First frame",
+          "type": "images",
+          "required": true,
+          "max_items": 1,
+          "help": "Exactly one JPG, PNG or WebP, sides up to 10,000 px, up to 20 MB.",
+          "advanced": false
+        },
+        {
+          "key": "quality",
+          "label": "Resolution",
+          "type": "select",
+          "required": true,
+          "default": "720p",
+          "options": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": true,
+          "default": 5,
+          "min": 1,
+          "max": 15,
+          "step": 1,
+          "help": "1 to 15 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "generate_audio_switch",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Generates sound synchronized with the video.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Same settings and seed give a similar result; empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "quality",
+          "rates": {
+            "360p": 4.8,
+            "540p": 7.2,
+            "720p": 8.8,
+            "1080p": 17.6
+          }
+        },
+        "audio_rates": {
+          "key": "generate_audio_switch",
+          "rates": {
+            "360p": 7.2,
+            "540p": 8.8,
+            "720p": 12,
+            "1080p": 22.4
+          }
+        },
+        "seconds_from": "duration",
+        "extra": "Audio costs more.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:pixverse-v6/transition",
+      "model": "pixverse-v6/transition",
+      "title": "PixVerse V6 Transition",
+      "vendor": "PixVerse",
+      "pages": [
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/pixverse/transition.md",
+      "note": "Makes a video that moves from a first frame to a last frame.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "3 to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "first_frame_image_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "help": "JPG, PNG or WebP, up to 20 MB.",
+          "advanced": false
+        },
+        {
+          "key": "last_frame_image_url",
+          "label": "Last frame",
+          "type": "image",
+          "required": true,
+          "help": "JPG, PNG or WebP, up to 20 MB.",
+          "advanced": false
+        },
+        {
+          "key": "quality",
+          "label": "Resolution",
+          "type": "select",
+          "required": true,
+          "default": "720p",
+          "options": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": true,
+          "default": 5,
+          "min": 1,
+          "max": 15,
+          "step": 1,
+          "help": "1 to 15 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "generate_audio_switch",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Generates sound synchronized with the video.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Same settings and seed give a similar result; empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "quality",
+          "rates": {
+            "360p": 4,
+            "540p": 5.6,
+            "720p": 7.2,
+            "1080p": 14.4
+          }
+        },
+        "audio_rates": {
+          "key": "generate_audio_switch",
+          "rates": {
+            "360p": 5.6,
+            "540p": 7.2,
+            "720p": 9.6,
+            "1080p": 18.4
+          }
+        },
+        "seconds_from": "duration",
+        "extra": "Audio costs more.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:pixverse-v6/extend",
+      "model": "pixverse-v6/extend",
+      "title": "PixVerse V6 Extend",
+      "vendor": "PixVerse",
+      "pages": [
+        "extend"
+      ],
+      "doc": "https://docs.kie.ai/market/pixverse/extend.md",
+      "note": "Continues a video, either a PixVerse V6 result of your account or any video file.",
+      "fields": [
+        {
+          "key": "_scenario",
+          "label": "Extend",
+          "type": "select",
+          "required": true,
+          "default": "video",
+          "options": [
+            "video",
+            "task"
+          ],
+          "option_labels": {
+            "video": "A video file",
+            "task": "A PixVerse V6 task"
+          },
+          "ui_only": true,
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "3 to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Added length (s)",
+          "type": "integer",
+          "required": true,
+          "default": 5,
+          "min": 1,
+          "max": 15,
+          "step": 1,
+          "help": "1 to 15 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "quality",
+          "label": "Resolution",
+          "type": "select",
+          "required": true,
+          "default": "1080p",
+          "options": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "generate_audio_switch",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": true,
+          "default": 42,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Required, 0 to 2147483647.",
+          "advanced": true
+        },
+        {
+          "key": "taskId",
+          "label": "PixVerse V6 task id",
+          "type": "text",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "task"
+            ]
+          },
+          "help": "A successful PixVerse V6 task of your account.",
+          "advanced": false
+        },
+        {
+          "key": "video_url",
+          "label": "Video to extend",
+          "type": "video",
+          "required": true,
+          "when": {
+            "key": "_scenario",
+            "in": [
+              "video"
+            ]
+          },
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "quality",
+          "rates": {
+            "360p": 4,
+            "540p": 5.6,
+            "720p": 7.2,
+            "1080p": 14.4
+          }
+        },
+        "audio_rates": {
+          "key": "generate_audio_switch",
+          "rates": {
+            "360p": 5.6,
+            "540p": 7.2,
+            "720p": 9.6,
+            "1080p": 18.4
+          }
+        },
+        "seconds_from": "duration",
+        "extra": "Only the added seconds are billed; audio costs more.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:pixverse-v6/reference-to-video",
+      "model": "pixverse-v6/reference-to-video",
+      "title": "PixVerse V6 Reference to Video",
+      "vendor": "PixVerse",
+      "pages": [
+        "references"
+      ],
+      "doc": "https://docs.kie.ai/market/pixverse/reference-to-video.md",
+      "note": "Fuses up to 7 subject and background images into one video, mentioned in the prompt by name.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "3 to 5000 characters; mention a reference as @ref_name.",
+          "advanced": false
+        },
+        {
+          "key": "image_references",
+          "label": "References",
+          "type": "json",
+          "required": true,
+          "max_items": 7,
+          "item_fields": [
+            {
+              "key": "image_url",
+              "label": "Image",
+              "type": "image",
+              "required": true,
+              "advanced": false
+            },
+            {
+              "key": "type",
+              "label": "Type",
+              "type": "select",
+              "required": false,
+              "default": "subject",
+              "options": [
+                "subject",
+                "background"
+              ],
+              "option_labels": {
+                "subject": "Subject",
+                "background": "Background"
+              },
+              "advanced": false
+            },
+            {
+              "key": "ref_name",
+              "label": "Name",
+              "type": "text",
+              "required": false,
+              "max_length": 30,
+              "help": "1 to 30 characters, unique; mention it in the prompt as @name.",
+              "advanced": false
+            }
+          ],
+          "help": "1 to 7 reference images.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": true,
+          "default": "16:9",
+          "options": [
+            "16:9",
+            "4:3",
+            "1:1",
+            "3:4",
+            "9:16",
+            "2:3",
+            "3:2",
+            "21:9"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "quality",
+          "label": "Resolution",
+          "type": "select",
+          "required": true,
+          "default": "720p",
+          "options": [
+            "360p",
+            "540p",
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": true,
+          "default": 5,
+          "min": 1,
+          "max": 15,
+          "step": 1,
+          "help": "1 to 15 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "generate_audio_switch",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": false,
+          "help": "Generates sound synchronized with the video.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Same settings and seed give a similar result; empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "quality",
+          "rates": {
+            "360p": 4,
+            "540p": 5.6,
+            "720p": 7.2,
+            "1080p": 14.4
+          }
+        },
+        "audio_rates": {
+          "key": "generate_audio_switch",
+          "rates": {
+            "360p": 5.6,
+            "540p": 7.2,
+            "720p": 9.6,
+            "1080p": 18.4
+          }
+        },
+        "seconds_from": "duration",
+        "extra": "Audio costs more.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:vidu-q4/image-to-video",
+      "model": "vidu-q4/image-to-video",
+      "title": "Vidu Q4 Image to Video",
+      "vendor": "Vidu",
+      "pages": [
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/vidu-q4/image-to-video.md",
+      "note": "Animates a first frame up to 4K with synchronized dialogue and sound effects.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": false,
+          "max_length": 20000,
+          "help": "Optional, motion and scene, up to 20000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 16,
+          "step": 1,
+          "help": "3 to 16 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "540p",
+            "720p",
+            "1080p",
+            "2k",
+            "4k"
+          ],
+          "option_labels": {
+            "4k": "4K",
+            "2k": "2K"
+          },
+          "advanced": false
+        },
+        {
+          "key": "audio",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "help": "Dialogue and sound effects; off makes a silent video.",
+          "advanced": false
+        },
+        {
+          "key": "image_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "help": "JPG, PNG or WEBP up to 50 MB; the video keeps its aspect ratio.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "540p": 7.2,
+            "720p": 15.2,
+            "1080p": 19.2,
+            "2k": 30.4,
+            "4k": 62.4
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:vidu-q4/reference-to-video",
+      "model": "vidu-q4/reference-to-video",
+      "title": "Vidu Q4 Reference to Video",
+      "vendor": "Vidu",
+      "pages": [
+        "references"
+      ],
+      "doc": "https://docs.kie.ai/market/vidu-q4/reference-to-video.md",
+      "note": "Makes video up to 4K from up to 15 reference images and up to 3 reference voices.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 20000,
+          "help": "Up to 20000 characters; refer to inputs by order, for example the man in reference image 2 says ... using reference audio 1.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "integer",
+          "required": false,
+          "default": 5,
+          "min": 3,
+          "max": 16,
+          "step": 1,
+          "help": "3 to 16 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "720p",
+          "options": [
+            "540p",
+            "720p",
+            "1080p",
+            "2k",
+            "4k"
+          ],
+          "option_labels": {
+            "4k": "4K",
+            "2k": "2K"
+          },
+          "advanced": false
+        },
+        {
+          "key": "audio",
+          "label": "Audio",
+          "type": "bool",
+          "required": false,
+          "default": true,
+          "help": "Dialogue and sound effects; off makes a silent video.",
+          "advanced": false
+        },
+        {
+          "key": "reference_image_urls",
+          "label": "Reference images",
+          "type": "images",
+          "required": true,
+          "max_items": 15,
+          "help": "1 to 15 JPG, PNG or WEBP.",
+          "advanced": false
+        },
+        {
+          "key": "reference_audio_urls",
+          "label": "Reference audio",
+          "type": "audios",
+          "required": false,
+          "max_items": 3,
+          "help": "Optional, up to 3 MP3, 3 to 12 seconds each, up to 50 MB.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "16:9",
+          "options": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "4:3",
+            "3:4"
+          ],
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "540p": 7.2,
+            "720p": 15.2,
+            "1080p": 19.2,
+            "2k": 30.4,
+            "4k": 62.4
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:ltx/2-5-pro-text-to-video",
+      "model": "ltx/2-5-pro-text-to-video",
+      "title": "LTX 2.5 Pro Text to Video",
+      "vendor": "LTX",
+      "pages": [
+        "text"
+      ],
+      "doc": "https://docs.kie.ai/market/ltx/2-5-pro-text-to-video.md",
+      "note": "Makes video with native dialogue, effects and ambience, with finer faces, textures and on-screen text than LTX 2.5 Fast.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "1 to 5000 characters, any language; text in quotes is spoken; write Shot 1 / Shot 2 for several shots.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "fps",
+          "label": "Frame rate",
+          "type": "select",
+          "required": false,
+          "default": 24,
+          "options": [
+            24,
+            25,
+            48,
+            50
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "default": 10,
+          "options": [
+            6,
+            8,
+            10
+          ],
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "16:9",
+          "options": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "3:2",
+            "2:3"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 14.4,
+            "1080p": 20.4
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:ltx/2-5-pro-image-to-video",
+      "model": "ltx/2-5-pro-image-to-video",
+      "title": "LTX 2.5 Pro Image to Video",
+      "vendor": "LTX",
+      "pages": [
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/ltx/2-5-pro-image-to-video.md",
+      "note": "Animates a first frame with native sound and finer detail than LTX 2.5 Fast.",
+      "fields": [
+        {
+          "key": "image_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "help": "JPG, PNG or WEBP up to 10 MB; the video keeps its aspect ratio, capped at 3:1.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "1 to 5000 characters, any language; text in quotes is spoken; write Shot 1 / Shot 2 for several shots.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "fps",
+          "label": "Frame rate",
+          "type": "select",
+          "required": false,
+          "default": 24,
+          "options": [
+            24,
+            25,
+            48,
+            50
+          ],
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "default": 10,
+          "options": [
+            6,
+            8,
+            10
+          ],
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 14.4,
+            "1080p": 20.4
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:ltx/2-5-fast-text-to-video",
+      "model": "ltx/2-5-fast-text-to-video",
+      "title": "LTX 2.5 Fast Text to Video",
+      "vendor": "LTX",
+      "pages": [
+        "text"
+      ],
+      "doc": "https://docs.kie.ai/market/ltx/2-5-fast-text-to-video.md",
+      "note": "Makes video with native dialogue, effects and ambience in one pass, up to 1440p and 20 seconds, with multi-shot prompts.",
+      "fields": [
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "1 to 5000 characters, any language; text in quotes is spoken; write Shot 1 / Shot 2 for several shots.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p",
+            "1440p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "fps",
+          "label": "Frame rate",
+          "type": "select",
+          "required": false,
+          "default": 24,
+          "options": [
+            24,
+            25,
+            48,
+            50
+          ],
+          "help": "48 and 50 fps allow up to 10 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "default": 10,
+          "options": [
+            6,
+            8,
+            10,
+            12,
+            14,
+            16,
+            18,
+            20
+          ],
+          "help": "6 to 20 at 720p or 1080p with 24 or 25 fps; only 6, 8 or 10 at 1440p or at 48 or 50 fps.",
+          "advanced": false
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "Aspect ratio",
+          "type": "select",
+          "required": false,
+          "default": "16:9",
+          "options": [
+            "16:9",
+            "9:16",
+            "1:1",
+            "3:2",
+            "2:3"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 10.8,
+            "1080p": 15.6,
+            "1440p": 22.8
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:ltx/2-5-fast-image-to-video",
+      "model": "ltx/2-5-fast-image-to-video",
+      "title": "LTX 2.5 Fast Image to Video",
+      "vendor": "LTX",
+      "pages": [
+        "image"
+      ],
+      "doc": "https://docs.kie.ai/market/ltx/2-5-fast-image-to-video.md",
+      "note": "Animates a first frame with native sound, up to 1440p and 20 seconds.",
+      "fields": [
+        {
+          "key": "image_url",
+          "label": "First frame",
+          "type": "image",
+          "required": true,
+          "help": "JPG, PNG or WEBP up to 10 MB; the video keeps its aspect ratio, capped at 3:1.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "1 to 5000 characters, any language; text in quotes is spoken; write Shot 1 / Shot 2 for several shots.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p",
+            "1440p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "fps",
+          "label": "Frame rate",
+          "type": "select",
+          "required": false,
+          "default": 24,
+          "options": [
+            24,
+            25,
+            48,
+            50
+          ],
+          "help": "48 and 50 fps allow up to 10 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "select",
+          "required": false,
+          "default": 10,
+          "options": [
+            6,
+            8,
+            10,
+            12,
+            14,
+            16,
+            18,
+            20
+          ],
+          "help": "6 to 20 at 720p or 1080p with 24 or 25 fps; only 6, 8 or 10 at 1440p or at 48 or 50 fps.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 10.8,
+            "1080p": 15.6,
+            "1440p": 22.8
+          }
+        },
+        "seconds_from": "duration",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:ltx/2-5-fast-audio-to-video",
+      "model": "ltx/2-5-fast-audio-to-video",
+      "title": "LTX 2.5 Fast Audio to Video",
+      "vendor": "LTX",
+      "pages": [
+        "lipsync"
+      ],
+      "doc": "https://docs.kie.ai/market/ltx/2-5-fast-audio-to-video.md",
+      "note": "Makes a video whose lips and motion follow your speech, singing or music, which stays as the soundtrack.",
+      "fields": [
+        {
+          "key": "audio_url",
+          "label": "Audio",
+          "type": "audio",
+          "required": true,
+          "help": "Speech, singing or music (MP3, WAV, M4A, AAC, OGG or FLAC), at least 2 seconds, up to 50 MB; it becomes the soundtrack.",
+          "advanced": false
+        },
+        {
+          "key": "image_url",
+          "label": "First frame",
+          "type": "image",
+          "required": false,
+          "help": "Optional JPG, PNG or WEBP up to 10 MB, for example a portrait; without it the video is 16:9.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "1 to 5000 characters, any language; text in quotes is spoken; write Shot 1 / Shot 2 for several shots.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "1080p",
+          "options": [
+            "720p",
+            "1080p",
+            "1440p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "fps",
+          "label": "Frame rate",
+          "type": "select",
+          "required": false,
+          "default": 24,
+          "options": [
+            24,
+            25,
+            48,
+            50
+          ],
+          "help": "48 and 50 fps allow up to 10 seconds.",
+          "advanced": false
+        },
+        {
+          "key": "duration",
+          "label": "Duration (s)",
+          "type": "number",
+          "required": false,
+          "min": 2,
+          "max": 20,
+          "help": "Optional, 2 to 20 seconds cut from the start of the audio, at most 10 at 1440p or 48 or 50 fps; empty matches the audio length.",
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 0,
+          "max": 2147483647,
+          "help": "Empty means random.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "720p": 10.8,
+            "1080p": 15.6,
+            "1440p": 22.8
+          }
+        },
+        "seconds_from": [
+          "duration",
+          "input_audio"
+        ],
+        "extra": "Billed on the actual output length.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:infinitalk/from-audio",
+      "model": "infinitalk/from-audio",
+      "title": "InfiniTalk",
+      "vendor": "MeiGen",
+      "pages": [
+        "lipsync"
+      ],
+      "doc": "https://docs.kie.ai/market/infinitalk/from-audio.md",
+      "note": "Makes a talking video from one image and one audio clip.",
+      "fields": [
+        {
+          "key": "image_url",
+          "label": "Image",
+          "type": "image",
+          "required": true,
+          "help": "JPEG, PNG or WEBP, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "audio_url",
+          "label": "Audio",
+          "type": "audio",
+          "required": true,
+          "help": "MP3, WAV, AAC, MP4 or OGG, up to 10 MB.",
+          "advanced": false
+        },
+        {
+          "key": "prompt",
+          "label": "Prompt",
+          "type": "prompt",
+          "required": true,
+          "max_length": 5000,
+          "help": "Up to 5000 characters.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "select",
+          "required": false,
+          "default": "480p",
+          "options": [
+            "480p",
+            "720p"
+          ],
+          "advanced": false
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "integer",
+          "required": false,
+          "min": 10000,
+          "max": 1000000,
+          "help": "10000 to 1000000.",
+          "advanced": true
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "480p": 3,
+            "720p": 12
+          }
+        },
+        "seconds_from": "input_audio",
+        "extra": "Priced for audio up to 15 seconds.",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:video/upscale",
+      "model": "video/upscale",
+      "title": "Kie Video Upscale",
+      "vendor": "Kie",
+      "pages": [
+        "upscale"
+      ],
+      "doc": "https://docs.kie.ai/market/kie/video-upscale.md",
+      "note": "Upscales a video to 1080P, 2K or 4K, keeping its aspect ratio, frame rate, frame count and sound.",
+      "fields": [
+        {
+          "key": "video_url",
+          "label": "Video",
+          "type": "video",
+          "required": true,
+          "help": "MP4, MOV or MKV, up to 50 MB and 60 seconds; a video over the limits fails after submit.",
+          "advanced": false
+        },
+        {
+          "key": "resolution",
+          "label": "Output size",
+          "type": "select",
+          "required": false,
+          "default": "2K",
+          "options": [
+            "1080P",
+            "2K",
+            "4K"
+          ],
+          "help": "The video is fitted into this box without cropping.",
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "resolution",
+          "rates": {
+            "1080P": 1.5,
+            "2K": 3,
+            "4K": 6
+          }
+        },
+        "seconds_from": "input_video",
+        "verified": true
+      },
+      "output": "video"
+    },
+    {
+      "id": "kie:topaz/video-upscale",
+      "model": "topaz/video-upscale",
+      "title": "Topaz Video Upscale",
+      "vendor": "Topaz",
+      "pages": [
+        "upscale"
+      ],
+      "doc": "https://docs.kie.ai/market/topaz/video-upscale.md",
+      "note": "Enhances video resolution and quality with Topaz upscaling.",
+      "fields": [
+        {
+          "key": "video_url",
+          "label": "Video",
+          "type": "video",
+          "required": true,
+          "help": "MP4, QuickTime or MKV, up to 50 MB.",
+          "advanced": false
+        },
+        {
+          "key": "upscale_factor",
+          "label": "Upscale",
+          "type": "select",
+          "required": false,
+          "default": "2",
+          "options": [
+            "1",
+            "2",
+            "4"
+          ],
+          "option_labels": {
+            "1": "1x",
+            "2": "2x",
+            "4": "4x"
+          },
+          "advanced": false
+        }
+      ],
+      "price": {
+        "per_second": {
+          "by": "upscale_factor",
+          "rates": {
+            "1": 8,
+            "2": 8,
+            "4": 14
+          }
+        },
+        "seconds_from": "input_video",
+        "verified": true
+      },
+      "output": "video"
+    }
+  ]
+}
