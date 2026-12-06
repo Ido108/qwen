@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
+import {useEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from 'react';
 import type {Api} from './ModelSettings';
 import {FilePicker} from './FilePicker';
 import {CaptureButton,useFileDrop} from './MediaCapture';
@@ -31,7 +31,7 @@ function Waveform({api,source,length,from,to,start,end,cursor,disabled,onSelect,
   },[api,source,width,from,to,length]);
   useEffect(()=>{
     const element=canvas.current;if(!element||!width)return;
-    const ratio=window.devicePixelRatio||1,height=84;
+    const ratio=window.devicePixelRatio||1,height=56;
     element.width=Math.round(width*ratio);element.height=Math.round(height*ratio);
     const context=element.getContext('2d');if(!context)return;
     context.setTransform(ratio,0,0,ratio,0,0);context.clearRect(0,0,width,height);
@@ -42,13 +42,13 @@ function Waveform({api,source,length,from,to,start,end,cursor,disabled,onSelect,
     const loudest=Math.max(0.02,...values);
     for(let column=0;column<width;column+=3){
       const value=values.length?values[Math.min(values.length-1,Math.floor(column/width*values.length))]/loudest:0;
-      const bar=Math.max(1,value*(height-10));
+      const bar=Math.max(1,value*(height-22));
       context.fillStyle=whole||(column>=selectedFrom&&column<=selectedTo)?'#6246db':'#c3bed6';
-      context.fillRect(column,(height-bar)/2,2,bar);
+      context.fillRect(column,8+(height-8-bar)/2,2,bar);
     }
     if(!whole){
       context.fillStyle='#6246db';
-      for(const edge of [selectedFrom,selectedTo]){context.fillRect(edge-1,0,2,height);context.fillRect(edge-4,0,8,12);context.fillRect(edge-4,height-12,8,12);}
+      for(const edge of [selectedFrom,selectedTo]){context.fillRect(edge-1,0,2,height);context.fillRect(edge-4,height-12,8,12);}
     }
     if(cursor>=from&&cursor<=to){context.fillStyle='#171a30';context.fillRect(x(cursor)-0.75,0,1.5,height);}
   },[peaks,width,from,to,start,end,cursor,whole]);
@@ -73,15 +73,18 @@ function Waveform({api,source,length,from,to,start,end,cursor,disabled,onSelect,
     else if(Math.abs(at-current.anchor)>=MIN_PART)onSelect(Math.min(at,current.anchor),Math.max(at,current.anchor));
   }
   function up(event:ReactPointerEvent<HTMLDivElement>){const current=drag.current;drag.current=null;if(current?.moved)onDragging(false);else if(current)onSeek(secondsAt(event.clientX));}
-  const tag=(seconds:number)=>`${Math.max(0,Math.min(100,(seconds-from)/Math.max(0.001,to-from)*100))}%`;
-  return <div className="audio-wave">
-    {!whole&&length!=null?<div className="audio-wave-tags" aria-hidden="true"><span style={{left:tag(start)}}>{clock(start)}</span><span style={{left:tag(end)}}>{clock(end)}</span></div>:null}
-    <div ref={box} className={`audio-wave-box${disabled?' disabled':''}`} role="group" aria-label="Audio waveform. Drag to choose the part." onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>{if(drag.current?.moved)onDragging(false);drag.current=null;}}>
-      <canvas ref={canvas}/>
-      {!peaks&&!failed?<span className="audio-wave-note">Reading the waveform…</span>:null}
-      {failed?<span className="audio-wave-note">Could not read the waveform.</span>:null}
-    </div>
-    <div className="audio-wave-ruler"><span>{clock(from)}</span><span>{clock(cursor)}</span><span>{clock(to)}</span></div>
+  const at=(seconds:number)=>Math.max(0,Math.min(100,(seconds-from)/Math.max(0.001,to-from)*100));
+  // The two times sit inside the part's edges; a short part has no room for them, so they go outside its edges, kept inside the box and apart.
+  const TAG=48,sx=at(whole?0:start)/100*width,ex=at(whole?length??to:end)/100*width,narrow=!whole&&ex-sx<TAG*2+8;
+  const fit=(left:number)=>Math.max(0,Math.min(width-TAG,left));
+  let startLeft=fit(narrow?sx-TAG:sx),endLeft=fit(narrow?ex:ex-TAG);
+  if(endLeft<startLeft+TAG){if(startLeft<=0)endLeft=startLeft+TAG;else startLeft=Math.max(0,endLeft-TAG);}
+  return <div ref={box} className={`audio-wave-box${disabled?' disabled':''}`} role="group" aria-label="Audio waveform. Drag to choose the part." onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>{if(drag.current?.moved)onDragging(false);drag.current=null;}}>
+    <canvas ref={canvas}/>
+    {length!=null&&width?<span className="audio-wave-tag start" style={{left:startLeft,width:TAG}}>{clock(whole?0:start)}</span>:null}
+    {length!=null&&width?<span className="audio-wave-tag end" style={{left:endLeft,width:TAG}}>{clock(whole?length:end)}</span>:null}
+    {!peaks&&!failed?<span className="audio-wave-note">Reading the waveform…</span>:null}
+    {failed?<span className="audio-wave-note">Could not read the waveform.</span>:null}
   </div>;
 }
 
@@ -95,7 +98,6 @@ export function AudioGuide({api,value,onChange,disabled=false,follow=true,onFoll
   const player=useRef<HTMLAudioElement>(null),stopAt=useRef<number|null>(null),frame=useRef(0);
   // The id this component sent itself: a section cut from the file must not reset the section.
   const sent=useRef<string|null>(null);
-  const id=useId();
   async function upload(file?:File){
     if(!file)return;
     setBusy(true);setError('');
@@ -146,30 +148,31 @@ export function AudioGuide({api,value,onChange,disabled=false,follow=true,onFoll
   const change=(next:Partial<Section>)=>setSection(s=>s&&{...s,...next});
   function select(start:number,finish:number){if(length==null)return;change({start:exact(Math.max(0,start)),end:finish>=length-0.01?null:exact(Math.min(length,finish))});}
   function seek(seconds:number){const audio=player.current;if(audio)audio.currentTime=seconds;setCursor(seconds);}
-  function playPart(){
-    const audio=player.current;if(!audio||!section)return;
-    if(playing&&stopAt.current!=null){audio.pause();return;}
-    audio.currentTime=section.start;stopAt.current=end??null;setCursor(section.start);void audio.play();
-  }
   const partEnd=end??length??0;
+  // Plays the chosen part: on from the playhead when it is inside the part, otherwise from the part's start.
+  function play(){
+    const audio=player.current;if(!audio||!section)return;
+    if(playing){audio.pause();return;}
+    const begin=cursor>=section.start&&cursor<partEnd-0.05?cursor:section.start;
+    audio.currentTime=begin;stopAt.current=end;setCursor(begin);void audio.play();
+  }
   const view=zoom&&length!=null?zoom:{from:0,to:length??1};
   function zoomToPart(){if(!section||length==null)return;const pad=Math.max(0.5,(partEnd-section.start)*0.15);setZoom({from:Math.max(0,section.start-pad),to:Math.min(length,partEnd+pad)});}
   const drop=useFileDrop(files=>void upload(files[0]),disabled||busy);
   return <div className={`field audio-guide drop-target${drop.dragging?' dragging':''}`} {...drop.bind}>
     <label>Your audio <small>Optional</small></label>
     {section?<>
-      {length!=null?<Waveform api={api} source={section.source} length={length} from={view.from} to={view.to} start={section.start} end={partEnd} cursor={cursor} disabled={disabled} onSelect={select} onSeek={seek} onDuration={seconds=>setLoaded(l=>l?.source===section.source?l:{source:section.source,seconds})} onDragging={setDragging}/>:null}
-      <div className="audio-guide-file"><audio ref={player} controls preload="metadata" src={`/api/audio-uploads/${section.source}`} onLoadedMetadata={e=>{const seconds=e.currentTarget.duration,source=e.currentTarget.currentSrc.split('/').pop()||'';if(Number.isFinite(seconds))setLoaded({source,seconds});}} onPlay={()=>setPlaying(true)} onPause={()=>{setPlaying(false);stopAt.current=null;}} onEnded={()=>setPlaying(false)} onSeeked={e=>setCursor(e.currentTarget.currentTime)}/><button type="button" className="icon-button" aria-label="Remove your audio" disabled={disabled} onClick={()=>{onChange(null);onSeconds?.(null);}}>×</button></div>
-      <div className="audio-guide-part">
-        <button type="button" className="button secondary audio-guide-play" disabled={length==null} onClick={playPart}>{playing&&stopAt.current!=null?'Pause':'Play part'}</button>
-        <div className="field"><label htmlFor={`${id}-start`}>Start (seconds)</label><input id={`${id}-start`} type="number" min={0} max={length??undefined} step={.01} disabled={disabled} value={section.start} onChange={e=>change({start:Math.max(0,exact(e.target.valueAsNumber||0))})}/></div>
-        <div className="field"><label htmlFor={`${id}-end`}>End (seconds)</label><input id={`${id}-end`} type="number" min={0} max={length??undefined} step={.01} disabled={disabled} placeholder="To the end" value={end??''} onChange={e=>change({end:Number.isFinite(e.target.valueAsNumber)&&e.target.valueAsNumber>0?exact(e.target.valueAsNumber):null})}/></div>
-        <span className="audio-guide-actions">
-          {zoom?<button type="button" className="text-button" onClick={()=>setZoom(null)}>Show all</button>:!whole?<button type="button" className="text-button" onClick={zoomToPart}>Zoom to part</button>:null}
-          {!whole?<button type="button" className="text-button" disabled={disabled} onClick={()=>{change({start:0,end:null});setZoom(null);}}>Whole audio</button>:null}
-        </span>
+      <audio ref={player} preload="metadata" src={`/api/audio-uploads/${section.source}`} onLoadedMetadata={e=>{const seconds=e.currentTarget.duration,source=e.currentTarget.currentSrc.split('/').pop()||'';if(Number.isFinite(seconds))setLoaded({source,seconds});}} onPlay={()=>setPlaying(true)} onPause={()=>{setPlaying(false);stopAt.current=null;}} onEnded={()=>setPlaying(false)} onTimeUpdate={e=>{const audio=e.currentTarget;setCursor(audio.currentTime);if(stopAt.current!=null&&audio.currentTime>=stopAt.current)audio.pause();}}/>
+      <div className="audio-guide-row">
+        <button type="button" className="audio-guide-play" aria-label={playing?'Pause':whole?'Play':'Play part'} disabled={length==null} onClick={play}>{playing?'❚❚':'▶'}</button>
+        {length!=null?<Waveform api={api} source={section.source} length={length} from={view.from} to={view.to} start={section.start} end={partEnd} cursor={cursor} disabled={disabled} onSelect={select} onSeek={seek} onDuration={seconds=>setLoaded(l=>l?.source===section.source?l:{source:section.source,seconds})} onDragging={setDragging}/>:<div className="audio-wave-box"><span className="audio-wave-note">Reading the waveform…</span></div>}
+        <button type="button" className="icon-button" aria-label="Remove your audio" disabled={disabled} onClick={()=>{onChange(null);onSeconds?.(null);}}>×</button>
       </div>
-      {length!=null?<small className="audio-guide-range">{whole?`Whole audio, ${clock(length)}. Drag on the waveform to choose a part.`:`Part ${clock(section.start)} to ${clock(partEnd)}, ${(partEnd-section.start).toFixed(2)} s of ${clock(length)}`}</small>:null}
+      {length!=null?<div className="audio-guide-bar">
+        <small>{whole?`${clock(length)} · Drag on the waveform to choose a part`:`${(partEnd-section.start).toFixed(2)} s of ${clock(length)}`}</small>
+        {zoom?<button type="button" className="text-button" onClick={()=>setZoom(null)}>Show all</button>:!whole?<button type="button" className="text-button" onClick={zoomToPart}>Zoom to part</button>:null}
+        {!whole?<button type="button" className="text-button" disabled={disabled} onClick={()=>{change({start:0,end:null});setZoom(null);}}>Whole audio</button>:null}
+      </div>:null}
     </>
       :<div className="input-sources"><FilePicker className="button secondary audio-guide-add" accept=".mp3,.wav,.m4a,.flac,.ogg" disabled={disabled||busy} onFiles={files=>void upload(files[0])}>{busy?'Uploading…':'Add audio'}</FilePicker><CaptureButton kind="audio" disabled={disabled||busy} onFile={file=>void upload(file)}/></div>}
     {value&&onFollow?<label className="checkbox-label audio-guide-follow"><input type="checkbox" checked={follow} disabled={disabled} onChange={e=>onFollow(e.target.checked)}/>Video as long as the audio</label>:null}
