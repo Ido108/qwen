@@ -141,7 +141,8 @@ def jobs_queue(project: Project) -> dict:
 # ---- part rewrites (notes with parts, border moves) --------------------------------------------------------------
 
 def parts_text(parts: list[int]) -> str:
-    parts = sorted(set(parts))
+    """Part numbers as the page shows them (index + 1)."""
+    parts = sorted({p + 1 for p in parts})
     if len(parts) == 1:
         return f'Part {parts[0]}'
     if parts == list(range(parts[0], parts[-1] + 1)):

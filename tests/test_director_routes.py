@@ -203,7 +203,7 @@ class EditRouteTests(RouteCase):
         self.assertEqual(answer.status_code, 202)
         runner.wait(project_id)
         project = Project.open(project_id)
-        self.assertEqual(project.chat()[-1].text, 'Parts 0 to 1 were rewritten.')
+        self.assertEqual(project.chat()[-1].text, 'Parts 1 to 2 were rewritten.')
         self.assertTrue(project.chat()[-2].applied_in)
         script = project.read('plan/script.json')['parts']
         self.assertIn('On a beach.', script[0]['final_prompt'])

@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+import imageio_ffmpeg
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
@@ -498,7 +499,7 @@ def _cut(project: Project, start: float, end: float, target: str, media_type: st
     if not out.is_file():
         out.parent.mkdir(parents=True, exist_ok=True)
         codec = ['-c:a', 'libmp3lame', '-b:a', '128k'] if out.suffix == '.mp3' else ['-ac', '2', '-ar', '48000']
-        command = ['ffmpeg', '-nostdin', '-y', '-v', 'error', '-ss', f'{start:.3f}', '-t', f'{max(0.1, end - start):.3f}',
+        command = [imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-y', '-v', 'error', '-ss', f'{start:.3f}', '-t', f'{max(0.1, end - start):.3f}',
                    '-i', str(source), *codec, str(out)]
         try:
             subprocess.run(command, check=True, capture_output=True, timeout=60,
