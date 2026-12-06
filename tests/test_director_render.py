@@ -275,6 +275,60 @@ class PolicyTests(RenderCase):
             wait.update(p, ctx, 0, 1)
         self.assertEqual(self.history(p, 0)[0]['message'], wait.NOT_SAVED)
 
+    def test_a_refused_retry_fails_the_take_and_a_new_seed_follows(self):
+        p = self.project(PARTS[:1])
+        self.jobs.inject = ['failed']
+        with patch.object(self.jobs, 'retry', side_effect=JobApiError(400, 'Download the model first.')):
+            render.STEP.run(p, self.ctx())
+        first, second = self.history(p, 0)
+        self.assertEqual((first['status'], first['message']), ('failed', 'Download the model first.'))
+        self.assertEqual((second['reason'], second['status']), ('failure', 'succeeded'))
+
+    def test_a_finished_job_whose_video_is_gone_gets_a_new_take(self):
+        p = self.project(PARTS[:1])
+        ctx = self.ctx()
+        submit.submit_wave(p, ctx)
+        self.jobs.tick(), self.jobs.tick()
+        with patch.object(self.jobs, 'video_path', side_effect=JobApiError(404, 'Saved video not found.')):
+            wait.update(p, ctx, 0, 1)
+        first, second = self.history(p, 0)
+        self.assertEqual((first['status'], first['message']), ('failed', wait.NOT_SAVED))
+        self.assertEqual((second['reason'], second['status']), ('failure', 'queued'))
+
+    def test_an_old_failure_does_not_count_against_a_later_take(self):
+        p = self.project(PARTS[:1])
+        self.jobs.inject = ['failed', 'failed']
+        render.STEP.run(p, self.ctx())                  # take 1 failed twice, take 2 succeeded
+        self.assertEqual([t['status'] for t in self.history(p, 0)], ['failed', 'succeeded'])
+        self.jobs.inject = ['failed', 'failed']
+        submit.rerender(p, self.ctx(), 0)
+        wait.wait_all(p, self.ctx())
+        takes = self.history(p, 0)
+        self.assertEqual([t['status'] for t in takes], ['failed', 'succeeded', 'failed', 'succeeded'])
+        self.assertNotIn('needs_you', files.state(p)['parts'].get('0', {}))
+
+    def test_a_queued_job_the_server_lost_is_replaced_on_a_prompt_change(self):
+        p = self.project(PARTS[:1])
+        ctx = self.ctx()
+        submit.submit_wave(p, ctx)
+        set_prompt(p, 0, 'STYLE. Shot 1: a new idea. Cut to shot 2: more.')
+        lost = self.history(p, 0)[0]['job_id']
+        del self.jobs.jobs[lost]
+        self.assertEqual(submit.submit_wave(p, ctx), [0])
+        old, new = self.history(p, 0)
+        self.assertEqual((old['status'], old['message'], new['reason']), ('failed', wait.NOT_SAVED, 'prompt'))
+        self.assertEqual(submit.cancel_open(p, ctx), [new['job_id']])
+
+    def test_cancel_open_marks_a_job_the_server_lost(self):
+        p = self.project(PARTS[:1])
+        ctx = self.ctx()
+        submit.submit_wave(p, ctx)
+        lost = self.history(p, 0)[0]['job_id']
+        del self.jobs.jobs[lost]
+        with patch.object(self.jobs, 'cancel', side_effect=JobApiError(404, 'Not found')):
+            self.assertEqual(submit.cancel_open(p, ctx), [lost])
+        self.assertEqual(self.history(p, 0)[0]['cancelled_by'], 'director')
+
     def test_a_job_ido_cancelled_is_never_submitted_again_by_an_automatic_path(self):
         p = self.project(PARTS[:2])
         ctx = self.ctx()

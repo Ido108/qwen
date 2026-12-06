@@ -25,7 +25,8 @@ CLASSES = {
     'missing_planned_shot': 'a planned shot that never appears',
 }
 NEVER_FLAG = ('the intended implied content of the content level', 'closed-lip grins and smiles',
-              'the stylized proportions of the chosen style', 'a held last frame')
+              'the stylized proportions of the chosen style', 'a held last frame',
+             'the "part k @ seconds" labels drawn on the sheet itself')
 LEVELS = {'clean': 'clean: no innuendo; kisses and hugs are fine',
           'implied': 'implied: innuendo the way a TV cartoon shows it, undressed only chest-up with a towel or blanket, '
                      'never crotch, hip or butt framing',

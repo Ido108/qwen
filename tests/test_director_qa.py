@@ -89,6 +89,7 @@ class VisionTests(RenderCase):
         self.assertTrue(all(t['qa']['verdict'] == 'ok' and t['chosen'] for i in range(8) for t in self.history(p, i)))
         self.assertTrue((p.root / 'renders' / 'sheets' / 'p00_t1.jpg').is_file())
         self.assertIn('Lip sync: nobody; every mouth stays closed.', first[0]['user'])
+        self.assertIn('labels drawn on the sheet itself', first[0]['system'])     # never a text_or_stamps hit
 
     def test_a_hard_problem_found_by_the_second_check_counts_and_is_never_used(self):
         p = self.project([{'keep': 52}])

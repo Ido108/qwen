@@ -6,7 +6,7 @@ from . import estimate, files, submit
 
 POLL_SECONDS = 10
 sleep = time.sleep          # tests replace it with the fake queue's tick
-NOT_SAVED = 'This generation is no longer saved.'
+NOT_SAVED = submit.NOT_SAVED
 
 
 def open_takes(p) -> list[tuple[int, int]]:
@@ -33,12 +33,19 @@ def update(p, ctx, index: int, number: int) -> None:
                 raise           # the server did not answer: the take stays open for the next poll
             job = {'status': 'failed', 'message': NOT_SAVED}
         status = job['status']
+        if status == 'succeeded':
+            try:
+                video = ctx.jobs.video_path(job)
+            except JobApiError as error:
+                if error.status != 404:
+                    raise
+                status, job = 'failed', {'status': 'failed', 'message': NOT_SAVED}
         if status in ('queued', 'running'):
             if take['status'] == status:
                 return
             take.update(status=status, started_at=job.get('started_at') or take['started_at'])
         elif status == 'succeeded':
-            take.update(status='succeeded', video_path=str(ctx.jobs.video_path(job)),
+            take.update(status='succeeded', video_path=str(video),
                         started_at=job.get('started_at') or take['started_at'],
                         finished_at=job.get('finished_at') or ctx.clock())
             estimate.learn(take, job)
@@ -49,15 +56,26 @@ def update(p, ctx, index: int, number: int) -> None:
             ctx.log({'event': 'take_cancelled', 'part': index, 'take': number, 'by': take['cancelled_by']})
         else:
             previous = take.setdefault('previous_job_ids', [])
-            if not previous and job.get('message') != NOT_SAVED:
+            message, new_id = job.get('message', ''), None
+            if not previous and message != NOT_SAVED:
                 # One retry with the same seed (the server reuses the request), also after the app closed.
-                new_id = ctx.jobs.retry(take['job_id'])
+                try:
+                    new_id = ctx.jobs.retry(take['job_id'])
+                except (KeyError, JobApiError) as error:
+                    if getattr(error, 'status', 404) >= 500:
+                        raise
+                    message = getattr(error, 'detail', None) or message   # the server refused the retry
+            if new_id:
                 previous.append(take['job_id'])
                 take.update(job_id=new_id, status='queued')
                 ctx.log({'event': 'job_retried', 'part': index, 'take': number, 'job_id': new_id})
             else:
-                take.update(status='failed', message=job.get('message', ''), finished_at=ctx.clock())
-                failed = sum(1 for t in history if t['status'] == 'failed' and t.get('job_id'))
+                take.update(status='failed', message=message, finished_at=ctx.clock())
+                failed = 0          # failed renders in a row at the end of the history, this one included
+                for t in reversed(history):
+                    if t['status'] != 'failed' or not t.get('job_id'):
+                        break
+                    failed += 1
                 pinned = next((x.pinned_take for x in files.script(p).parts if x.index == index), None)
                 follow = 'new' if failed < 2 and pinned is None else 'needs_you'
                 ctx.log({'event': 'take_failed', 'part': index, 'take': number, 'message': take['message']})

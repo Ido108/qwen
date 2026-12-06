@@ -12,6 +12,7 @@ from . import RenderBlocked, files, lineup, pieces
 OPEN = ('submitting', 'queued', 'running')
 ENDPOINTS = {'multi-reference': '/api/multi-reference/generate', 'video': '/api/video/generate'}
 GB = 1024 ** 3
+NOT_SAVED = 'This generation is no longer saved.'
 
 
 def videos_dir() -> Path:
@@ -182,6 +183,16 @@ def check_disk(p) -> None:
         raise RenderBlocked('disk_space', f'The videos drive needs at least {need // GB} GB of free space.')
 
 
+def _job_status(ctx, job_id: str) -> str | None:
+    """The job's status, None when the server no longer has it (404)."""
+    try:
+        return ctx.jobs.job(job_id)['status']
+    except (KeyError, JobApiError) as error:
+        if getattr(error, 'status', 404) != 404:
+            raise
+        return None
+
+
 def submit_wave(p, ctx, indexes: list[int] | None = None) -> list[int]:
     """Every part that needs a take, all at once, in the preview order. A queued job whose prompt changed is
     cancelled (cancelled_by: director) and submitted again."""
@@ -200,12 +211,15 @@ def submit_wave(p, ctx, indexes: list[int] | None = None) -> list[int]:
             continue
         last = history[-1] if history else None
         if last and last['status'] == 'queued':
-            if ctx.jobs.job(last['job_id'])['status'] != 'queued':
+            current = _job_status(ctx, last['job_id'])
+            if current not in ('queued', None):
                 continue        # it started meanwhile: a running take is never cancelled by a prompt change
-            ctx.jobs.cancel(last['job_id'])
+            if current:
+                ctx.jobs.cancel(last['job_id'])
             with files.lock(p):
                 data = files.takes(p)
-                data[str(index)][-1].update(status='cancelled', cancelled_by='director', finished_at=ctx.clock())
+                data[str(index)][-1].update(**({'status': 'cancelled', 'cancelled_by': 'director'} if current else
+                                               {'status': 'failed', 'message': NOT_SAVED}), finished_at=ctx.clock())
                 files.save_takes(p, data)
         submit_take(p, ctx, index, why)
         submitted.append(index)
@@ -256,8 +270,12 @@ def cancel_open(p, ctx) -> list[str]:
         for history in data.values():
             for take in history:
                 if take['status'] in ('queued', 'running') and take.get('job_id'):
-                    ctx.jobs.cancel(take['job_id'])
-                    if ctx.jobs.job(take['job_id'])['status'] in ('succeeded', 'failed'):
+                    try:
+                        ctx.jobs.cancel(take['job_id'])
+                    except JobApiError as error:
+                        if error.status != 404:
+                            raise
+                    if _job_status(ctx, take['job_id']) in ('succeeded', 'failed'):
                         continue        # it ended before the cancel: the next poll keeps a finished take
                     take.update(status='cancelled', cancelled_by='director', finished_at=ctx.clock())
                     cancelled.append(take['job_id'])
