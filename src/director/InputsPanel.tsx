@@ -5,6 +5,8 @@ import {inputImage} from '../Gallery';
 import type {Api,ModelState} from '../ModelSettings';
 import {videoModelsFor,modelLabel} from '../videoModels';
 import type {AudioInput,DirectorSettings,ExactWords,FormatChoice,Options,ReferenceInput} from './directorTypes';
+import {LlmPicker} from '../llm/LlmPicker';
+import {saveSelection,type LlmSelection} from '../llm/authService';
 
 /** The form of a project: what Ido gives (design 3.3, 15.2). */
 export type Draft={title:string;brief:string;audio:AudioInput|null;exact_words:ExactWords;references:ReferenceInput[];format:FormatChoice;options:Partial<Options>};
@@ -21,6 +23,8 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
 }){
   const [uploading,setUploading]=useState(false),[error,setError]=useState(''),[key,setKey]=useState(''),[more,setMore]=useState(false);
   const keyField=useRef<HTMLInputElement>(null);
+  const [selection,setSelection]=useState<LlmSelection|null>(null);
+  function chooseModel(next:LlmSelection){setSelection(next);saveSelection(api,next).catch(e=>setError((e as Error).message));}
   const options=form.options;
   const option=<K extends keyof Options>(name:K,value:Options[K])=>onChange({options:{...options,[name]:value}});
   const stopAfter=options.stop_after??'never';
@@ -85,6 +89,7 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
           <option value="analysis">After the analysis</option><option value="plan">After the plan</option><option value="never">Never</option></select></label>
       </div>
       <div className="dr-row"><span className="dr-grow dr-muted">Language model</span><button type="button" className="text-button" onClick={onConnect}>Manage connections</button></div>
+      <LlmPicker api={api} value={selection} onChange={chooseModel}/>
       <div className="dr-field"><span>ElevenLabs key</span>
         <div className="dr-row"><input ref={keyField} className="dr-input dr-grow" type="password" autoComplete="off" value={key} placeholder={settings?.elevenlabs_saved?'Saved':'Paste your key'}
           onChange={e=>setKey(e.target.value)}/><button type="button" className="button secondary" disabled={!key.trim()} onClick={()=>onSettings({elevenlabs_key:key.trim()}).then(()=>setKey(''))}>Save key</button></div>
