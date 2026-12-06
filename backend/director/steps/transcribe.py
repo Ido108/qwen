@@ -62,7 +62,7 @@ def same_language(answer: str | None, wanted: str) -> bool:
 
 class Transcribe:
     name = 'transcribe'
-    code_version = 1
+    code_version = 2
     needs = ('stems',)
 
     def applies(self, p) -> bool:
@@ -94,13 +94,15 @@ class Transcribe:
         wanted = None if language else brief_language(inp.brief)
         answers = []
         for order, (name, path) in enumerate(tries):
-            answer = scribe.transcribe(path, mode, num_speakers=speakers, language=language, key=key)
+            asked = language
+            answer = scribe.transcribe(path, mode, num_speakers=speakers, language=asked, key=key)
             if wanted and total <= SHORT_CLIP and answer.get('language') and not same_language(answer['language'], wanted):
-                answer = scribe.transcribe(path, mode, num_speakers=speakers, language=wanted, key=key)
+                asked = wanted
+                answer = scribe.transcribe(path, mode, num_speakers=speakers, language=asked, key=key)
                 ctx.log({'type': 'note', 'step': self.name, 'message': f'Transcribed again in the language of the brief ({wanted}).'})
             squeezed = squeeze.looks_squeezed(answer['words'], total, tail_loud(path, answer['words']))
-            answers.append((not squeezed, plausible(answer['words']), -order, name, path, answer, squeezed))
-        _, _, _, name, path, answer, squeezed = max(answers, key=lambda a: a[:3])
+            answers.append((not squeezed, plausible(answer['words']), -order, name, path, answer, squeezed, asked))
+        _, _, _, name, path, answer, squeezed, asked = max(answers, key=lambda a: a[:3])
         words = answer['words']
         chunks = [{'start': 0.0, 'end': round(total, 3)}]
         if squeezed:
@@ -108,7 +110,7 @@ class Transcribe:
             results = []
             for n, (start, end) in enumerate(plan):
                 piece = cut(path, start, end - start, root / 'work' / f'chunk_{n}.wav', ar=44100, ffmpeg=ctx.ffmpeg)
-                results.append(scribe.transcribe(piece, mode, num_speakers=speakers, language=language,
+                results.append(scribe.transcribe(piece, mode, num_speakers=speakers, language=asked,
                                                  key=key)['words'])
             words = squeeze.merge_chunks(results, plan)
             chunks = [{'start': round(s, 3), 'end': round(e, 3)} for s, e in plan]

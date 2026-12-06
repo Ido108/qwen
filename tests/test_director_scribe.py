@@ -201,6 +201,15 @@ class KeyTests(unittest.TestCase):
             self.assertNotIn('moise-el-key', stream.getvalue())
             self.assertNotIn('relay-token', stream.getvalue())
 
+    def test_relay_token_is_never_sent_to_a_plain_http_address(self):
+        self.moise['MOISE_SERVER_URL'] = 'http://moise.example'
+        with patch('backend.moise_remote.setting', side_effect=lambda n: self.moise.get(n, '')):
+            settings.set_elevenlabs_source('moise')
+            self.assertFalse(settings.status()['moise_available'])
+            with http(self.relay()) as router, self.assertRaises(StepBlocked):
+                scribe.elevenlabs_key()
+            self.assertEqual(router.requests, [])
+
     def test_status_and_save(self):
         with patch('backend.moise_remote.setting', return_value=''):
             self.assertEqual(settings.status(), {'elevenlabs_saved': False, 'elevenlabs_source': 'own',
@@ -316,6 +325,18 @@ class TranscribeStepTests(unittest.TestCase):
             TRANSCRIBE.run(folder, make_ctx(folder))
         self.assertEqual(len(router.requests), 1)                   # the right language: asked once
         self.assertNotIn('num_speakers', form(router.requests[0]))
+
+    def test_squeeze_repair_keeps_the_language_of_the_retry(self):
+        folder = self.project('podcast_interview', stems={'music_bed': False}, brief='שיחה בין שני דוברים')
+        crammed = [('w', 0.5 + k * 0.05, 0.53 + k * 0.05) for k in range(12)]
+        router = Router([('POST', '/speech-to-text', [scribe_answer(crammed, language='eng'),
+                                                      scribe_answer(crammed, language='heb'),
+                                                      scribe_answer([('a', 0.5, 0.9)], language='heb'),
+                                                      scribe_answer([('b', 1.0, 1.5)], language='heb')])])
+        with own_key(), http(router), patch.object(squeeze, 'chunk_plan', lambda d: [(0.0, 3.0), (2.0, d)]):
+            TRANSCRIBE.run(folder, make_ctx(folder))
+        self.assertEqual([form(r).get('language_code') for r in router.requests], [None, 'he', 'he', 'he'])
+        self.assertTrue(read(folder, 'analysis/words.json')['squeeze_repaired'])
 
     def test_brief_helpers(self):
         from backend.director.steps.transcribe import brief_language, same_language, stated_speakers

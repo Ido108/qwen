@@ -67,5 +67,13 @@ class ProductionStems:
         return job['id']
 
     def status(self, job_id: str) -> dict:
+        """KeyError when the job is gone (deleted from the Queue), so the stems step submits a new one."""
+        from fastapi import HTTPException
         from ... import server
-        return server.public_job(server.read_job(job_id))
+        try:
+            job = server.read_job(job_id)
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                raise KeyError(job_id) from None
+            raise
+        return server.public_job(job)

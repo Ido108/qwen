@@ -247,6 +247,12 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(calls, [('audio-stems', {'source': str(self.source.resolve()),
                                                   'out_dir': str((self.root / 'out').resolve()), 'cache_key': 'k'})])
 
+    def test_a_job_deleted_from_the_queue_is_submitted_again(self):
+        from fastapi import HTTPException
+        with patch('backend.server.read_job', side_effect=HTTPException(404, 'Generation not found.')):
+            with self.assertRaises(KeyError):
+                stems_worker.ProductionStems().status('a' * 32)
+
 
 if __name__ == '__main__':
     unittest.main()

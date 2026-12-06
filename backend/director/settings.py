@@ -50,8 +50,8 @@ def set_elevenlabs_source(source: str) -> None:
 
 
 def moise_available() -> bool:
-    from ..moise_remote import setting
-    return bool(setting('MOISE_SERVER_URL') and setting('MOISE_RELAY_TOKEN'))
+    from ..moise_remote import server_url, setting
+    return bool(server_url() and setting('MOISE_RELAY_TOKEN'))
 
 
 def status() -> dict:

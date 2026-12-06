@@ -58,8 +58,9 @@ def _moise_key() -> str:
     with _moise_lock:
         if _moise_cache.get('key') and _moise_cache['until'] > time.time():
             return _moise_cache['key']
-        from ...moise_remote import setting
-        url, token = setting('MOISE_SERVER_URL').rstrip('/'), setting('MOISE_RELAY_TOKEN')
+        from ...moise_remote import server_url, setting
+        # server_url() answers only https (or a local http) address, so the relay token never travels in clear text.
+        url, token = server_url(), setting('MOISE_RELAY_TOKEN')
         if not url or not token:
             return ''
         for attempt, wait in enumerate((*MOISE_BACKOFF, None)):
