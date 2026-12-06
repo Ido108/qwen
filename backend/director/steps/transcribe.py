@@ -2,6 +2,7 @@
 answer; speech runs once (on the vocals when music plays under the voices). A squeezed answer is transcribed again in
 overlapping chunks; known words (exact_words) are aligned and kept as `spoken`."""
 from __future__ import annotations
+import re
 from pathlib import Path
 import numpy as np
 from ..analysis import scribe, squeeze
@@ -11,6 +12,14 @@ from ..schemas import Words
 from .base import Ctx
 
 TAIL_LOUD_DB = -35.0
+SHORT_CLIP = 60.0           # seconds: a first answer in another language than the brief's is asked again
+SCRIPTS = (('he', re.compile('[א-ת]')), ('ar', re.compile('[ء-ي]')), ('ru', re.compile('[а-яА-Я]')))
+LETTERS = re.compile(r'[^\W\d_]')
+THREE_LETTER = {'heb': 'he', 'ara': 'ar', 'rus': 'ru', 'eng': 'en'}
+COUNTS = {'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6,
+          'שני': 2, 'שתי': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4}
+SPEAKER_COUNT = re.compile(r'(?<!\w)(\d|' + '|'.join(COUNTS) + r')\s+(?:speakers|voices|people|דוברים|דוברות|קולות|'
+                           r'אנשים)(?!\w)', re.I)
 
 
 def plausible(words: list[dict]) -> int:
@@ -26,6 +35,31 @@ def tail_loud(path: Path, words: list[dict]) -> bool:
     return bool(tail.size) and float(np.median(tail)) > TAIL_LOUD_DB
 
 
+def brief_language(brief: str) -> str | None:
+    """The brief's language when its letters are mostly one non-Latin script (Hebrew, Arabic, Russian); a Latin brief
+    names no single language."""
+    letters = len(LETTERS.findall(brief or ''))
+    for code, pattern in SCRIPTS:
+        if letters and len(pattern.findall(brief)) / letters > 0.5:
+            return code
+    return None
+
+
+def stated_speakers(brief: str) -> int | None:
+    """The number of speakers the brief states ("two speakers", "3 voices"), sent to Scribe as num_speakers."""
+    found = SPEAKER_COUNT.search(brief or '')
+    if not found:
+        return None
+    value = found.group(1).lower()
+    count = int(value) if value.isdigit() else COUNTS[value]
+    return count if count >= 1 else None
+
+
+def same_language(answer: str | None, wanted: str) -> bool:
+    code = (answer or '').lower()
+    return THREE_LETTER.get(code, code[:2]) == wanted
+
+
 class Transcribe:
     name = 'transcribe'
     code_version = 1
@@ -38,7 +72,8 @@ class Transcribe:
         inp = read_input(p)
         return {'source': file_hash(p, 'audio/source.wav'), 'vocals': file_hash(p, 'stems/vocals.wav'),
                 'stems': file_hash(p, 'stems/stems.json'), 'format': inp.format, 'language': inp.options.language,
-                'exact_words': inp.exact_words.model_dump()}
+                'exact_words': inp.exact_words.model_dump(), 'brief_language': brief_language(inp.brief),
+                'speakers': stated_speakers(inp.brief)}
 
     def run(self, p, ctx: Ctx) -> dict[str, Path]:
         root, inp = folder(p), read_input(p)
@@ -55,9 +90,14 @@ class Transcribe:
         else:
             tries = [('vocals', vocals)] if has_vocals and stems.get('music_bed') else [('mix', source)]
             mode = 'speech'
+        speakers = stated_speakers(inp.brief) if mode == 'speech' else None
+        wanted = None if language else brief_language(inp.brief)
         answers = []
         for order, (name, path) in enumerate(tries):
-            answer = scribe.transcribe(path, mode, language=language, key=key)
+            answer = scribe.transcribe(path, mode, num_speakers=speakers, language=language, key=key)
+            if wanted and total <= SHORT_CLIP and answer.get('language') and not same_language(answer['language'], wanted):
+                answer = scribe.transcribe(path, mode, num_speakers=speakers, language=wanted, key=key)
+                ctx.log({'type': 'note', 'step': self.name, 'message': f'Transcribed again in the language of the brief ({wanted}).'})
             squeezed = squeeze.looks_squeezed(answer['words'], total, tail_loud(path, answer['words']))
             answers.append((not squeezed, plausible(answer['words']), -order, name, path, answer, squeezed))
         _, _, _, name, path, answer, squeezed = max(answers, key=lambda a: a[:3])
@@ -68,7 +108,8 @@ class Transcribe:
             results = []
             for n, (start, end) in enumerate(plan):
                 piece = cut(path, start, end - start, root / 'work' / f'chunk_{n}.wav', ar=44100, ffmpeg=ctx.ffmpeg)
-                results.append(scribe.transcribe(piece, mode, language=language, key=key)['words'])
+                results.append(scribe.transcribe(piece, mode, num_speakers=speakers, language=language,
+                                                 key=key)['words'])
             words = squeeze.merge_chunks(results, plan)
             chunks = [{'start': round(s, 3), 'end': round(e, 3)} for s, e in plan]
             ctx.log({'type': 'note', 'step': self.name, 'message': 'The transcript was squeezed; transcribed again in parts.'})

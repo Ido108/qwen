@@ -299,6 +299,36 @@ class TranscribeStepTests(unittest.TestCase):
         self.assertTrue(words['aligned_to_text'])
         self.assertEqual([w['spoken'] for w in words['words']], ['Hello', 'there.', None, 'Hi'])
 
+    def test_brief_states_the_speakers_and_its_language_is_asked_again(self):
+        folder = self.project('podcast_interview', stems={'music_bed': False}, brief='שיחה בין שני דוברים על מוזיקה')
+        events = []
+        router = Router([('POST', '/speech-to-text', [scribe_answer(WORDS, language='eng'),
+                                                      scribe_answer(WORDS, language='heb')])])
+        with own_key(), http(router):
+            TRANSCRIBE.run(folder, make_ctx(folder, events=events))
+        sent = [form(r) for r in router.requests]
+        self.assertEqual([f.get('num_speakers') for f in sent], ['2', '2'])
+        self.assertEqual([f.get('language_code') for f in sent], [None, 'he'])
+        self.assertEqual(read(folder, 'analysis/words.json')['language'], 'heb')
+        self.assertTrue(events)
+        folder = self.project('dialogue_scene', stems={'music_bed': False}, brief='שיחה קצרה')
+        with own_key(), http(Router([('POST', '/speech-to-text', scribe_answer(WORDS, language='heb'))])) as router:
+            TRANSCRIBE.run(folder, make_ctx(folder))
+        self.assertEqual(len(router.requests), 1)                   # the right language: asked once
+        self.assertNotIn('num_speakers', form(router.requests[0]))
+
+    def test_brief_helpers(self):
+        from backend.director.steps.transcribe import brief_language, same_language, stated_speakers
+        self.assertEqual(brief_language('קליפ לשיר על הים'), 'he')
+        self.assertIsNone(brief_language('A clip about the sea'))
+        self.assertIsNone(brief_language(''))
+        self.assertEqual(stated_speakers('An interview, 3 speakers'), 3)
+        self.assertEqual(stated_speakers('Two voices talk'), 2)
+        self.assertIsNone(stated_speakers('two of them'))
+        self.assertTrue(same_language('heb', 'he'))
+        self.assertTrue(same_language('he', 'he'))
+        self.assertFalse(same_language('eng', 'he'))
+
     def test_no_key_blocks(self):
         folder = self.project('podcast_interview')
         with patch('backend.director.settings.own_key', return_value=''), \
