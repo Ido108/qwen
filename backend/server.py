@@ -2268,6 +2268,63 @@ def audio_upload(audio_id: str):
     except ValueError as exc:
         raise HTTPException(404, str(exc))
 
+
+class AudioPart(BaseModel):
+    start: float = Field(0, ge=0, le=36000)
+    end: float | None = Field(None, gt=0, le=36000)
+
+
+AUDIO_PARTS_DIR = AUDIO_UPLOADS_DIR / 'parts'
+
+
+@app.post('/api/audio-uploads/{audio_id}/part')
+def audio_upload_part(audio_id: str, body: AudioPart):
+    """A section of an uploaded audio file, saved as its own upload; the same section of the same file reuses it."""
+    import av
+    import imageio_ffmpeg
+    try:
+        source = resolve_audio(audio_id)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc))
+    if body.end is not None and body.end <= body.start + 0.05:
+        raise HTTPException(400, 'The end must come after the start.')
+    part_id = hashlib.sha256(json.dumps([audio_id, round(body.start, 2), body.end and round(body.end, 2)]).encode()).hexdigest()[:32] + '.wav'
+    destination = AUDIO_UPLOADS_DIR / part_id
+    if not destination.is_file():
+        temporary = destination.with_suffix('.' + uuid.uuid4().hex + '.part.wav')
+        command = [imageio_ffmpeg.get_ffmpeg_exe(), '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
+                   '-ss', f'{body.start:.3f}', '-i', str(source)]
+        if body.end is not None:
+            command += ['-t', f'{body.end - body.start:.3f}']
+        command += ['-vn', '-c:a', 'pcm_s16le', str(temporary)]
+        try:
+            subprocess.run(command, check=True, capture_output=True, timeout=300)
+            with av.open(str(temporary)) as media:
+                stream = next(s for s in media.streams if s.type == 'audio')
+                next(media.decode(stream))
+            temporary.replace(destination)
+        except (OSError, subprocess.SubprocessError, StopIteration, av.FFmpegError):
+            raise HTTPException(400, 'This part of the audio is empty. Choose a start inside the audio.')
+        finally:
+            temporary.unlink(missing_ok=True)
+    AUDIO_PARTS_DIR.mkdir(exist_ok=True)
+    write_json(AUDIO_PARTS_DIR / (part_id + '.json'), {'source': audio_id, 'start': body.start, 'end': body.end})
+    return {'id': part_id, 'name': f'{Path(audio_id).stem}.wav', 'url': f'/api/audio-uploads/{part_id}'}
+
+
+@app.get('/api/audio-uploads/{audio_id}/part')
+def audio_upload_part_of(audio_id: str):
+    """Which file and section a part was cut from, so the page can show the whole file with that section."""
+    info = AUDIO_PARTS_DIR / (Path(audio_id).name + '.json')
+    if not info.is_file():
+        raise HTTPException(404, 'Not a part of another audio file.')
+    data = read_json(info)
+    try:
+        resolve_audio(data['source'])
+    except (ValueError, KeyError):
+        raise HTTPException(404, 'The whole audio file is no longer saved.')
+    return data
+
 @app.post('/api/jobs/{job_id}/cancel')
 def cancel(job_id: str):
     with active_lock:

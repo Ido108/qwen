@@ -225,6 +225,26 @@ class AppTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_audio('../voice.wav')
 
+    def test_a_part_of_an_audio_upload_is_its_own_upload_and_knows_its_source(self):
+        import wave
+        stream=io.BytesIO()
+        with wave.open(stream,'wb') as audio:
+            audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(16000)
+            audio.writeframes(b'\x10\x00'*16000*4)
+        source=self.client.post('/api/audio-uploads',files={'file':('song.wav',stream.getvalue(),'audio/wav')},headers=self.headers).json()
+        part=self.client.post(f"/api/audio-uploads/{source['id']}/part",json={'start':1,'end':2.5},headers=self.headers)
+        self.assertEqual(part.status_code,200,part.text)
+        with wave.open(io.BytesIO(self.client.get(part.json()['url']).content)) as cut:
+            self.assertAlmostEqual(cut.getnframes()/cut.getframerate(),1.5,delta=0.05)
+        self.assertEqual(self.client.post(f"/api/audio-uploads/{source['id']}/part",json={'start':1,'end':2.5},headers=self.headers).json()['id'],part.json()['id'])
+        self.assertEqual(self.client.get(f"/api/audio-uploads/{part.json()['id']}/part").json(),{'source':source['id'],'start':1,'end':2.5})
+        to_end=self.client.post(f"/api/audio-uploads/{source['id']}/part",json={'start':3},headers=self.headers).json()
+        with wave.open(io.BytesIO(self.client.get(to_end['url']).content)) as cut:
+            self.assertAlmostEqual(cut.getnframes()/cut.getframerate(),1,delta=0.05)
+        self.assertEqual(self.client.get(f"/api/audio-uploads/{source['id']}/part").status_code,404)
+        self.assertEqual(self.client.post(f"/api/audio-uploads/{source['id']}/part",json={'start':2,'end':1},headers=self.headers).status_code,400)
+        self.assertEqual(self.client.post(f"/api/audio-uploads/{source['id']}/part",json={'start':10},headers=self.headers).status_code,400)
+
     def test_a_missing_file_under_your_audio_is_named_as_the_page_names_it(self):
         from backend import server
         from backend.common import resolve_audio, resolve_audio_guide
