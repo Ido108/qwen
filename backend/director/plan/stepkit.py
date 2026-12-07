@@ -74,9 +74,10 @@ def ending_of(p) -> str:
     if ANIME_WORDS.search(data.brief or '') or ANIME_WORDS.search(style):
         return ANIME
     if style:
-        return REALISTIC if REAL_STYLE.search(style) else (
-            f'Every person is an adult. {style} look like the reference characters, the same for everyone in every '
-            'shot. No logos, no text, no letters anywhere.')
+        # a realistic style keeps its own words (era, light, film stock); the stock sentence says natural light
+        return (f'Every person is an adult. {style}. No logos, no text, no letters anywhere.' if REAL_STYLE.search(style)
+                else f'Every person is an adult. {style} look like the reference characters, the same for everyone '
+                     'in every shot. No logos, no text, no letters anywhere.')
     pb = playbook_of(p)
     cast = store.cast_of(p)
     refs = store.load(p, 'analysis/refs.json', Refs) or Refs()

@@ -102,7 +102,20 @@ def validate_script(parts: list[ScriptPart], grid_parts: list[GridPart]) -> list
     return issues
 
 
+ENDING_START = 'Every person is an adult.'
+STOCK_ENDING_WORDS = 22       # stepkit.REALISTIC
+
+
+def current_ending(prompt: str, ending: str) -> str:
+    """The prompt with its last fixed ending sentence replaced by the current one (the style changed after writing)."""
+    at = prompt.rfind(ENDING_START)
+    if at < 0 or prompt.rstrip().endswith(ending) or not prompt.rstrip().endswith('anywhere.'):
+        return prompt
+    return prompt[:at] + ending
+
+
 def validate_part(part: ScriptPart, ctx: PlanCtx) -> list[Issue]:
+    part.writer_prompt = current_ending(part.writer_prompt, ctx.ending)
     prompt = part.writer_prompt
     issues: list[Issue] = []
     add = lambda rule, detail: issues.append(Issue(rule=rule, detail=detail))
@@ -122,7 +135,8 @@ def validate_part(part: ScriptPart, ctx: PlanCtx) -> list[Issue]:
     if any(not text.strip() for n, text in shots if n is not None):
         add(2, 'a shot is empty')
     # 3: words
-    count = len(prompt.split())
+    # the fixed ending counts as long as the stock one, so a longer style sentence takes no words from the shots
+    count = len(prompt.replace(ctx.ending, '').split()) + STOCK_ENDING_WORDS
     low, high = ctx.words
     if not low <= count <= high:
         add(3, f'{count} words, the range is {low} to {high}')
