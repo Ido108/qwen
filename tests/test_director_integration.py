@@ -325,18 +325,6 @@ class EndToEndTests(IntegrationCase):
         self.assertTrue(lip)
         self.assertTrue(all(part['audio_source'].startswith('speaker:S') for part in lip))
         self.assert_full_mix(p)
-        turns = p.read('analysis/speakers.json')['turns']
-        grid = {g['index']: g for g in p.read('plan/grid.json')['parts']}
-        from backend.director.schemas import GridPart
-        for part in lip:                          # every word of the other speaker inside the piece is lowered
-            gpart = GridPart.model_validate(grid[part['index']])
-            speaker = part['audio_source'].split(':', 1)[1]
-            low = pieces.lowered_spans(p, gpart, part['audio_source'])
-            start, length = gpart.first_frame / 24, gpart.render / 24
-            for turn in (t for t in turns if t['speaker'] != speaker):
-                a, b = max(0.0, turn['start'] - start), min(length, turn['end'] - start)
-                if b > a:
-                    self.assertTrue(any(s <= a + 1e-3 and b <= e + 1e-3 for s, e in low), (part['index'], turn))
         self.assertEqual(len(self.jobs.order), len(script), self.take_report(p))
 
 

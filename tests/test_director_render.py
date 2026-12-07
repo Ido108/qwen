@@ -120,61 +120,19 @@ class PayloadTests(RenderCase):
         full = at(5.9, 6.4) if source == 'music' else None
         return at, full
 
-    def test_song_lip_sync_keeps_only_the_singers_own_lead_lines(self):
-        """Lead S1, then the choir, then the other duet singer S2, then an instrumental tail."""
+    def test_every_guide_is_the_full_song_with_nothing_lowered(self):
+        """A sung lead, a choir and another singer: the music guide and each singer's guide are the same full mix."""
         lines = [{'start': 0.5, 'end': 1.5, 'voice': 'lead', 'n_words': 2, 'singer': 'S1'},
                  {'start': 2.0, 'end': 2.6, 'voice': 'choir', 'n_words': 2, 'singer': None},
                  {'start': 3.0, 'end': 4.0, 'voice': 'lead', 'n_words': 2, 'singer': 'S2'}]
         p, part = self.guided('music_clip', song_lines=lines)
-        self.assertEqual(pieces.voiced_spans(p, part, 'S1'), [[0.42, 1.58]])
-        self.assertEqual(pieces.lowered_spans(p, part, 'speaker:S1'), [[0.0, 0.42], [1.58, 6.583]])
-        at, _ = self.levels(p, part, 'speaker:S1')
-        loud = at(0.6, 1.4)
-        for a, b in ((0.0, 0.3), (2.1, 2.5), (3.1, 3.9), (4.5, 6.4)):      # intro, choir, other singer, instrumental
-            self.assertAlmostEqual(at(a, b) - loud, -30, delta=0.5, msg=(a, b))
-        at, _ = self.levels(p, part, 'speaker:S2')
-        self.assertAlmostEqual(at(0.6, 1.4) - at(3.1, 3.9), -30, delta=0.5)
-
-    def test_music_guide_lowers_every_voice_and_keeps_the_instrumental(self):
-        lines = [{'start': 0.5, 'end': 1.5, 'voice': 'lead', 'n_words': 2, 'singer': 'S1'},
-                 {'start': 2.0, 'end': 2.6, 'voice': 'choir', 'n_words': 2, 'singer': None}]
-        p, part = self.guided('music_clip', song_lines=lines)
-        self.assertEqual(pieces.lowered_spans(p, part, 'music'), [[0.42, 1.58], [1.92, 2.68]])
-        at, full = self.levels(p, part, 'music')
-        for a, b in ((0.6, 1.4), (2.1, 2.5)):
-            self.assertAlmostEqual(at(a, b) - full, -30, delta=0.5)
-        self.assertAlmostEqual(at(3.0, 5.0) - full, 0, delta=0.1)
-        self.assertEqual(pieces.lowered_spans(p, part, 'mix'), [])
+        guide = pieces.audio_piece(p, part, 'mix')
+        for source in ('music', 'speaker:S1', 'speaker:S2'):
+            self.assertEqual(pieces.audio_piece(p, part, source), guide)
+        at, _ = self.levels(p, part, 'music')
+        for a, b in ((0.6, 1.4), (2.1, 2.5), (3.1, 3.9)):              # the voiced lines are as loud as the rest
+            self.assertAlmostEqual(at(a, b) - at(4.5, 6.4), 0, delta=0.1, msg=(a, b))
         self.assertEqual(np.abs(wavfile.read(pieces.audio_piece(p, part, 'silence'))[1]).max(), 0)
-
-    def test_speech_lip_sync_keeps_only_the_speakers_turns(self):
-        """S1 speaks, S2 cuts in over S1's words and speaks again later, a laugh and the room between the turns."""
-        words = [{'i': 0, 'text': 'a', 'start': 0.5, 'end': 1.5, 'type': 'word', 'speaker': 'speaker_0'},
-                 {'i': 1, 'text': 'yes', 'start': 1.0, 'end': 1.3, 'type': 'word', 'speaker': 'speaker_1'},
-                 {'i': 2, 'text': '(laughs)', 'start': 2.0, 'end': 2.5, 'type': 'audio_event', 'speaker': 'speaker_1'},
-                 {'i': 3, 'text': 'b', 'start': 3.0, 'end': 4.0, 'type': 'word', 'speaker': 'speaker_1'}]
-        from backend.director.analysis import diarize as dz
-        ids = dz.speaker_ids(words)
-        p, part = self.guided('podcast_interview', turns=dz.turns(words, ids), words=words)
-        self.assertEqual(pieces.voiced_spans(p, part, 'S1'), [[0.42, 1.58]])
-        at, _ = self.levels(p, part, 'speaker:S1')
-        loud = at(0.6, 0.9)
-        self.assertAlmostEqual(at(1.05, 1.25) - loud, 0, delta=0.1)          # S1's own words stay, overlap or not
-        for a, b in ((2.1, 2.4), (3.1, 3.9), (4.5, 6.4)):                    # the laugh, S2, the room
-            self.assertAlmostEqual(at(a, b) - loud, -30, delta=0.5, msg=(a, b))
-
-    def test_tts_lines_drive_the_same_gate(self):
-        """A cartoon scene: the words and turns come from the TTS alignment (character labels), not from a transcript."""
-        from backend.director.analysis import diarize as dz
-        words = [{'i': 0, 'text': 'Hi', 'start': 0.3, 'end': 1.2, 'type': 'word', 'speaker': 'C1'},
-                 {'i': 1, 'text': 'Hello', 'start': 1.6, 'end': 2.4, 'type': 'word', 'speaker': 'C2'},
-                 {'i': 2, 'text': 'Bye', 'start': 3.5, 'end': 4.1, 'type': 'word', 'speaker': 'C1'}]
-        ids = {'C1': 'S1', 'C2': 'S2'}
-        p, part = self.guided('cartoon_scene', turns=dz.turns(words, ids), words=words, audio=False)
-        self.assertEqual(pieces.voiced_spans(p, part, 'S1'), [[0.22, 1.28], [3.42, 4.18]])
-        self.assertEqual(pieces.lowered_spans(p, part, 'speaker:S2'), [[0.0, 1.52], [2.48, 6.583]])
-        at, _ = self.levels(p, part, 'speaker:S2')
-        self.assertAlmostEqual(at(0.4, 1.1) - at(1.7, 2.3), -30, delta=0.5)
 
     def test_no_guide_when_the_video_model_makes_the_sound(self):
         p = self.project(PARTS[:1], options={'voice_mode': 'model'}, audio=False)
