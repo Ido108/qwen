@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from ..plan.parts import designed
 from ..schemas import Cast, Character, Options, PartReference, ScriptPart
 from ..steps.base import canonical_json, sha256_bytes
 from .files import edits, path, project_input
@@ -132,12 +133,13 @@ def faces(cast_refs: list[CastRef], folder: Path = Path('.')) -> list[Path]:
 
 
 def _real(character: Character) -> bool:
-    return character.kind == 'real_person' or bool(character.reference.person_id)
+    return not designed(character) and (character.kind == 'real_person' or bool(character.reference.person_id))
 
 
 def _image(image_id: str) -> Path:
     from ...common import resolve_image
-    return resolve_image(image_id)
+    # design:<job id> is the picture of that image job (plan/store.py cast_of).
+    return resolve_image(f'job-{image_id[7:]}.png' if image_id.startswith('design:') else image_id)
 
 
 def _referenced(cast: Cast) -> dict[str, Character]:

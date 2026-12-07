@@ -67,6 +67,23 @@ def portrait(path: Path, color) -> Path:
     return path
 
 
+class DrawnJobs(FakeJobApi):
+    """Image jobs leave a drawn figure as the job's saved picture (its status.json in the app's jobs folder)."""
+
+    def video_path(self, job: dict) -> Path:
+        return self.folder / f'{job["id"]}.png' if job['kind'] == 'image' else super().video_path(job)
+
+    def tick(self, *_) -> None:
+        super().tick()
+        for job in self.jobs.values():
+            if job['kind'] == 'image' and job['status'] == 'succeeded' and not self.video_path(job).is_file():
+                portrait(self.video_path(job), (200, 80, 60))
+                status = common.JOBS_DIR / job['id'] / 'status.json'
+                status.parent.mkdir(parents=True, exist_ok=True)
+                status.write_text(json.dumps({'status': 'succeeded', 'output_path': str(self.video_path(job))}),
+                                  encoding='utf-8')
+
+
 class Analyst:
     """FakeLlm handler: the analysis answers (voice traits, song lines, reference pictures), every planning answer
     from the WP3 Writer, and an OK verdict from every check."""
@@ -272,6 +289,30 @@ class EndToEndTests(IntegrationCase):
         kinds = {self.jobs.jobs[t['job_id']]['kind'] for h in self.takes(p).values() for t in h}
         self.assertEqual(kinds, {'multi-reference', 'video'})
         self.assertEqual(len(self.jobs.order), len(script), self.take_report(p))   # one take per part
+
+    def test_created_characters_from_a_photo_and_an_invented_one_to_the_film(self):
+        self.jobs = DrawnJobs(self.root / 'renders-out', videos=True)
+        p, fixture = self.make('music', create_characters=True, character_style='anime')
+        self.assertEqual(self.run_pipeline(p, fixture), 'done', self.failure(p))
+        self.addCleanup(lambda: [shutil.rmtree(common.JOBS_DIR / i, True) for i in self.jobs.jobs])
+        self.assert_film(p, fixture)
+        designs = p.read('plan/designs.json')['characters']
+        self.assertEqual(sorted(designs), ['C1', 'C2'])
+        kai = [self.jobs.jobs[j]['request'] for j in designs['C1']['jobs']]
+        self.assertTrue(all(r['images'] == [fixture.images['Kai']] and 'anime' in r['prompt'] for r in kai))
+        self.assertTrue(all(self.jobs.jobs[j]['request']['images'] == [] for j in designs['C2']['jobs']))
+        design_pick = {c['attachments'][-1] for c in self.llm.calls('design')}
+        self.assertEqual(design_pick, {'photo', 'design 4'})
+        from backend.director.plan import store
+        cast = store.cast_of(p)
+        self.assertEqual([c.reference.image_ids for c in cast.characters],
+                         [[f'design:{designs[c]["picked"]["job_id"]}'] for c in ('C1', 'C2')])
+        self.assertEqual([c.reference.stamp for c in cast.characters], [1, 2])
+        from backend.director.plan.stepkit import ANIME
+        self.assertTrue(all(part['writer_prompt'].endswith(ANIME) for part in p.read('plan/script.json')['parts']))
+        refs = [t for h in self.takes(p).values() for t in h if self.jobs.jobs[t['job_id']]['kind'] == 'multi-reference']
+        self.assertTrue(refs)
+        self.assertTrue(all(f.startswith('refs/lineup_') for t in refs for f in t['ref_files']), refs[0])
 
     def test_two_speaker_podcast_to_the_film(self):
         p, fixture = self.make('speech')

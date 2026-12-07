@@ -78,7 +78,9 @@ def voice_cast(pb: Playbook, data: dict) -> tuple[str, str]:
 def design_pick(pb: Playbook, data: dict) -> tuple[str, str]:
     system = '\n\n'.join([pb.section('Role', 'What this format is'), (
         'Task: the pictures are numbered character designs. For each character pick the design that fits the brief and '
-        'the style best: one character only, clearly an adult, no text, on style with the others.'), JSON_ONLY])
+        'the style best: one character only, clearly an adult, no text, on style with the others.'
+        + (' Pick the design that is most on style AND looks most like the person in the photo: the same face shape, '
+           'hair, skin tone, age, body type and marks.' if data.get('photo') else '')), JSON_ONLY])
     return system, _data(data)
 
 

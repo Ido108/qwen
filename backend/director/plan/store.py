@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from ..schemas import Cast, ChatMessage, Edits, Input, Section
 from ..steps.base import sha256_file
+from .parts import designed
 
 
 def root(p) -> Path:
@@ -85,17 +86,20 @@ def sections_of(p) -> list[Section]:
     return [Section.model_validate(s) for s in (structure or {}).get('sections', [])]
 
 
-def cast_of(p) -> Cast | None:
+def cast_of(p, picks: bool = True) -> Cast | None:
     """plan/cast.json with the auto-picked designs (plan/designs.json, as `design:<job id>` references) and Ido's cast
-    edits on top."""
+    edits on top. With create_characters the picked design replaces the given picture, and a design reference no longer
+    carries the People person; `picks=False` gives the cast with the given pictures."""
     cast = load(p, 'plan/cast.json', Cast)
     if cast is None:
         return None
-    designs = (load(p, 'plan/designs.json') or {}).get('characters', {})
+    data = load(p, 'input.json', Input)
+    create = bool(data and data.options.create_characters)
+    designs = (load(p, 'plan/designs.json') or {}).get('characters', {}) if picks else {}
     edits = edits_of(p).cast
     for character in cast.characters:
         picked = (designs.get(character.id) or {}).get('picked')
-        if picked and not character.reference.image_ids:
+        if picked and (create or not character.reference.image_ids):
             character.reference.image_ids = [f'design:{picked["job_id"]}']
         edit = edits.get(character.id)
         if not edit:
@@ -104,4 +108,10 @@ def cast_of(p) -> Cast | None:
             setattr(character, key, getattr(edit, key))
         if 'image_ids' in edit.model_fields_set:
             character.reference.image_ids = list(edit.image_ids or [])
+    stamp = max((c.reference.stamp or 0 for c in cast.characters), default=0)
+    for character in (c for c in cast.characters if create and designed(c)):
+        character.reference.person_id = None
+        if character.on_screen and character.reference.stamp is None:
+            stamp += 1
+            character.reference.stamp = stamp
     return cast

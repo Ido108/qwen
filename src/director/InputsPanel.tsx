@@ -59,6 +59,10 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
         onChoose={image=>addReference(image)} onUpload={files=>upload(files)}>Add a picture</VideoImageLibrary>:null}
       {error?<p role="alert" className="message error">{error}</p>:null}
     </div>
+    <label className="checkbox-label"><input type="checkbox" checked={!!options.create_characters} disabled={lockedInputs}
+      onChange={e=>option('create_characters',e.target.checked)}/>Create characters</label>
+    {options.create_characters?<label className="dr-field"><span>Style</span><input value={options.character_style??''} maxLength={400} disabled={lockedInputs}
+      placeholder="anime, 3D cartoon, claymation" onChange={e=>option('character_style',e.target.value)}/></label>:null}
     <label className="dr-field"><span>Kind</span><select value={form.format} disabled={readOnly||created} onChange={e=>onChange({format:e.target.value as FormatChoice})}>
       {KINDS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
     <label className="checkbox-label"><input type="checkbox" checked={stopAfter!=='never'} disabled={readOnly}

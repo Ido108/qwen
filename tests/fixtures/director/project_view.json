@@ -23,7 +23,7 @@
    "width": 1344, "height": 768, "fps": 24, "ref_model": "h3-ref-singularity-v2-int8", "t2v_model": "h3-int8",
    "quality": null, "steps": null, "reference_mode": "auto", "content_level": "implied", "lipsync": "auto",
    "voice_mode": "tts", "stop_after": "never", "max_redo_per_part": 2, "redo_budget_ratio": 0.35, "max_waves": 3,
-   "seed_base": null, "language": null, "captions": false
+   "seed_base": null, "language": null, "captions": false, "create_characters": false, "character_style": ""
   }
  },
  "steps": [

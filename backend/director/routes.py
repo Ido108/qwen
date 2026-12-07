@@ -294,11 +294,13 @@ def pick_design(project_id: str, char_id: str, body: PickBody):
     image = Path(status.get('output_path') or '')
     if status.get('status') != 'succeeded' or not image.is_file():
         raise HTTPException(400, 'This design is not saved.')
-    upload = runner.base_ctx(project).jobs.upload_image(image)
+    # Created characters keep the design reference, so the People person no longer drives the render (store.cast_of).
+    image_id = (f'design:{body.job_id}' if project.input.options.create_characters
+                else runner.base_ctx(project).jobs.upload_image(image)['id'])
 
     def change(edits, extra):
         old = edits.cast[char_id].model_dump(exclude_unset=True) if char_id in edits.cast else {}
-        edits.cast[char_id] = CastEdit.model_validate({**old, 'image_ids': [upload['id']]})
+        edits.cast[char_id] = CastEdit.model_validate({**old, 'image_ids': [image_id]})
     project.update_edits(change)
     project.update_state(lambda s: {**s, 'picks': {**(s.get('picks') or {}), char_id: body.job_id}})
     script = (project.view('plan/script.json') or {}).get('parts', [])

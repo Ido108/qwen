@@ -38,6 +38,7 @@ export type Options={
   width:number;height:number;fps:24;ref_model:string;t2v_model:string;quality:'standard'|'turbo'|null;steps:number|null;
   reference_mode:ReferenceMode;content_level:ContentLevel;lipsync:LipsyncOption;voice_mode:VoiceMode;stop_after:StopAfter;
   max_redo_per_part:number;redo_budget_ratio:number;max_waves:number;seed_base:number|null;language:string|null;captions:boolean;
+  create_characters:boolean;character_style:string;
 };
 export type Input={
   id:string;created_at:number;title:string;brief:string;audio:AudioInput|null;exact_words:ExactWords;

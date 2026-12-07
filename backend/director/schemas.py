@@ -106,6 +106,9 @@ class Options(_Model):
     seed_base: int | None = None    # None: default_seed_base(id)
     language: str | None = None
     captions: bool = False
+    # Every on-screen character is first drawn in one style (photos keep the person's identity).
+    create_characters: bool = False
+    character_style: str = Field('', max_length=400)
 
 
 class CreateProjectBody(_Model):

@@ -18,6 +18,7 @@ CARTOON = ('Every person is an adult. Hand-drawn 2D cartoon look like the refere
            'colors, the same simple shapes and proportions for everyone in every shot. No logos, no text, no letters '
            'anywhere.')
 ANIME_WORDS = re.compile(r'\b(anime|manga)\b|אנימה', re.I)
+REAL_STYLE = re.compile(r'\b(photo\w*|realis\w*|real life|lifelike|live action)\b', re.I)
 MUSIC_FORMATS = ('music_clip',)
 
 
@@ -66,15 +67,24 @@ def action_allowed(p) -> bool:
 
 def ending_of(p) -> str:
     """9.8: anime when the brief asks for it; the cartoon sentence for drawn, cartoon or designed characters; else the
-    realistic sentence."""
-    if ANIME_WORDS.search(store.input_of(p).brief or ''):
+    realistic sentence. With create_characters the film takes the style of the characters (anime by default)."""
+    data = store.input_of(p)
+    options = data.options
+    style = options.character_style.strip().rstrip('.') if options.create_characters else ''
+    if ANIME_WORDS.search(data.brief or '') or ANIME_WORDS.search(style):
         return ANIME
+    if style:
+        return REALISTIC if REAL_STYLE.search(style) else (
+            f'Every person is an adult. {style} look like the reference characters, the same for everyone in every '
+            'shot. No logos, no text, no letters anywhere.')
     pb = playbook_of(p)
     cast = store.cast_of(p)
     refs = store.load(p, 'analysis/refs.json', Refs) or Refs()
     drawn = any(image.kind == 'drawn_character' for image in refs.images)
     cartoon = cast and any(c.kind == 'cartoon' for c in cast.characters)
-    return CARTOON if pb.config.get('style') == 'cartoon' or drawn or cartoon else REALISTIC
+    if pb.config.get('style') == 'cartoon' or drawn or cartoon:
+        return CARTOON
+    return ANIME if options.create_characters else REALISTIC
 
 
 def call(ctx, role: str, step: str, build, schema_name: str, level: str | None = None, attachments=()):

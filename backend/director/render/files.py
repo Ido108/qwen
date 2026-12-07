@@ -62,7 +62,9 @@ def grid(p) -> Grid:
 
 
 def cast(p) -> Cast:
-    return Cast.model_validate(read(p, 'plan/cast.json', {}))
+    """plan/cast.json with the picked designs and Ido's cast edits on top (plan/store.py cast_of)."""
+    from ..plan import store
+    return store.cast_of(p) or Cast()
 
 
 def edits(p) -> Edits:

@@ -14,6 +14,12 @@ def referenced(character: Character) -> bool:
     return bool(character.reference.image_ids or character.reference.person_id)
 
 
+def designed(character: Character) -> bool:
+    """The character's picture is a design made by the design step, not a photo."""
+    ids = character.reference.image_ids
+    return bool(ids) and ids[0].startswith('design:')
+
+
 def voiced_seconds(part: GridPart, music: bool) -> dict[str, float]:
     """Voiced seconds per speaker id inside the part; in songs only lead lines count."""
     seconds: dict[str, float] = {}
@@ -89,7 +95,7 @@ def reference_mode(cast_ids: list[str], cast: Cast, option: str, playbook_mode: 
     by_id = {c.id: c for c in cast.characters}
     for cid in cast_ids:
         c = by_id.get(cid)
-        if c and referenced(c) and (c.kind in REAL or c.reference.person_id
-                                    or set(c.reference.image_ids) & set(real_photo_images)):
+        if c and referenced(c) and not designed(c) and (c.kind in REAL or c.reference.person_id
+                                                        or set(c.reference.image_ids) & set(real_photo_images)):
             return 'separate'
     return playbook_mode
