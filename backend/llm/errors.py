@@ -5,7 +5,6 @@ import re
 from . import config
 
 OAUTH_RECONNECT_REQUIRED = 'OAUTH_RECONNECT_REQUIRED'
-NO_ANTIGRAVITY_MODEL_MESSAGE = 'This Antigravity account has no model for this request. Choose another model or connection.'
 MODEL_DECLINED_MESSAGE = 'The language model declined this part. Edit the brief or the part.'
 
 

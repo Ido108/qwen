@@ -139,48 +139,6 @@ def xai_disconnect():
     return flows.xai_disconnect()
 
 
-# ---------------------------------------------------------------- Antigravity
-
-@router.post('/api/oauth/antigravity/start')
-def antigravity_start():
-    try:
-        return flows.antigravity_start()
-    except Exception as failure:  # noqa: BLE001
-        return _oauth_error(failure)
-
-
-@router.get('/api/oauth/antigravity/poll/{state}')
-def antigravity_poll(state: str):
-    return flows.antigravity_poll(state)
-
-
-@router.post('/api/oauth/antigravity/exchange')
-def antigravity_exchange(body: dict = Body(default={})):
-    try:
-        return flows.antigravity_exchange(str(body.get('callbackInput') or '').strip())
-    except Exception as failure:  # noqa: BLE001 - input problems are 400, a failed exchange or discovery 500
-        return _oauth_error(failure)
-
-
-@router.post('/api/oauth/antigravity/refresh')
-def antigravity_refresh():
-    try:
-        record = refresh.refresh_antigravity_if_needed()
-        return {'success': True, 'projectId': record.get('projectId'), 'expiresAt': record.get('expiresAt')}
-    except Exception as failure:  # noqa: BLE001
-        return fail(sanitize(failure, 500), 500)
-
-
-@router.post('/api/oauth/antigravity/disconnect')
-def antigravity_disconnect():
-    return flows.antigravity_disconnect()
-
-
-@router.get('/api/oauth/antigravity/status')
-def antigravity_status():
-    return refresh.antigravity_status()
-
-
 # ---------------------------------------------------------------- Qwen: the saved selection, keys, models, a test call
 
 @router.get('/api/llm/settings')

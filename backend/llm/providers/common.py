@@ -65,7 +65,7 @@ def data_url(attachment: Attachment) -> str:
 
 
 def require_images_only(call: Call) -> None:
-    """Audio and video go only to the Gemini surfaces (CLI, Antigravity, key)."""
+    """Audio and video go only to the Gemini surfaces (CLI, key)."""
     for attachment in call.attachments:
         if attachment.kind != 'image':
             raise error('UNSUPPORTED_ATTACHMENT', f'{call.model} does not take {attachment.kind} input.', call.provider)

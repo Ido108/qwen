@@ -1,11 +1,11 @@
 /** "All Connections" (weboss components/ModelConnectModal.tsx): the "Use your subscription" cards, the API keys and the
- * connect dialog with its four flow views. Plain text and typographic marks only, in the app's own light style. */
+ * connect dialog with its three flow views. Plain text and typographic marks only, in the app's own light style. */
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {Api} from '../ModelSettings';
 import type {ConnectProvider,LlmProvider,LlmSettings,OAuthStatus} from './llmTypes';
 import {saveLlmKey} from './authService';
 import {BRANDS,CONNECT_PROVIDERS,KEY_PLACEHOLDER,LLM_PROVIDERS,PROVIDER_LABEL,dedupApiKeyInput,isConnected,oauthUsable} from './oauthMachine';
-import {useAntigravityFlow,useLlmStatus,useOAuthFlow} from './useOAuthFlow';
+import {useLlmStatus,useOAuthFlow} from './useOAuthFlow';
 import './llm.css';
 
 type Keys=Partial<Record<LlmProvider,boolean>>;
@@ -27,7 +27,6 @@ const ErrorBox=({text}:{text:string})=><p className="llm-error" role="alert">{te
 function ProviderConnectBody({api,provider,status,keys,changed}:{api:Api;provider:ConnectProvider;status:OAuthStatus;keys:Keys;changed():void}){
   const brand=BRANDS[provider];
   const oauth=useOAuthFlow(api,changed);
-  const ant=useAntigravityFlow(api,changed);
   const connected=isConnected(provider,status,keys);
   // When already connected, Reconnect opens the sign-in again (an expired token, another account) without a disconnect.
   const [reconnect,setReconnect]=useState(false);
@@ -36,13 +35,12 @@ function ProviderConnectBody({api,provider,status,keys,changed}:{api:Api;provide
     <p className="llm-ok"><span aria-hidden="true">✓</span> {brand.label} is connected</p>
     <div className="llm-actions">
       <button type="button" className="button secondary" onClick={()=>setReconnect(true)}>Reconnect</button>
-      <button type="button" className="button secondary llm-danger" disabled={oauth.disconnecting||ant.loading}
-        onClick={()=>{if(provider==='antigravity')void ant.disconnect();else if(op)void oauth.disconnect(op);}}>
-        {oauth.disconnecting||ant.loading?<Spinner/>:null} Disconnect</button>
+      <button type="button" className="button secondary llm-danger" disabled={oauth.disconnecting}
+        onClick={()=>{if(op)void oauth.disconnect(op);}}>
+        {oauth.disconnecting?<Spinner/>:null} Disconnect</button>
     </div>
   </div>;
   if(brand.device)return <GrokConnect oauth={oauth}/>;
-  if(provider==='antigravity')return <AntigravityConnect ant={ant}/>;
   if(brand.tokenPaste)return <AnthropicConnect oauth={oauth}/>;
   return <OAuthConnect oauth={oauth} provider={op as 'gemini'|'openai'} label={brand.label}/>;
 }
@@ -98,20 +96,6 @@ function AnthropicConnect({oauth}:{oauth:Flow}){
     </div>
     {oauth.step==='success'?<p className="llm-ok"><span aria-hidden="true">✓</span> Connected!</p>:null}
     {oauth.step==='error'?<p className="llm-error-text" role="alert">{oauth.errorMsg}</p>:null}
-  </div>;
-}
-
-function AntigravityConnect({ant}:{ant:ReturnType<typeof useAntigravityFlow>}){
-  return <div className="llm-body">
-    <p className="llm-help">Click <strong>Connect Google Account</strong>, approve access, then paste the <code>localhost:1455/auth/callback?code=...</code> URL below.</p>
-    <button type="button" className="button primary llm-wide" disabled={ant.loading} onClick={()=>void ant.connect()}>{ant.loading?<Spinner/>:null} Connect Google Account</button>
-    {ant.pollState||ant.paste?<div className="llm-paste">
-      <input type="text" name="antigravity-callback" {...NO_AUTOFILL} value={ant.paste} placeholder="Paste callback URL..."
-        onChange={e=>ant.setPaste(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&ant.paste.trim())void ant.submit();}}/>
-      <button type="button" className="button primary" disabled={!ant.paste.trim()} onClick={()=>void ant.submit()}>Submit</button>
-    </div>:null}
-    {ant.pollState?<p className="llm-wait"><Spinner/>Waiting for callback...</p>:null}
-    {ant.error?<ErrorBox text={ant.error}/>:null}
   </div>;
 }
 

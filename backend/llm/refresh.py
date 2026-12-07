@@ -1,5 +1,5 @@
 """Token refresh with one refresh at a time per provider, reconnect marking and the status object
-(weboss refreshIfNeeded 29186, refreshAntigravityIfNeeded 28817, markOAuthReconnectRequired 29164, buildOauthStatus 29379)."""
+(weboss refreshIfNeeded 29186, markOAuthReconnectRequired 29164, buildOauthStatus 29379)."""
 from __future__ import annotations
 import json
 import logging
@@ -16,10 +16,6 @@ PROVIDERS = ('openai', 'anthropic', 'gemini', 'xai')
 
 _lock = threading.Lock()
 _in_flight: dict[str, Future] = {}
-
-
-def store_key(provider: str) -> str:
-    return 'antigravityImage' if provider == 'antigravity' else provider
 
 
 def _coalesce(provider: str, work: Callable[[], dict]) -> dict:
@@ -48,11 +44,10 @@ def _coalesce(provider: str, work: Callable[[], dict]) -> dict:
 
 def mark_reconnect_required(provider: str) -> OAuthError:
     """Flags the stored record and RETURNS the expired error (callers raise it)."""
-    key = store_key(provider)
     with token_store.LOCK:
-        record = token_store.get_token(key)
+        record = token_store.get_token(provider)
         if record:
-            token_store.set_token(key, {**record, 'reconnectRequired': True, 'endedAt': config.now_ms()})
+            token_store.set_token(provider, {**record, 'reconnectRequired': True, 'endedAt': config.now_ms()})
             if record.get('connectedAt'):
                 hours = (config.now_ms() - record['connectedAt']) / 3600_000
                 log.warning('[OAUTH] %s ended the sign-in %.1f h after it was made', provider, hours)
@@ -130,57 +125,8 @@ def refresh_if_needed(provider: str, force: bool = False) -> dict:
     return _coalesce(provider, work)
 
 
-def refresh_antigravity_if_needed(force: bool = False) -> dict:
-    token = token_store.get_token('antigravityImage') or {}
-    if not token.get('accessToken'):
-        raise connection_missing_error('antigravity')
-    if token.get('reconnectRequired'):
-        raise connection_expired_error('antigravity')
-    if not force and (not token.get('expiresAt') or config.now_ms() < token['expiresAt'] - config.REFRESH_BUFFER_MS):
-        return token
-    if not token.get('refreshToken'):
-        raise connection_expired_error('antigravity')
-
-    def work() -> dict:
-        # weboss has no lock and no re-read here; the port uses the same rules as the other providers (weboss gap 5).
-        fresh = token_store.get_token('antigravityImage') or {}
-        if _adoptable(fresh, token):
-            return fresh
-        current = {**token, 'refreshToken': fresh.get('refreshToken') or token['refreshToken']}
-        response = _post_token(config.ANTIGRAVITY_OAUTH['tokenUrl'], {
-            'grant_type': 'refresh_token', 'client_id': config.ANTIGRAVITY_OAUTH['clientId'],
-            'client_secret': config.ANTIGRAVITY_OAUTH['clientSecret'], 'refresh_token': current['refreshToken']},
-            False, 'antigravity')
-        if not response.is_success:
-            if is_dead_refresh_token_response(response.status_code, response.text):
-                raise mark_reconnect_required('antigravity')
-            try:
-                parsed = response.json()
-            except ValueError:
-                parsed = None
-            if isinstance(parsed, dict) and (parsed.get('error_description') or parsed.get('error_uri')):
-                detail = f'{parsed.get("error", "")}: {parsed.get("error_description") or parsed.get("error_uri")}'
-            else:
-                detail = sanitize(response.text, 200)
-            raise OAuthError(f'Antigravity refresh failed ({response.status_code}) {detail}', status=502, provider='antigravity')
-        data = response.json()
-        current['accessToken'] = data['access_token']
-        current['expiresAt'] = config.now_ms() + int(float(data.get('expires_in') or 3600) * 1000)
-        if data.get('refresh_token'):
-            current['refreshToken'] = data['refresh_token']
-        pool = identity.discover_all_antigravity_projects(current['accessToken'])
-        current['projectsPool'] = pool
-        current['projectId'] = (pool[0] if pool else None) or current.get('projectId')
-        if not current['projectId']:
-            raise OAuthError('Antigravity project discovery failed after token refresh.', status=502, provider='antigravity')
-        token_store.set_token('antigravityImage', current)
-        return current
-
-    return _coalesce('antigravity', work)
-
-
 def access(provider: str, force: bool = False) -> dict:
-    return refresh_antigravity_if_needed(force) if provider == 'antigravity' else refresh_if_needed(provider, force)
+    return refresh_if_needed(provider, force)
 
 
 def _due(token: dict | None) -> bool:
@@ -199,13 +145,6 @@ def build_oauth_status() -> dict:
                 errors[provider] = str(error)[:300]
                 log.warning('[OAUTH-STATUS] %s refresh failed while building status: %s', provider, error)
             tokens = token_store.read_tokens()
-    if _due(tokens.get('antigravityImage')):
-        try:
-            refresh_antigravity_if_needed()
-        except Exception as error:  # noqa: BLE001
-            errors['antigravity'] = str(error)[:300]
-            log.warning('[OAUTH-STATUS] antigravity refresh failed while building status: %s', error)
-        tokens = token_store.read_tokens()
 
     def provider_status(provider: str, token: dict | None, **extra) -> dict:
         token = token or {}
@@ -223,34 +162,12 @@ def build_oauth_status() -> dict:
                 'authMode': 'oauth' if connected else 'apikey', **extra}
 
     return {
-        'antigravity': provider_status('antigravity', tokens.get('antigravityImage')),
         'openai': provider_status('openai', tokens.get('openai')),
         'anthropic': provider_status('anthropic', tokens.get('anthropic')),
         'gemini': provider_status('gemini', tokens.get('gemini'), geminiProjectId=(tokens.get('gemini') or {}).get('geminiProjectId')),
         'xai': provider_status('xai', tokens.get('xai'), accountId=(tokens.get('xai') or {}).get('accountId'),
                                accountEmail=(tokens.get('xai') or {}).get('accountEmail')),
     }
-
-
-def antigravity_status() -> dict:
-    """GET /api/oauth/antigravity/status without the agy probe."""
-    token = token_store.get_token('antigravityImage') or {}
-    if not token.get('accessToken'):
-        return {'connected': False, 'source': 'none'}
-    refresh_error = None
-    reconnect = bool(token.get('reconnectRequired'))
-    due = not token.get('expiresAt') or config.now_ms() >= token['expiresAt'] - config.REFRESH_BUFFER_MS
-    if due and token.get('refreshToken') and not reconnect:
-        try:
-            token = refresh_antigravity_if_needed()
-        except Exception as error:  # noqa: BLE001
-            refresh_error = sanitize(error, 240)
-            reconnect = getattr(error, 'code', None) == 'OAUTH_RECONNECT_REQUIRED'
-    if reconnect:
-        return {'connected': False, 'reconnectRequired': True, 'source': 'none'}
-    return {'connected': True, 'expired': not token.get('expiresAt') or config.now_ms() >= token['expiresAt'] - 60_000,
-            'refreshable': bool(token.get('refreshToken')), 'refreshError': refresh_error, 'projectId': token.get('projectId'),
-            'expiresAt': token.get('expiresAt'), 'source': 'browser'}
 
 
 def merge_imported_tokens(existing: dict, incoming: dict) -> dict:

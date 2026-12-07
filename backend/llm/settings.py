@@ -9,7 +9,9 @@ from .. import secure_store
 from . import registry, token_store
 
 _lock = threading.Lock()
-AUTH_MODES = ('oauth', 'apiKey', 'antigravity')
+AUTH_MODES = ('oauth', 'apiKey')
+# A saved mode that is not offered any more moves to the provider's own sign-in (gemini) or its API key.
+_RETIRED_MODES = {'antigravity': {'gemini': 'oauth', 'anthropic': 'apiKey'}}
 
 
 def _path() -> Path:
@@ -28,9 +30,9 @@ def _clean(raw: dict) -> dict:
     if raw.get('provider') in registry.PROVIDERS:
         value['provider'] = raw['provider']
     for provider, mode in (raw.get('authModes') or {}).items():
+        mode = _RETIRED_MODES[mode].get(provider, 'apiKey') if mode in _RETIRED_MODES else mode
         if provider in registry.PROVIDERS and mode in AUTH_MODES:
-            # Antigravity is an auth mode of gemini and anthropic only (weboss resolveTextAuthMode).
-            value['authModes'][provider] = mode if mode != 'antigravity' or provider in ('gemini', 'anthropic') else 'apiKey'
+            value['authModes'][provider] = mode
     if isinstance(raw.get('model'), str) and raw['model'].strip():
         value['model'] = raw['model'].strip()
     if isinstance(raw.get('reasoning'), str) and raw['reasoning']:

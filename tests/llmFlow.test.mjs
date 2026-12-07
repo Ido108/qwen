@@ -195,84 +195,24 @@ test('reset stops polling and clears the flow',async()=>{
   assert.equal(log.polls,0);
 });
 
-function antigravity(over={}){
-  const clock=fakeTimers();
-  const log={opened:[],connected:[],disconnected:0,polls:0};
-  const answers=over.polls||[{status:'pending'}];
-  const flow=new m.AntigravityFlow({
-    start:async()=>{if(over.startError)throw new Error(over.startError);return {authUrl:'https://accounts.google.com/x',state:'ag'};},
-    poll:async()=>{log.polls++;return answers.length>1?answers.shift():answers[0];},
-    exchange:async()=>{if(over.exchangeError)throw new Error(over.exchangeError);return {success:true,projectId:'p-2',expiresAt:1};},
-    disconnect:async()=>{},
-    connected:id=>{log.connected.push(id);},disconnected:()=>{log.disconnected++;},
-    open:(...args)=>log.opened.push(args),timers:clock.timers,
-  });
-  return {flow,clock,log};
-}
-
-test('Antigravity: named popup, poll every 2 s with no timeout, success and failure',async()=>{
-  const {flow,clock,log}=antigravity({polls:[{status:'pending'},{status:'not_found'},{status:'completed',success:true,projectId:'p-1'}]});
-  await flow.connect();
-  assert.deepEqual(log.opened,[['https://accounts.google.com/x','antigravity_oauth','width=640,height=760,scrollbars=yes']]);
-  assert.equal(flow.state.pollState,'ag');
-  await clock.advance(6000);
-  assert.deepEqual(log.connected,['p-1']);
-  assert.equal(flow.state.pollState,null);
-  await clock.advance(10000);
-  assert.equal(log.polls,3);
-  const failed=antigravity({polls:[{status:'completed',success:false}]});
-  await failed.flow.connect();
-  await failed.clock.advance(2000);
-  assert.equal(failed.flow.state.error,'Connection failed.');
-  const slow=antigravity();
-  await slow.flow.connect();
-  await slow.clock.advance(3600000);
-  assert.equal(slow.flow.state.pollState,'ag');
-  assert.equal(slow.flow.state.error,'');
-});
-
-test('Antigravity: paste, start error and disconnect',async()=>{
-  const {flow,clock,log}=antigravity();
-  await flow.connect();
-  await flow.submit();
-  assert.deepEqual(log.connected,[]);
-  flow.setPaste(' http://localhost:1455/auth/callback?code=c&state=ag ');
-  await flow.submit();
-  assert.deepEqual(log.connected,['p-2']);
-  assert.deepEqual({...flow.state},{loading:false,pollState:null,error:'',paste:''});
-  await clock.advance(10000);
-  assert.equal(log.polls,0);
-  const broken=antigravity({startError:'Could not start'});
-  await broken.flow.connect();
-  assert.deepEqual({...broken.flow.state},{loading:false,pollState:null,error:'Could not start',paste:''});
-  const bad=antigravity({exchangeError:'OAuth flow expired or not found. Start connection again.'});
-  bad.flow.setPaste('x');
-  await bad.flow.submit();
-  assert.equal(bad.flow.state.error,'OAuth flow expired or not found. Start connection again.');
-  await flow.disconnect();
-  assert.equal(log.disconnected,1);
-});
-
 test('connected states follow hasProviderOAuthToken and the keys',()=>{
   const ok={connected:true,usable:true,reconnectRequired:false};
   assert.equal(m.oauthUsable(ok),true);
   assert.equal(m.oauthUsable({...ok,usable:false}),false);
   assert.equal(m.oauthUsable({...ok,reconnectRequired:true}),false);
   assert.equal(m.oauthUsable(undefined),false);
-  const status={gemini:ok,openai:{...ok,usable:false},antigravity:{connected:true,source:'browser'}};
+  const status={gemini:ok,openai:{...ok,usable:false}};
   assert.equal(m.isConnected('gemini',status,{}),true);
   assert.equal(m.isConnected('openai',status,{}),false);
   assert.equal(m.isConnected('openai',status,{openai:true}),true);
-  assert.equal(m.isConnected('antigravity',status,{}),true);
-  assert.equal(m.isConnected('antigravity',{antigravity:{connected:false,reconnectRequired:true,source:'none'}},{}),false);
-  assert.equal(m.modeConnected('gemini','antigravity',status,{}),true);
-  assert.equal(m.modeConnected('openai','antigravity',status,{}),false);
+  assert.equal(m.modeConnected('gemini','oauth',status,{}),true);
+  assert.equal(m.modeConnected('openai','oauth',status,{}),false);
   assert.equal(m.modeConnected('openai','apiKey',status,{openai:true}),true);
   assert.equal(m.modeConnected('kimi','oauth',status,{kimi:true}),false);
   assert.equal(m.providerConnected('kimi','apiKey',status,{kimi:true}),true);
   assert.equal(m.providerConnected('anthropic','oauth',status,{}),false);
-  assert.equal(m.providerConnected('anthropic','antigravity',status,{}),true);
-  assert.equal(m.providerConnected('gemini','apiKey',{antigravity:status.antigravity},{}),true);
+  assert.equal(m.providerConnected('gemini','apiKey',status,{}),true);
+  assert.equal(m.providerConnected('anthropic','apiKey',status,{anthropic:true}),true);
   const settings={provider:'gemini',model:'gemini-3.8-flash',authModes:{gemini:'oauth',openai:'oauth',anthropic:'oauth',xai:'apiKey',kimi:'apiKey'},keys:{}};
   assert.equal(m.selectionConnected(settings,status),true);
   assert.equal(m.selectionConnected({...settings,provider:'xai'},status),false);
@@ -281,11 +221,11 @@ test('connected states follow hasProviderOAuthToken and the keys',()=>{
 });
 
 test('picker helpers: connections, chips and the remembered model',()=>{
-  assert.deepEqual(m.authModesOf('gemini'),['oauth','antigravity','apiKey']);
+  assert.deepEqual(m.authModesOf('gemini'),['oauth','apiKey']);
+  assert.deepEqual(m.authModesOf('anthropic'),['oauth','apiKey']);
   assert.deepEqual(m.authModesOf('openai'),['oauth','apiKey']);
   assert.deepEqual(m.authModesOf('kimi'),['apiKey']);
   assert.deepEqual(['gemini','openai','xai','anthropic'].map(p=>m.chipLabel(p,'oauth')),['Google','Codex','xAI','Claude']);
-  assert.equal(m.chipLabel('gemini','antigravity'),'Antigravity');
   assert.equal(m.chipLabel('kimi','apiKey'),'API Key');
   const rows=['gemini-4-hydrogen','gemini-3.8-flash','gemini-3.7-flash'].map(id=>({id}));
   assert.equal(m.pickModel('gemini','oauth',rows,{}),'gemini-3.8-flash');
@@ -293,8 +233,8 @@ test('picker helpers: connections, chips and the remembered model',()=>{
   assert.equal(m.pickModel('gemini','oauth',rows,{'gemini:oauth':'retired'}),'gemini-3.8-flash');
   assert.equal(m.pickModel('openai','oauth',[{id:'gpt-6.2-astra'},{id:'gpt-6.2-sol'}],{openai:'gpt-6.2-sol'}),'gpt-6.2-sol');
   assert.equal(m.pickModel('xai','oauth',[],{}),'');
-  assert.deepEqual(m.CONNECT_PROVIDERS,['gemini','openai','xai','antigravity','anthropic']);
-  assert.deepEqual(Object.values(m.BRANDS).map(b=>b.letter),['G','O','X','A','C']);
+  assert.deepEqual(m.CONNECT_PROVIDERS,['gemini','openai','xai','anthropic']);
+  assert.deepEqual(Object.values(m.BRANDS).map(b=>b.letter),['G','O','X','C']);
 });
 
 test('the reasoning label says none where off sends the none effort',()=>{

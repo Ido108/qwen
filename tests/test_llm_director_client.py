@@ -60,12 +60,11 @@ class DirectorClientTests(LlmTestCase):
             client.call_json('analyze_audio', 'voice_traits', 's', 'u', SCHEMA, AUDIO)
         self.assertEqual((caught.exception.code, caught.exception.provider), ('NOT_CONNECTED', 'gemini'))
         token_store.save_key('gemini', 'AIzaSy-key')
+        client.call_json('analyze_audio', 'voice_traits', 's', 'u', SCHEMA, AUDIO)
         self.save_token('gemini', geminiProjectId='p')
         client.call_json('analyze_audio', 'voice_traits', 's', 'u', SCHEMA, AUDIO)
-        self.save_token('antigravityImage', projectId='ag', projectsPool=['ag'])
-        client.call_json('analyze_audio', 'voice_traits', 's', 'u', SCHEMA, AUDIO)
         self.assertEqual([(r.provider, r.auth_mode, r.model) for r in calls.requests],
-                         [('gemini', 'oauth', 'gemini-4-hydrogen'), ('gemini', 'antigravity', 'gemini-4-hydrogen')])
+                         [('gemini', 'apiKey', 'gemini-4-hydrogen'), ('gemini', 'oauth', 'gemini-4-hydrogen')])
         self.assertEqual((calls.requests[0].attachments, calls.requests[0].purpose), (AUDIO, 'director-voice_traits'))
 
     def test_plan_write_and_check_use_the_saved_selection(self):

@@ -1,6 +1,6 @@
 """The OAuth tokens and API keys, DPAPI-encrypted in AUTH_DIR (design 7.2).
 
-oauth_tokens.dpapi = {gemini, openai, anthropic, xai, antigravityImage} with the weboss record fields;
+oauth_tokens.dpapi = {gemini, openai, anthropic, xai} with the weboss record fields;
 llm_keys.dpapi = {gemini, openai, anthropic, xai, kimi, openrouter}. Never another tool's sign-in files."""
 from __future__ import annotations
 import json
@@ -9,7 +9,7 @@ import threading
 from pathlib import Path
 from .. import secure_store
 
-TOKEN_KEYS = ('gemini', 'openai', 'anthropic', 'xai', 'antigravityImage')
+TOKEN_KEYS = ('gemini', 'openai', 'anthropic', 'xai')
 KEY_PROVIDERS = ('gemini', 'openai', 'anthropic', 'xai', 'kimi', 'openrouter')
 ENV_KEYS = {'gemini': 'GEMINI_API_KEY', 'openai': 'OPENAI_API_KEY', 'anthropic': 'ANTHROPIC_API_KEY',
             'xai': 'XAI_API_KEY', 'kimi': 'KIMI_API_KEY'}
@@ -45,7 +45,7 @@ def _write(name: str, value: dict) -> None:
 
 
 def read_tokens() -> dict:
-    return _read('oauth_tokens.dpapi')
+    return {k: v for k, v in _read('oauth_tokens.dpapi').items() if k in TOKEN_KEYS}
 
 
 def write_tokens(tokens: dict) -> None:

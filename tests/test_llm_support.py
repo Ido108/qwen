@@ -28,7 +28,7 @@ os.environ.setdefault('QWEN_DATA_DIR', str(SCRATCH / 'data'))
 import httpx  # noqa: E402
 from backend import secure_store  # noqa: E402
 from backend.llm import callback_server, config, flows, identity, transport  # noqa: E402
-from backend.llm.providers import antigravity, gemini, xai  # noqa: E402
+from backend.llm.providers import gemini, xai  # noqa: E402
 
 T0 = 1_800_000_000_000
 
@@ -97,7 +97,6 @@ class LlmTestCase(unittest.TestCase):
             self.addCleanup(target.stop)
         flows.reset()
         identity._xai_discovery = None
-        antigravity.reset_for_tests()
         gemini._no_license.clear()
         xai.client_version = xai.GROK_CLI_CLIENT_VERSION
         self.addCleanup(self._clean)

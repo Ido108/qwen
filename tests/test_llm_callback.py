@@ -65,12 +65,12 @@ class CallbackListenerTests(LlmTestCase):
         self.assertEqual(token_store.get_token('openai')['openAiAccountId'], 'acct-1')
 
     def test_an_error_page_is_escaped_and_completes_the_flow(self):
-        state = flows.antigravity_start()['state']
+        state = flows.oauth_start('gemini')['state']
         status, page = get(self.port, f'/auth/callback?error=%3Cb%3Eno%3C%2Fb%3E&state={state}')
         self.assertEqual(status, 400)
         self.assertIn('Authentication Failed', page)
         self.assertIn('&lt;b&gt;no&lt;/b&gt;', page)
-        self.assertEqual(flows.antigravity_poll(state)['error'], '<b>no</b>')
+        self.assertEqual(flows.oauth_poll(state)['error'], '<b>no</b>')
 
     def test_any_failure_after_the_exchange_completes_the_flow_with_the_error(self):
         state = flows.oauth_start('openai')['state']
@@ -106,12 +106,12 @@ class CallbackListenerTests(LlmTestCase):
         flows.tick()
         bound = callback_server._server
         self.advance(30_000)
-        flows.antigravity_start()
+        flows.oauth_start('gemini')
         self.assertIs(callback_server._server, bound)
         self.advance(61_000)
         flows.tick()
         self.assertTrue(callback_server.is_running())
-        flows.antigravity_disconnect()
+        flows.oauth_disconnect('gemini')
         self.advance(60_000)
         flows.tick()
         self.assertFalse(callback_server.is_running())

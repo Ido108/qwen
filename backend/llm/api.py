@@ -61,12 +61,11 @@ class LlmError(RuntimeError):
 
 # ---------------------------------------------------------------- connections
 
-TOKEN_FOR = {('gemini', 'oauth'): 'gemini', ('gemini', 'antigravity'): 'antigravityImage', ('anthropic', 'antigravity'): 'antigravityImage',
-             ('openai', 'oauth'): 'openai', ('anthropic', 'oauth'): 'anthropic', ('xai', 'oauth'): 'xai'}
+TOKEN_FOR = {('gemini', 'oauth'): 'gemini', ('openai', 'oauth'): 'openai', ('anthropic', 'oauth'): 'anthropic', ('xai', 'oauth'): 'xai'}
 
 
 def is_connected(provider: str, auth_mode: str) -> bool:
-    """A saved token that is not marked for reconnect (oauth, antigravity), or a saved or env API key (apiKey)."""
+    """A saved token that is not marked for reconnect (oauth), or a saved or env API key (apiKey)."""
     from . import token_store
     if auth_mode == 'apiKey':
         return bool(token_store.api_key(provider))
@@ -85,8 +84,6 @@ def _selection(req: TextRequest) -> tuple[str, str, str, str]:
     if provider not in registry.PROVIDERS:
         raise LlmError('PROVIDER_ERROR', f'Unsupported provider {provider}', provider)
     auth_mode = req.auth_mode or saved['authModes'].get(provider) or registry.DEFAULT_AUTH_MODES[provider]
-    if auth_mode == 'antigravity' and provider not in ('gemini', 'anthropic'):
-        auth_mode = 'apiKey'
     same = provider == saved['provider'] and auth_mode == saved['authModes'].get(provider)
     model = req.model or (saved['model'] if same else None) or \
         registry.remembered_text_model(saved['lastTextModels'], provider, auth_mode) or ''
@@ -125,15 +122,11 @@ def _check_attachments(provider: str, model: str, attachments) -> None:
 
 
 def _dispatch(call):
-    from .providers import anthropic, antigravity, chat, codex, gemini, xai
+    from .providers import anthropic, chat, codex, gemini, xai
     provider, auth_mode = call.provider, call.auth_mode
     if provider == 'gemini':
-        return {'oauth': gemini.call_cca, 'antigravity': antigravity.call_gemini}.get(auth_mode, gemini.call_apikey)(call)
+        return gemini.call_cca(call) if auth_mode == 'oauth' else gemini.call_apikey(call)
     if provider == 'anthropic':
-        if auth_mode == 'antigravity':
-            if not antigravity.is_chat_model(call.model):
-                raise LlmError('PROVIDER_ERROR', f'{call.model} is not offered on Antigravity', provider)
-            return antigravity.call_claude(call)
         return anthropic.generate(call)
     if provider == 'openai':
         return codex.generate(call) if auth_mode == 'oauth' else chat.generate_openai(call)
@@ -176,7 +169,7 @@ def call_text_model(req: TextRequest) -> TextResult:
     attempts = list(getattr(first, 'attempts', None) or [])
     has_media = any(a.kind != 'image' for a in req.attachments)
     # Gemini 4 -> Grok: once on grok-4.7 through xAI OAuth (weboss 2652-2681); audio and video cannot go to Grok.
-    if (provider == 'gemini' and auth_mode in ('oauth', 'antigravity') and re.match(r'^gemini-4-', model)
+    if (provider == 'gemini' and auth_mode == 'oauth' and re.match(r'^gemini-4-', model)
             and first.code not in ('OAUTH_RECONNECT_REQUIRED', 'NOT_CONNECTED') and not has_media and is_connected('xai', 'oauth')):
         log.warning('[LLM] %s failed (%s); answering with grok-4.7 through xAI OAuth', model, str(first)[:200])
         try:

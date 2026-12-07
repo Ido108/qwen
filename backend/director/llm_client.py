@@ -17,10 +17,10 @@ class LlmClient(Protocol):
 class RealLlmClient:
     """LlmClient over backend.llm.api: analyze_audio on the first connected Gemini surface with gemini-4-hydrogen,
     plan, write and check on the saved selection, and the content-refusal chain of design 17."""
-    AUDIO_SURFACES = ('antigravity', 'oauth', 'apiKey')
+    AUDIO_SURFACES = ('oauth', 'apiKey')
     AUDIO_MODEL = 'gemini-4-hydrogen'
     REFUSAL_CHAIN = (('gemini', 'gemini-3.8-flash'), ('openai', 'gpt-6.2-astra'), ('xai', 'grok-4.7'))
-    SUBSCRIPTIONS = {'gemini': ('antigravity', 'oauth'), 'openai': ('oauth',), 'xai': ('oauth',)}
+    SUBSCRIPTIONS = {'gemini': ('oauth',), 'openai': ('oauth',), 'xai': ('oauth',)}
     # The client cannot see the project's content level, so the lower level is asked for in the prompt itself.
     LOWER_LEVEL_NOTE = ('\n\nYour last answer was declined for its content. Write this one content level lower than asked '
                         '(bold becomes implied, implied becomes clean) and keep every other rule.')
