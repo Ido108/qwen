@@ -2,9 +2,9 @@
 
 export type OAuthProvider='gemini'|'openai'|'anthropic'|'xai';
 export type LlmProvider='gemini'|'openai'|'anthropic'|'xai'|'kimi';
-/** The five "Use your subscription" cards. */
-export type ConnectProvider='gemini'|'openai'|'xai'|'antigravity'|'anthropic';
-export type AuthMode='oauth'|'apiKey'|'antigravity';
+/** The four "Use your subscription" cards. */
+export type ConnectProvider='gemini'|'openai'|'xai'|'anthropic';
+export type AuthMode='oauth'|'apiKey';
 
 /** One provider in GET /api/oauth/status (weboss buildOauthStatus). */
 export type ProviderStatus={
@@ -12,18 +12,13 @@ export type ProviderStatus={
   lastValidationError:string|null;authMode:'oauth'|'apikey';
   geminiProjectId?:string|null;accountId?:string|null;accountEmail?:string|null;
 };
-export type AntigravityStatus={
-  connected:boolean;reconnectRequired?:boolean;expired?:boolean;refreshable?:boolean;refreshError?:string|null;
-  projectId?:string|null;expiresAt?:number|null;source:'browser'|'none';
-};
 /** GET /api/oauth/status; {} when the status could not be built. */
-export type OAuthStatus={antigravity?:AntigravityStatus;openai?:ProviderStatus;anthropic?:ProviderStatus;gemini?:ProviderStatus;xai?:ProviderStatus};
+export type OAuthStatus={openai?:ProviderStatus;anthropic?:ProviderStatus;gemini?:ProviderStatus;xai?:ProviderStatus};
 
 export type OAuthStartResponse={authUrl:string;state:string};
-export type OAuthPollResponse={status:'pending'|'completed'|'not_found';success?:boolean;error?:string;projectId?:string|null};
+export type OAuthPollResponse={status:'pending'|'completed'|'not_found';success?:boolean;error?:string};
 export type OAuthExchangeBody={provider:OAuthProvider;callbackInput:string};
 export type OAuthExchangeResponse={success:true;provider:OAuthProvider;mode?:'token'};
-export type AntigravityExchangeResponse={success:true;projectId:string;expiresAt:number};
 export type OAuthErrorResponse={error:string};
 export type XaiDeviceStartResponse={
   ok:true;state:string;userCode:string;verificationUri:string;verificationUriComplete:string;expiresInMs:number;intervalMs:number;

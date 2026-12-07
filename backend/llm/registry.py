@@ -7,8 +7,7 @@ from __future__ import annotations
 import re
 
 PROVIDERS = ('gemini', 'openai', 'anthropic', 'xai', 'kimi')
-AUTH_MODES = ('apiKey', 'oauth', 'antigravity')
-_ALL = ['apiKey', 'oauth', 'antigravity']
+AUTH_MODES = ('apiKey', 'oauth')
 _KO = ['apiKey', 'oauth']
 _EFFORT = ['low', 'medium', 'high', 'xhigh', 'max']
 _OFF_EFFORT = ['off', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -28,20 +27,19 @@ def _m(id_: str, name: str, auth=None, levels=None, max_out=None) -> dict:
 
 BUILTIN_MODELS: dict[str, list[dict]] = {
     'gemini': [
-        _m('gemini-4-hydrogen', 'Gemini 4 Hydrogen', _ALL),
-        _m('gemini-4-neon', 'Gemini 4 Neon', ['antigravity']),
-        _m('gemini-4-argon', 'Gemini 4 Argon', _ALL),
-        _m('gemini-4-carbon', 'Gemini 4 Carbon', _ALL),
-        _m('gemini-3.8-flash', 'Gemini 3.8 Flash', _ALL),
+        _m('gemini-4-hydrogen', 'Gemini 4 Hydrogen', _KO),
+        _m('gemini-4-argon', 'Gemini 4 Argon', _KO),
+        _m('gemini-4-carbon', 'Gemini 4 Carbon', _KO),
+        _m('gemini-3.8-flash', 'Gemini 3.8 Flash', _KO),
         _m('gemini-3.7-flash', 'Gemini 3.7 Flash', _KO),
         _m('gemini-3.6-flash', 'Gemini 3.6 Flash', _KO),
         _m('gemini-3.5-flash', 'Gemini 3.5 Flash', _KO),
-        _m('gemini-3-flash-preview', 'Gemini 3 Flash', _ALL),
+        _m('gemini-3-flash-preview', 'Gemini 3 Flash', _KO),
         _m('gemini-3.1-pro-preview', 'Gemini 3.1 Pro', _KO),
-        _m('gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite', _ALL),
-        _m('gemini-3.1-flash-lite', 'Gemini 3.1 Flash-lite', _ALL),
+        _m('gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite', _KO),
+        _m('gemini-3.1-flash-lite', 'Gemini 3.1 Flash-lite', _KO),
         _m('gemini-2.5-pro', 'Gemini 2.5 Pro', ['apiKey']),
-        _m('gemini-2.5-flash', 'Gemini 2.5 Flash', ['apiKey', 'antigravity']),
+        _m('gemini-2.5-flash', 'Gemini 2.5 Flash', ['apiKey']),
         _m('gemini-2.5-flash-lite', 'Gemini 2.5 Flash Lite', ['apiKey'], max_out=65536),
     ],
     'openai': [
@@ -68,8 +66,6 @@ BUILTIN_MODELS: dict[str, list[dict]] = {
         _m('gpt-4.1', 'GPT 4.1', ['apiKey']),
     ],
     'anthropic': [
-        _m('claude-opus-5-5', 'Claude Opus 5.5', ['antigravity'], ['low', 'medium', 'high'], 128000),
-        _m('claude-sonnet-5-5', 'Claude Sonnet 5.5', ['antigravity'], ['low', 'medium', 'high'], 128000),
         _m('claude-fable-5-2', 'Claude Fable 5.2', _KO, _EFFORT),
         _m('claude-haiku-5-5', 'Claude Haiku 5.5', _KO, _OFF_EFFORT),
         _m('claude-fable-5-1', 'Claude Fable 5.1', _KO, _EFFORT),
@@ -125,10 +121,6 @@ def provider_of(model_id: str) -> str | None:
 
 def get_models_for_auth_mode(provider: str, auth_mode: str) -> list[dict]:
     models = BUILTIN_MODELS.get(provider, [])
-    if auth_mode == 'antigravity':
-        if provider == 'gemini':
-            return [m for m in models if 'auth' not in m or 'antigravity' in m['auth']]
-        return [m for m in models if 'antigravity' in m.get('auth', [])]
     return [m for m in models if 'auth' not in m or auth_mode in m['auth']]
 
 
@@ -155,7 +147,6 @@ RETIRED_GEMINI_TEXT_MODELS = {
     'gemini-3.7-flash-tiered': 'gemini-3.7-flash',
     'gemini-3.6-flash-tiered': 'gemini-3.6-flash',
 }
-NOT_ON_ANTIGRAVITY_GEMINI_TEXT_MODEL = re.compile(r'^(?:gemini-3\.[567]-flash(?!-lite)|gemini-3\.1-pro|gemini-2\.5-pro)')
 REMOVED_GROK_TEXT_MODELS = frozenset({
     'grok-4.3', 'grok-latest', 'grok-4', 'grok-4-fast', 'grok-4.1-fast', 'grok-4-fast-non-reasoning',
     'grok-4-1-fast-non-reasoning', 'grok-4.20-multi-agent', 'grok-4.20-multi-agent-beta-0309',
@@ -178,8 +169,7 @@ def is_retired_claude_model(model_id: str) -> bool:
 
 def migrate_saved_text_model(provider: str, model_id: str, auth_mode: str | None = None) -> str:
     if provider == 'gemini':
-        model = RETIRED_GEMINI_TEXT_MODELS.get(model_id, model_id)
-        return 'gemini-3.8-flash' if auth_mode == 'antigravity' and NOT_ON_ANTIGRAVITY_GEMINI_TEXT_MODEL.match(model) else model
+        return RETIRED_GEMINI_TEXT_MODELS.get(model_id, model_id)
     if provider == 'xai' and model_id in REMOVED_GROK_TEXT_MODELS:
         return 'grok-4.7'
     if provider == 'xai' and model_id == 'grok-4.7-build-fast' and auth_mode != 'oauth':
@@ -193,23 +183,7 @@ def migrate_saved_text_model(provider: str, model_id: str, auth_mode: str | None
 
 # ---------------------------------------------------------------- reasoning levels and output limits
 
-def _antigravity_gemini_levels(model_id: str, auth_mode: str | None) -> list[str] | None:
-    if auth_mode != 'antigravity':
-        return None
-    model = str(model_id or '').strip().lower()
-    if model == 'gemini-3.1-pro-low':
-        return ['low']
-    if re.match(r'^gemini-4-(?:hydrogen|neon)(?:[.\-]|$)', model):
-        return ['low', 'medium', 'high', 'xhigh']
-    if model.startswith('gemini-3') or model.startswith('gemini-4'):
-        return ['low', 'medium', 'high']
-    return None
-
-
 def get_model_reasoning_levels(model_id: str, auth_mode: str | None = None) -> list[str]:
-    levels = _antigravity_gemini_levels(model_id, auth_mode)
-    if levels:
-        return levels
     configured = find_model(model_id)
     if configured and configured.get('reasoningLevels'):
         return list(configured['reasoningLevels'])
@@ -255,8 +229,6 @@ def get_default_reasoning_level(model_id: str, auth_mode: str | None, levels: li
         return 'medium'
     if re.match(r'^gpt-6\.2-(?:astra|sol)$', model) and 'medium' in levels:
         return 'medium'
-    if auth_mode == 'antigravity' and _antigravity_gemini_levels(model_id, auth_mode) and 'high' in levels:
-        return 'high'
     return 'off' if 'off' in levels else (levels[0] if levels else 'off')
 
 

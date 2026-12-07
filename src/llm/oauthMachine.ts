@@ -1,6 +1,6 @@
 /** The pure logic of the model connections (weboss hooks/useOAuthFlow.ts and the ModelConnectModal helpers), with no
  * React and no fetch, so node tests drive it with fake timers. useOAuthFlow.ts and ModelConnectModal.tsx wrap it. */
-import type {AuthMode,AntigravityStatus,ConnectProvider,LlmModel,LlmProvider,LlmSettings,OAuthProvider,OAuthStatus,ProviderStatus,XaiDeviceStartResponse} from './llmTypes';
+import type {AuthMode,ConnectProvider,LlmModel,LlmProvider,LlmSettings,OAuthProvider,OAuthStatus,ProviderStatus,XaiDeviceStartResponse} from './llmTypes';
 
 export type OAuthStep='idle'|'waiting'|'exchanging'|'success'|'error';
 export type DeviceInfo={userCode:string;verificationUri:string;verificationUriComplete:string;expiresInMs:number;intervalMs:number};
@@ -8,7 +8,7 @@ export type OAuthFlowState={
   step:OAuthStep;url:string;deviceInfo:DeviceInfo|null;provider:OAuthProvider|null;callbackInput:string;errorMsg:string;disconnecting:boolean;
 };
 export type StartAnswer={authUrl:string;state:string}|XaiDeviceStartResponse;
-export type PollAnswer={status:string;success?:boolean;error?:string;projectId?:string|null};
+export type PollAnswer={status:string;success?:boolean;error?:string};
 export type Timers={
   setInterval(run:()=>void,ms:number):unknown;clearInterval(id:unknown):void;setTimeout(run:()=>void,ms:number):unknown;
 };
@@ -22,8 +22,6 @@ export const TIMEOUT_MS=5*60*1000;
 export const SUCCESS_MS=3000;
 export const TIMEOUT_TEXT='OAuth timed out after 5 minutes. Please try again.';
 export const POPUP_FEATURES='width=600,height=700';
-export const ANTIGRAVITY_POPUP_NAME='antigravity_oauth';
-export const ANTIGRAVITY_POPUP_FEATURES='width=640,height=760,scrollbars=yes';
 
 const isDevice=(started:StartAnswer):started is XaiDeviceStartResponse=>'userCode' in started;
 /** The device flow polls at its own interval (never under 1.5 s), the others every 2 s. */
@@ -122,84 +120,15 @@ export class OAuthFlow{
   reset(){this.set({step:'idle',provider:null,errorMsg:'',callbackInput:'',deviceInfo:null});this.stopPolling();}
 }
 
-export type AntigravityState={loading:boolean;pollState:string|null;error:string;paste:string};
-export type AntigravityDeps={
-  start():Promise<{authUrl:string;state:string}>;
-  poll(state:string):Promise<PollAnswer>;
-  exchange(callbackInput:string):Promise<{projectId?:string|null}>;
-  disconnect():Promise<unknown>;
-  connected(projectId:string|null):Promise<unknown>|void;
-  disconnected():Promise<unknown>|void;
-  open(url:string,name:string,features:string):void;
-  timers:Timers;
-};
-
-/** The Antigravity connect flow (weboss ProviderConnectBody's own state): no timeout, only `completed` is acted on. */
-export class AntigravityFlow{
-  state:AntigravityState={loading:false,pollState:null,error:'',paste:''};
-  private listeners=new Set<(state:AntigravityState)=>void>();
-  private pollTimer:unknown=null;
-  constructor(private deps:AntigravityDeps){}
-  subscribe(listener:(state:AntigravityState)=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
-  private set(change:Partial<AntigravityState>){
-    this.state={...this.state,...change};
-    if('pollState' in change)this.watch();
-    for(const listener of this.listeners)listener(this.state);
-  }
-  setPaste(value:string){this.set({paste:value});}
-  private watch(){
-    if(this.pollTimer!==null){this.deps.timers.clearInterval(this.pollTimer);this.pollTimer=null;}
-    const state=this.state.pollState;
-    if(!state)return;
-    this.pollTimer=this.deps.timers.setInterval(async()=>{
-      try{
-        const result=await this.deps.poll(state);
-        if(result.status!=='completed'||this.state.pollState!==state)return;
-        this.set({pollState:null});
-        if(!result.success){this.set({error:result.error||'Connection failed.'});return;}
-        await this.deps.connected(result.projectId||null);
-        this.set({error:''});
-      }catch{/* keep polling */}
-    },POLL_MS);
-  }
-  async connect(){
-    this.set({error:'',loading:true});
-    try{
-      const data=await this.deps.start();
-      this.set({pollState:data.state,loading:false});
-      this.deps.open(data.authUrl,ANTIGRAVITY_POPUP_NAME,ANTIGRAVITY_POPUP_FEATURES);
-    }catch(error){this.set({loading:false,error:message(error)||'Failed to start.'});}
-  }
-  async submit(){
-    if(!this.state.paste.trim())return;
-    this.set({error:'',loading:true});
-    try{
-      const data=await this.deps.exchange(this.state.paste.trim());
-      this.set({pollState:null,loading:false,paste:''});
-      await this.deps.connected(data.projectId||null);
-    }catch(error){this.set({loading:false,error:message(error)||'Exchange failed.'});}
-  }
-  async disconnect(){
-    this.set({error:'',loading:true});
-    try{
-      await this.deps.disconnect();
-      this.set({loading:false,pollState:null,paste:''});
-      await this.deps.disconnected();
-    }catch(error){this.set({loading:false,error:message(error)||'Disconnect failed.'});}
-  }
-  dispose(){if(this.pollTimer!==null){this.deps.timers.clearInterval(this.pollTimer);this.pollTimer=null;}}
-}
-
 // ---------------------------------------------------------------- connection state (weboss isConnected, hasProviderOAuthToken)
 
-export const CONNECT_PROVIDERS:ConnectProvider[]=['gemini','openai','xai','antigravity','anthropic'];
+export const CONNECT_PROVIDERS:ConnectProvider[]=['gemini','openai','xai','anthropic'];
 export const LLM_PROVIDERS:LlmProvider[]=['gemini','openai','anthropic','xai','kimi'];
 export type Brand={label:string;letter:string;capability:string;oauthProvider?:OAuthProvider;device?:boolean;tokenPaste?:boolean};
 export const BRANDS:Record<ConnectProvider,Brand>={
   gemini:{label:'Gemini',letter:'G',capability:'LLM + Images',oauthProvider:'gemini'},
   openai:{label:'OpenAI',letter:'O',capability:'',oauthProvider:'openai'},
   xai:{label:'Grok',letter:'X',capability:'',oauthProvider:'xai',device:true},
-  antigravity:{label:'Antigravity',letter:'A',capability:'LLM'},
   anthropic:{label:'Claude',letter:'C',capability:'',oauthProvider:'anthropic',tokenPaste:true},
 };
 export const PROVIDER_LABEL:Record<LlmProvider,string>={gemini:'Gemini',openai:'OpenAI',anthropic:'Claude',xai:'Grok',kimi:'Kimi'};
@@ -209,36 +138,30 @@ export const KEY_PLACEHOLDER:Record<LlmProvider,string>={gemini:'AIza...',openai
 export function oauthUsable(status:ProviderStatus|undefined):boolean{
   return !!status&&status.connected&&status.usable!==false&&!status.reconnectRequired;
 }
-export function antigravityUsable(status:AntigravityStatus|undefined):boolean{
-  return !!status&&status.connected&&!status.reconnectRequired;
-}
-/** A "Use your subscription" card shows Connected: Antigravity by its own status, the others by a usable sign-in or an API key. */
+/** A "Use your subscription" card shows Connected by a usable sign-in or an API key. */
 export function isConnected(provider:ConnectProvider,status:OAuthStatus,keys:Partial<Record<LlmProvider,boolean>>):boolean{
-  if(provider==='antigravity')return antigravityUsable(status.antigravity);
   return oauthUsable(status[provider])||!!keys[provider];
 }
 /** One connection of one provider (weboss FloatingModelDock modeConnected). */
 export function modeConnected(provider:LlmProvider,mode:AuthMode,status:OAuthStatus,keys:Partial<Record<LlmProvider,boolean>>):boolean{
   if(mode==='apiKey')return !!keys[provider];
-  if(mode==='antigravity')return (provider==='gemini'||provider==='anthropic')&&antigravityUsable(status.antigravity);
   return provider!=='kimi'&&oauthUsable(status[provider]);
 }
 /** The engine tab's dot (weboss providerConnected): kimi needs a key; the others any of their connections. */
-export function providerConnected(provider:LlmProvider,mode:AuthMode,status:OAuthStatus,keys:Partial<Record<LlmProvider,boolean>>):boolean{
+export function providerConnected(provider:LlmProvider,_mode:AuthMode,status:OAuthStatus,keys:Partial<Record<LlmProvider,boolean>>):boolean{
   if(provider==='kimi')return !!keys.kimi;
-  if(modeConnected(provider,'oauth',status,keys)||keys[provider])return true;
-  return (provider==='gemini'||(provider==='anthropic'&&mode==='antigravity'))&&antigravityUsable(status.antigravity);
+  return modeConnected(provider,'oauth',status,keys)||!!keys[provider];
 }
 /** The connections a provider offers, in the picker's order. */
 export function authModesOf(provider:LlmProvider):AuthMode[]{
   if(provider==='kimi')return ['apiKey'];
-  return provider==='gemini'||provider==='anthropic'?['oauth','antigravity','apiKey']:['oauth','apiKey'];
+  return ['oauth','apiKey'];
 }
 const OAUTH_CHIP:Record<LlmProvider,string>={gemini:'Google',openai:'Codex',xai:'xAI',anthropic:'Claude',kimi:'Kimi'};
 export function chipLabel(provider:LlmProvider,mode:AuthMode):string{
-  return mode==='apiKey'?'API Key':mode==='antigravity'?'Antigravity':OAUTH_CHIP[provider];
+  return mode==='apiKey'?'API Key':OAUTH_CHIP[provider];
 }
-const MODE_LABEL:Record<AuthMode,string>={oauth:'OAuth',apiKey:'API Key',antigravity:'Antigravity'};
+const MODE_LABEL:Record<AuthMode,string>={oauth:'OAuth',apiKey:'API Key'};
 /** The top-bar label of weboss LLMModelDropdown: "<connection> | <model name>". */
 export function selectionLabel(mode:AuthMode,modelName:string):string{return `${MODE_LABEL[mode]} | ${modelName}`;}
 

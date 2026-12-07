@@ -28,18 +28,6 @@ class WindowTests(LlmTestCase):
         sent = self.wire.form(self.wire.requests[0])
         self.assertEqual((sent['grant_type'], sent['refresh_token']), ('refresh_token', 'openai-refresh'))
 
-    def test_antigravity_keeps_the_full_lifetime_and_rediscovers_the_pool(self):
-        self.save_token('antigravityImage', expiresAt=self.now[0] + 1000, projectId='old', projectsPool=['old'])
-        self.wire.on('POST', GOOGLE_TOKEN, httpx.Response(200, json={'access_token': 'ag2', 'expires_in': 3600}))
-        self.wire.on('GET', 'cloudresourcemanager', httpx.Response(200, json={'projects': [
-            {'projectId': 'p2', 'lifecycleState': 'ACTIVE'}, {'projectId': 'p3', 'lifecycleState': 'ACTIVE'},
-            {'projectId': 'gone', 'lifecycleState': 'DELETE_REQUESTED'}]}))
-        self.wire.on('POST', 'loadCodeAssist', httpx.Response(200, json={'cloudaicompanionProject': 'p3'}))
-        fresh = refresh.refresh_antigravity_if_needed()
-        self.assertEqual((fresh['accessToken'], fresh['projectId'], fresh['projectsPool'], fresh['expiresAt']),
-                         ('ag2', 'p3', ['p3', 'p2'], self.now[0] + 3_600_000))
-        self.assertEqual(token_store.get_token('antigravityImage')['projectsPool'], ['p3', 'p2'])
-
     def test_xai_and_gemini_records(self):
         self.save_token('xai', expiresAt=self.now[0], accountId='a1', reconnectRequired=False)
         self.wire.on('GET', 'openid-configuration', httpx.Response(200, json={'token_endpoint': 'https://auth.x.ai/token2'}))
@@ -153,31 +141,25 @@ class FailureTests(LlmTestCase):
         self.assertEqual(str(caught.exception), 'anthropic token endpoint did not answer: no route')
         self.assertFalse(token_store.get_token('anthropic').get('reconnectRequired'))
 
-    def test_antigravity_dead_and_other_failures(self):
-        self.save_token('antigravityImage', expiresAt=self.now[0], projectId='p')
-        self.wire.on('POST', GOOGLE_TOKEN, httpx.Response(400, json={'error': 'invalid_request', 'error_description': 'Bad thing'}),
-                     httpx.Response(400, text='{"error":"invalid_grant"}'))
-        with self.assertRaises(OAuthError) as caught:
-            refresh.refresh_antigravity_if_needed()
-        self.assertEqual(str(caught.exception), 'Antigravity refresh failed (400) invalid_request: Bad thing')
-        with self.assertRaises(OAuthError) as caught:
-            refresh.refresh_antigravity_if_needed()
-        self.assertEqual(str(caught.exception), 'Your Antigravity connection expired. Reconnect it in Settings and try again.')
-        self.assertEqual(refresh.antigravity_status(), {'connected': False, 'reconnectRequired': True, 'source': 'none'})
-
-
 class StatusTests(LlmTestCase):
     def test_status_shape(self):
         self.save_token('xai', accountId='a', accountEmail='e@x')
         self.save_token('gemini', geminiProjectId='gp')
         status = refresh.build_oauth_status()
-        self.assertEqual(set(status), {'antigravity', 'openai', 'anthropic', 'gemini', 'xai'})
+        self.assertEqual(set(status), {'openai', 'anthropic', 'gemini', 'xai'})
         self.assertEqual(status['openai'], {'connected': False, 'usable': False, 'expired': False, 'expiresAt': None,
                                             'hasRefreshToken': False, 'reconnectRequired': False, 'lastValidationError': None,
                                             'authMode': 'apikey'})
         self.assertEqual((status['xai']['connected'], status['xai']['accountEmail'], status['xai']['authMode']), (True, 'e@x', 'oauth'))
         self.assertEqual(status['gemini']['geminiProjectId'], 'gp')
-        self.assertEqual(refresh.antigravity_status(), {'connected': False, 'source': 'none'})
+
+    def test_a_record_of_a_retired_connection_is_ignored_and_dropped(self):
+        self.save_token('gemini')
+        token_store.write_tokens({**token_store.read_tokens(), 'oldConnection': {'accessToken': 'old'}})
+        self.assertEqual(set(refresh.build_oauth_status()), {'openai', 'anthropic', 'gemini', 'xai'})
+        self.assertNotIn('oldConnection', token_store.read_tokens())
+        self.save_token('openai')
+        self.assertNotIn('oldConnection', token_store._read('oauth_tokens.dpapi'))
 
     def test_export_masks_every_token(self):
         self.save_token('xai', idToken='id')

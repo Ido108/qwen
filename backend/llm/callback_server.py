@@ -1,7 +1,7 @@
 """The 127.0.0.1:1455/auth/callback listener, bound only while a sign-in waits (design 7.4, deviation 6).
 
 weboss binds 1455 at app start. weboss, lip-reader and Qwen all want 1455 on this PC, so a permanent bind by one app
-blocks the others: Qwen binds when a PKCE or Antigravity flow starts and closes 60 s after the last pending flow ended.
+blocks the others: Qwen binds when a PKCE flow starts and closes 60 s after the last pending flow ended.
 QWEN_OAUTH_CALLBACK=0 never binds (isolated test copies)."""
 from __future__ import annotations
 import logging

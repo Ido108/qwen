@@ -4,7 +4,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import type {Api} from '../ModelSettings';
 import type {LlmModel,LlmSettings,OAuthProvider,OAuthStatus} from './llmTypes';
 import * as auth from './authService';
-import {AntigravityFlow,OAuthFlow,browserTimers,oauthUsable,selectionConnected,selectionLabel} from './oauthMachine';
+import {OAuthFlow,browserTimers,oauthUsable,selectionConnected,selectionLabel} from './oauthMachine';
 
 const open=(url:string,name:string,features:string)=>{window.open(url,name,features);};
 
@@ -32,23 +32,6 @@ export function useOAuthFlow(api:Api,changed:()=>void){
     disconnect:(provider:OAuthProvider)=>flow.disconnect(provider),
     resetOAuth:()=>flow.reset(),
   };
-}
-
-export function useAntigravityFlow(api:Api,changed:()=>void){
-  const changedRef=useRef(changed);
-  changedRef.current=changed;
-  const [flow]=useState(()=>new AntigravityFlow({
-    start:()=>auth.startAntigravityOAuth(api),
-    poll:state=>auth.pollAntigravityOAuth(api,state),
-    exchange:input=>auth.exchangeAntigravityOAuth(api,input),
-    disconnect:()=>auth.disconnectAntigravityOAuth(api),
-    connected:()=>changedRef.current(),
-    disconnected:()=>changedRef.current(),
-    open,timers:browserTimers,
-  }));
-  const [state,setState]=useState(flow.state);
-  useEffect(()=>{const stop=flow.subscribe(setState);return()=>{stop();flow.dispose();};},[flow]);
-  return {...state,setPaste:(value:string)=>flow.setPaste(value),connect:()=>flow.connect(),submit:()=>flow.submit(),disconnect:()=>flow.disconnect()};
 }
 
 export const STATUS_EVERY_MS=60_000;

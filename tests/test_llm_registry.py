@@ -22,9 +22,9 @@ class SnapshotTests(unittest.TestCase):
     def test_ids_are_unique_and_rows_complete(self):
         ids = [m['id'] for models in registry.BUILTIN_MODELS.values() for m in models]
         self.assertEqual(len(ids), len(set(ids)))
-        rows = registry.models_for('anthropic', 'antigravity')
-        self.assertEqual(rows[0], {'id': 'claude-opus-5-5', 'name': 'Claude Opus 5.5', 'reasoningLevels': ['low', 'medium', 'high'],
-                                   'defaultReasoning': 'low', 'maxOutputTokens': 128000})
+        rows = registry.models_for('anthropic', 'oauth')
+        self.assertEqual(rows[0], {'id': 'claude-fable-5-2', 'name': 'Claude Fable 5.2', 'reasoningLevels': ['low', 'medium', 'high', 'xhigh', 'max'],
+                                   'defaultReasoning': 'low', 'maxOutputTokens': 65536})
 
 
 class FilterTests(unittest.TestCase):
@@ -32,16 +32,12 @@ class FilterTests(unittest.TestCase):
         return [m['id'] for m in registry.get_models_for_auth_mode(provider, auth_mode)]
 
     def test_per_auth_filters(self):
-        self.assertIn('gemini-4-neon', self.ids('gemini', 'antigravity'))
-        self.assertNotIn('gemini-4-neon', self.ids('gemini', 'oauth'))
-        self.assertNotIn('gemini-2.5-pro', self.ids('gemini', 'antigravity'))
-        self.assertEqual(self.ids('anthropic', 'antigravity'), ['claude-opus-5-5', 'claude-sonnet-5-5'])
+        self.assertNotIn('gemini-2.5-pro', self.ids('gemini', 'oauth'))
         self.assertNotIn('claude-opus-5', self.ids('anthropic', 'oauth'))
         self.assertIn('claude-haiku-5-5', self.ids('anthropic', 'oauth'))
         self.assertIn('grok-4.7-build-fast', self.ids('xai', 'oauth'))
         self.assertNotIn('grok-4.7-build-fast', self.ids('xai', 'apiKey'))
         self.assertNotIn('gpt-5.5', self.ids('openai', 'oauth'))
-        self.assertEqual(self.ids('openai', 'antigravity'), [])
 
     def test_defaults_and_auto_pick(self):
         self.assertEqual((registry.DEFAULT_PROVIDER, registry.DEFAULT_MODEL), ('gemini', 'gemini-3.8-flash'))
@@ -49,8 +45,8 @@ class FilterTests(unittest.TestCase):
         self.assertEqual(registry.DEFAULT_MODEL_PARAMS, {'maxOutputTokens': 16384, 'reasoning': 'off', 'temperature': 0.2})
         pick = lambda p, a, r=None: registry.pick_auto_selected_model_id(p, registry.get_models_for_auth_mode(p, a), r)  # noqa: E731
         self.assertEqual([pick('gemini', 'oauth'), pick('openai', 'oauth'), pick('anthropic', 'oauth'), pick('anthropic', 'apiKey'),
-                          pick('anthropic', 'antigravity'), pick('xai', 'apiKey'), pick('kimi', 'apiKey')],
-                         ['gemini-3.8-flash', 'gpt-6.2-astra', 'claude-fable-5-2', 'claude-fable-5-2', 'claude-opus-5-5', 'grok-4.7', 'kimi-k2.5'])
+                          pick('xai', 'apiKey'), pick('kimi', 'apiKey')],
+                         ['gemini-3.8-flash', 'gpt-6.2-astra', 'claude-fable-5-2', 'claude-fable-5-2', 'grok-4.7', 'kimi-k2.5'])
         self.assertEqual(pick('openai', 'oauth', 'gpt-6-luna'), 'gpt-6-luna')
         self.assertEqual(pick('openai', 'oauth', 'gpt-5.5'), 'gpt-6.2-astra')
         self.assertEqual(registry.remembered_text_model({'openai:apiKey': 'gpt-5.5', 'openai': 'gpt-6-sol'}, 'openai', 'apiKey'), 'gpt-5.5')
@@ -60,7 +56,6 @@ class ReasoningTests(unittest.TestCase):
     def test_levels_and_defaults(self):
         cases = {('gemini-3.8-flash', 'oauth'): (['low', 'medium', 'high'], 'medium'),
                  ('gemini-4-hydrogen', 'oauth'): (['low', 'medium', 'high', 'xhigh'], 'medium'),
-                 ('gemini-3-flash-preview', 'antigravity'): (['low', 'medium', 'high'], 'high'),
                  ('gemini-2.5-flash', 'apiKey'): (['off', 'low', 'medium', 'high', 'max'], 'off'),
                  ('gpt-6.2-astra', 'oauth'): (['low', 'medium', 'high', 'xhigh', 'max'], 'medium'),
                  ('gpt-6-luna', 'oauth'): (['off', 'low', 'medium', 'high', 'xhigh', 'max'], 'off'),
@@ -104,8 +99,6 @@ class RetirementTests(unittest.TestCase):
     def test_saved_models_move_to_their_replacements(self):
         migrate = registry.migrate_saved_text_model
         self.assertEqual(migrate('gemini', 'gemini-3-pro-preview', 'oauth'), 'gemini-3.1-pro-preview')
-        self.assertEqual(migrate('gemini', 'gemini-3.7-flash', 'antigravity'), 'gemini-3.8-flash')
-        self.assertEqual(migrate('gemini', 'gemini-3.5-flash-lite', 'antigravity'), 'gemini-3.5-flash-lite')
         self.assertEqual(migrate('xai', 'grok-4-fast', 'apiKey'), 'grok-4.7')
         self.assertEqual(migrate('xai', 'grok-4.7-build-fast', 'apiKey'), 'grok-4.7')
         self.assertEqual(migrate('xai', 'grok-4.7-build-fast', 'oauth'), 'grok-4.7-build-fast')

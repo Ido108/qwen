@@ -30,17 +30,6 @@
     "gemini-3.1-pro-preview",
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite"
-   ],
-   "antigravity": [
-    "gemini-4-hydrogen",
-    "gemini-4-neon",
-    "gemini-4-argon",
-    "gemini-4-carbon",
-    "gemini-3.8-flash",
-    "gemini-3-flash-preview",
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-2.5-flash"
    ]
   },
   "openai": {
@@ -77,8 +66,7 @@
     "gpt-5.6-sol",
     "gpt-5.6-terra",
     "gpt-5.6-luna"
-   ],
-   "antigravity": []
+   ]
   },
   "anthropic": {
    "apiKey": [
@@ -104,10 +92,6 @@
     "claude-sonnet-4-6",
     "claude-sonnet-4-5-20250929",
     "claude-haiku-4-5-20251001"
-   ],
-   "antigravity": [
-    "claude-opus-5-5",
-    "claude-sonnet-5-5"
    ]
   },
   "xai": {
@@ -129,8 +113,7 @@
     "grok-4.6",
     "grok-4.5",
     "grok-4.3-latest"
-   ],
-   "antigravity": []
+   ]
   },
   "kimi": {
    "apiKey": [
@@ -140,8 +123,7 @@
    "oauth": [
     "kimi-k2.5",
     "kimi-k2.5-preview"
-   ],
-   "antigravity": []
+   ]
   }
  }
 }

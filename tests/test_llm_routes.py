@@ -1,6 +1,7 @@
 """Every /api/oauth/* and /api/llm/* route through the app (paths and JSON shapes of weboss_llm.md 4, design 7.4)."""
 from __future__ import annotations
 import tests.test_llm_support  # noqa: F401 - sets the scratch data folder before the first backend import
+import json
 import os
 from unittest.mock import patch
 import httpx
@@ -84,7 +85,7 @@ class StatusAndExportTests(RouteTestCase):
         self.save_token('xai', accountId='acc', accountEmail='a@b.c')
         for path in ('/api/oauth/status', '/api/oauth-status'):
             status = self.get(path).json()
-            self.assertEqual(set(status), {'antigravity', 'openai', 'anthropic', 'gemini', 'xai'})
+            self.assertEqual(set(status), {'openai', 'anthropic', 'gemini', 'xai'})
             self.assertEqual(set(status['openai']), STATUS_FIELDS)
             self.assertEqual(set(status['gemini']), STATUS_FIELDS | {'geminiProjectId'})
             self.assertEqual(set(status['xai']), STATUS_FIELDS | {'accountId', 'accountEmail'})
@@ -152,29 +153,6 @@ class XaiRouteTests(RouteTestCase):
         self.assertError(self.post('/api/oauth/xai/device/start'), 400, 'xAI device start failed 503: down')
 
 
-class AntigravityRouteTests(RouteTestCase):
-    def test_start_poll_exchange_status_refresh_disconnect(self):
-        self.assertEqual(self.get('/api/oauth/antigravity/status').json(), {'connected': False, 'source': 'none'})
-        started = self.post('/api/oauth/antigravity/start').json()
-        self.assertEqual(set(started), {'authUrl', 'state'})
-        self.assertEqual(self.get(f'/api/oauth/antigravity/poll/{started["state"]}').json(), {'status': 'pending'})
-        self.assertError(self.post('/api/oauth/antigravity/exchange', {'callbackInput': ''}), 400, 'callbackInput is required')
-        self.assertError(self.post('/api/oauth/antigravity/exchange', {'callbackInput': 'http://localhost:1455/auth/callback?code=c&state=other'}), 400,
-                         'OAuth flow expired or not found. Start connection again.')
-        self.wire.on('POST', 'oauth2.googleapis.com/token', httpx.Response(200, json={'access_token': 'ya', 'refresh_token': 'yr', 'expires_in': 3600}))
-        self.wire.on('POST', 'loadCodeAssist', httpx.Response(200, json={'cloudaicompanionProject': 'ag-1'}))
-        answer = self.post('/api/oauth/antigravity/exchange', {'callbackInput': f'http://localhost:1455/auth/callback?code=c&state={started["state"]}'})
-        self.assertEqual(answer.status_code, 200, answer.text)
-        self.assertEqual(set(answer.json()), {'success', 'projectId', 'expiresAt'})
-        self.assertEqual(self.get(f'/api/oauth/antigravity/poll/{started["state"]}').json()['status'], 'completed')
-        status = self.get('/api/oauth/antigravity/status').json()
-        self.assertEqual((status['connected'], status['source'], status['refreshable']), (True, 'browser', True))
-        self.assertEqual(set(self.post('/api/oauth/antigravity/refresh').json()), {'success', 'projectId', 'expiresAt'})
-        self.assertEqual(self.post('/api/oauth/antigravity/disconnect').json(), {'success': True})
-        self.assertEqual(self.get('/api/oauth/antigravity/status').json()['connected'], False)
-        self.assertEqual(flows.pending_antigravity_flows, {})
-
-
 class LlmSettingsRouteTests(RouteTestCase):
     def test_settings_defaults_save_and_keys(self):
         saved = self.get('/api/llm/settings').json()
@@ -192,11 +170,20 @@ class LlmSettingsRouteTests(RouteTestCase):
         self.assertNotIn('sk-abc', str(self.get('/api/llm/settings').json()))
         self.assertFalse(self.put('/api/llm/keys', {'provider': 'openai', 'key': ''}).json()['keys']['openai'])
 
+    def test_a_saved_antigravity_mode_moves_to_the_provider_sign_in_or_key(self):
+        from backend.llm import settings
+        settings._path().parent.mkdir(parents=True, exist_ok=True)
+        settings._path().write_text(json.dumps({'provider': 'anthropic', 'model': 'claude-opus-5-5',
+                                                'authModes': {'gemini': 'antigravity', 'anthropic': 'antigravity'}}), encoding='utf-8')
+        saved = self.get('/api/llm/settings').json()
+        self.assertEqual((saved['authModes']['gemini'], saved['authModes']['anthropic']), ('oauth', 'apiKey'))
+        self.assertEqual((saved['provider'], saved['model']), ('anthropic', 'claude-fable-5-2'))
+
     def test_models(self):
-        rows = self.get('/api/llm/models?provider=anthropic&authMode=antigravity').json()
-        self.assertEqual([r['id'] for r in rows], ['claude-opus-5-5', 'claude-sonnet-5-5'])
+        rows = self.get('/api/llm/models?provider=anthropic&authMode=apiKey').json()
+        self.assertEqual([r['id'] for r in rows][:2], ['claude-fable-5-2', 'claude-haiku-5-5'])
         self.assertEqual(set(rows[0]), {'id', 'name', 'reasoningLevels', 'defaultReasoning', 'maxOutputTokens'})
-        self.assertEqual(rows[0]['maxOutputTokens'], 128000)
+        self.assertEqual(next(r for r in rows if r['id'] == 'claude-opus-5')['maxOutputTokens'], 128000)
         self.assertIn('gemini-3.8-flash', [r['id'] for r in self.get('/api/llm/models?provider=gemini&authMode=oauth').json()])
         self.assertError(self.get('/api/llm/models?provider=nope&authMode=oauth'), 400, 'Unknown provider nope')
 
@@ -215,9 +202,8 @@ class LlmSettingsRouteTests(RouteTestCase):
 
     def test_no_route_ever_answers_a_raw_token(self):
         self.save_token('openai', openAiAccountId='acct')
-        self.save_token('antigravityImage', projectId='ag', projectsPool=['ag'])
         token_store.save_key('gemini', 'AIzaSy-secret')
-        for path in ('/api/oauth/status', '/api/oauth/export', '/api/oauth/antigravity/status', '/api/oauth/xai/status', '/api/llm/settings'):
+        for path in ('/api/oauth/status', '/api/oauth/export', '/api/oauth/xai/status', '/api/llm/settings'):
             text = self.get(path).text
-            for secret in ('openai-access', 'openai-refresh', 'antigravityImage-access', 'antigravityImage-refresh', 'AIzaSy-secret'):
+            for secret in ('openai-access', 'openai-refresh', 'AIzaSy-secret'):
                 self.assertNotIn(secret, text, path)

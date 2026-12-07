@@ -6,7 +6,7 @@ import unittest
 import httpx
 from backend.llm import config, token_store
 from backend.llm.api import Attachment, LlmError, TextRequest, call_text_model
-from backend.llm.providers import anthropic, antigravity, chat, codex, gemini, xai
+from backend.llm.providers import anthropic, chat, codex, gemini, xai
 from backend.llm.providers.common import JSON_INSTRUCTION, Call
 from backend.llm import sse
 from tests.test_llm_support import LlmTestCase, gemini_sse, jwt, sse as sse_answer
@@ -14,7 +14,6 @@ from tests.test_llm_support import LlmTestCase, gemini_sse, jwt, sse as sse_answ
 PNG = Attachment('image', 'image/png', b'\x89PNG-bytes', 'frame.png')
 WAV = Attachment('audio', 'audio/wav', b'RIFF-bytes', 'song.wav')
 CCA = 'cloudcode-pa.googleapis.com/v1internal:streamGenerateContent'
-AG_STREAM = 'v1internal:streamGenerateContent?alt=sse'
 
 
 def call(provider, model, auth_mode, **extra) -> Call:
@@ -93,73 +92,6 @@ class GeminiTests(LlmTestCase):
         self.assertEqual(dict(request.url.params), {'alt': 'sse', 'key': 'AIza-test'})
         self.assertEqual(self.wire.json(request)['contents'][0]['parts'][0], {'inlineData': {'mimeType': 'audio/wav', 'data': 'UklGRi1ieXRlcw=='}})
         self.assertEqual(result.text, 'heard')
-
-
-class AntigravityTests(LlmTestCase):
-    def setUp(self):
-        super().setUp()
-        self.save_token('antigravityImage', projectId='p1', projectsPool=['p1'])
-        self.wire.on('POST', 'fetchAvailableModels', httpx.Response(404, text='none'))
-
-    def test_endpoint_loop_and_headers(self):
-        self.wire.on('POST', 'daily-cloudcode-pa.googleapis.com/' + AG_STREAM, httpx.Response(503, text='busy'))
-        self.wire.on('POST', 'sandbox.googleapis.com/' + AG_STREAM, httpx.Response(404, text='missing'))
-        self.wire.on('POST', 'https://cloudcode-pa.googleapis.com/' + AG_STREAM, gemini_sse('done', wrap=True))
-        result = antigravity.call_gemini(call('gemini', 'gemini-3.8-flash', 'antigravity'))
-        self.assertEqual((result.text, result.wire_model), ('done', 'gemini-3.8-flash-medium'))
-        hosts = [r.url.host for r in self.wire.sent(AG_STREAM)]
-        self.assertEqual(hosts, ['daily-cloudcode-pa.googleapis.com', 'daily-cloudcode-pa.sandbox.googleapis.com', 'cloudcode-pa.googleapis.com'])
-        request = self.wire.sent(AG_STREAM)[-1]
-        self.assertEqual(request.headers['user-agent'], config.ANTIGRAVITY_TEXT_USER_AGENT)
-        self.assertEqual(request.headers['client-metadata'], config.ANTIGRAVITY_TEXT_CLIENT_METADATA)
-        body = self.wire.json(request)
-        self.assertEqual((body['project'], body['model'], body['userAgent'], body['requestType']), ('p1', 'gemini-3.8-flash-medium', 'antigravity', 'agent'))
-        self.assertTrue(body['requestId'].startswith('agent/'))
-        self.assertEqual(body['request']['labels']['used_claude'], 'false')
-
-    def test_wire_fallback_after_a_rejected_wire(self):
-        def by_wire(request):
-            wire = json.loads(request.content)['model']
-            return httpx.Response(400, text='bad wire') if wire == 'gemini-3.8-flash-medium' else gemini_sse(f'from {wire}')
-
-        self.wire.on('POST', AG_STREAM, by_wire)
-        result = antigravity.call_gemini(call('gemini', 'gemini-3.8-flash', 'antigravity'))
-        self.assertEqual((result.text, result.wire_model), ('from gemini-3.8-flash-tiered', 'gemini-3.8-flash-tiered'))
-
-    def test_401_refreshes_once_and_rediscovers_projects(self):
-        self.wire.on('POST', AG_STREAM, httpx.Response(401, text='expired'), gemini_sse('ok'))
-        self.wire.on('POST', 'oauth2.googleapis.com/token', httpx.Response(200, json={'access_token': 'ag-new', 'expires_in': 3600}))
-        self.wire.on('GET', 'cloudresourcemanager', httpx.Response(200, json={'projects': []}))
-        self.wire.on('POST', 'loadCodeAssist', httpx.Response(200, json={'cloudaicompanionProject': 'p1'}))
-        self.assertEqual(antigravity.call_gemini(call('gemini', 'gemini-3.8-flash', 'antigravity')).text, 'ok')
-        self.assertEqual([r.headers['authorization'] for r in self.wire.sent(AG_STREAM)], ['Bearer antigravityImage-access', 'Bearer ag-new'])
-
-    def test_claude_falls_back_to_gemini_flash_on_the_same_account(self):
-        def by_wire(request):
-            wire = json.loads(request.content)['model']
-            return httpx.Response(500, text='{"error":{"message":"overloaded"}}') if wire.startswith('claude') else gemini_sse('{"a":1}')
-
-        self.wire.on('POST', AG_STREAM, by_wire)
-        result = antigravity.call_claude(call('anthropic', 'claude-opus-5-5', 'antigravity', reasoning='high'))
-        self.assertEqual((result.text, result.provider, result.wire_model), ('{"a":1}', 'gemini', 'gemini-3.8-flash-medium'))
-        self.assertEqual(result.fallback, {'sourceModel': 'claude-opus-5-5', 'targetModel': 'gemini-3.8-flash', 'reason': 'provider_error'})
-        wires = [json.loads(r.content)['model'] for r in self.wire.sent(AG_STREAM)]
-        self.assertIn('claude-opus-5-5-high', wires)
-        claude_body = json.loads(self.wire.sent(AG_STREAM)[0].content)
-        self.assertTrue(claude_body['request']['systemInstruction']['parts'][0]['text'].endswith(JSON_INSTRUCTION))
-        fallback_body = json.loads(self.wire.sent(AG_STREAM)[-1].content)
-        self.assertEqual(fallback_body['request']['generationConfig']['responseMimeType'], 'application/json')
-
-    def test_claude_quota_pauses_claude_for_the_project(self):
-        def by_wire(request):
-            wire = json.loads(request.content)['model']
-            return httpx.Response(429, text='{"error":{"message":"quota exhausted. Resets in 2h"}}') if wire.startswith('claude') else gemini_sse('x')
-
-        self.wire.on('POST', AG_STREAM, by_wire)
-        self.assertEqual(antigravity.call_claude(call('anthropic', 'claude-sonnet-5-5', 'antigravity')).fallback['reason'], 'quota')
-        before = len(self.wire.requests)
-        antigravity.call_claude(call('anthropic', 'claude-sonnet-5-5', 'antigravity'))
-        self.assertFalse(any(json.loads(r.content).get('model', '').startswith('claude') for r in self.wire.requests[before:]))
 
 
 class CodexTests(LlmTestCase):

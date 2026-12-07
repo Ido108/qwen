@@ -1,4 +1,4 @@
-"""PKCE, Antigravity and xAI device sign-in flows (weboss_llm.md 4, design 7.4)."""
+"""PKCE and xAI device sign-in flows (weboss_llm.md 4, design 7.4)."""
 from __future__ import annotations
 import tests.test_llm_support  # noqa: F401 - sets the scratch data folder before the first backend import
 import base64
@@ -39,9 +39,6 @@ class PkceShapeTests(LlmTestCase):
             params = dict(parse_qsl(urlparse(started['authUrl']).query))
             self.assertEqual((params['state'], params['code_challenge_method'], params['response_type']), (started['state'], 'S256', 'code'))
         self.assertEqual(dict(parse_qsl(urlparse(flows.oauth_start('openai')['authUrl']).query))['originator'], 'moise')
-        antigravity = flows.antigravity_start()
-        self.assertEqual(query_keys(antigravity['authUrl']), base + ['access_type', 'prompt'])
-        self.assertIn(antigravity['state'], flows.pending_antigravity_flows)
 
     def test_start_errors(self):
         with self.assertRaises(OAuthError) as caught:
@@ -153,13 +150,11 @@ class PollAndCallbackTests(LlmTestCase):
                                                                                  'token_endpoint': 'https://auth.x.ai/token'}))
         self.wire.on('POST', 'auth.x.ai/device', httpx.Response(200, json={'device_code': 'd', 'user_code': 'U', 'expires_in': 3600}))
         pkce = flows.oauth_start('openai')['state']
-        anti = flows.antigravity_start()['state']
         device = flows.xai_device_start()['state']
         for minutes, present in ((5, True), (10, True), (15, False)):
             self.now[0] = 1_800_000_000_000 + minutes * 60_000
             flows.tick()
-            self.assertEqual((pkce in flows.pending_oauth_flows, anti in flows.pending_antigravity_flows,
-                              device in flows.pending_xai_device_flows), (present,) * 3, minutes)
+            self.assertEqual((pkce in flows.pending_oauth_flows, device in flows.pending_xai_device_flows), (present,) * 2, minutes)
 
     def test_disconnect_drops_that_providers_flows(self):
         openai = flows.oauth_start('openai')['state']
@@ -168,33 +163,6 @@ class PollAndCallbackTests(LlmTestCase):
         self.assertEqual(flows.oauth_disconnect('openai'), {'success': True})
         self.assertIsNone(token_store.get_token('openai'))
         self.assertEqual((openai in flows.pending_oauth_flows, gemini in flows.pending_oauth_flows), (False, True))
-        flows.antigravity_start()
-        self.assertEqual(flows.antigravity_disconnect(), {'success': True})
-        self.assertEqual(flows.pending_antigravity_flows, {})
-
-
-class AntigravityFlowTests(LlmTestCase):
-    def test_paste_exchange_errors_and_success(self):
-        def failure(value):
-            with self.assertRaises(OAuthError) as caught:
-                flows.antigravity_exchange(value)
-            return str(caught.exception), caught.exception.status
-
-        self.assertEqual(failure(''), ('callbackInput is required', 400))
-        self.assertEqual(failure('just-a-code'), ('Could not parse callback URL. Paste full URL with code and state.', 400))
-        self.assertEqual(failure('http://localhost:1455/auth/callback?code=c&state=nope'),
-                         ('OAuth flow expired or not found. Start connection again.', 400))
-        state = flows.antigravity_start()['state']
-        self.wire.on('POST', GOOGLE_TOKEN, httpx.Response(200, json={'access_token': 'ag', 'expires_in': 3600}))
-        self.assertEqual(failure(f'http://localhost:1455/auth/callback?code=c&state={state}')[1], 500)
-        self.wire.routes.clear()
-        self.wire.on('POST', GOOGLE_TOKEN, httpx.Response(200, json={'access_token': 'ag', 'refresh_token': 'agr', 'expires_in': 3600}))
-        self.wire.on('GET', 'cloudresourcemanager', httpx.Response(200, json={'projects': [{'projectId': 'p2', 'lifecycleState': 'ACTIVE'}]}))
-        self.wire.on('POST', 'loadCodeAssist', httpx.Response(200, json={'cloudaicompanionProject': {'id': 'p1'}}))
-        answer = flows.antigravity_exchange(f'http://localhost:1455/auth/callback?code=c&state={state}')
-        self.assertEqual(answer, {'success': True, 'projectId': 'p1', 'expiresAt': self.now[0] + 3_600_000})
-        self.assertEqual(token_store.get_token('antigravityImage')['projectsPool'], ['p1', 'p2'])
-        self.assertEqual(flows.antigravity_poll(state), {'status': 'completed', 'success': True, 'error': None, 'projectId': 'p1'})
 
 
 class XaiDeviceTests(LlmTestCase):

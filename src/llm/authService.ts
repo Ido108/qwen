@@ -1,8 +1,8 @@
-/** The /api/oauth/* and /api/llm/* calls (weboss services/authService.ts and antigravityImageAuthService.ts), through the
+/** The /api/oauth/* and /api/llm/* calls (weboss services/authService.ts), through the
  * app's api helper (session token, the Moise relay, offline handling). The helper throws the server's error text. */
 import type {Api} from '../ModelSettings';
 import type {
-  AntigravityExchangeResponse,AntigravityStatus,AuthMode,LlmModel,LlmProvider,LlmSettings,LlmTestBody,LlmTestResponse,
+  AuthMode,LlmModel,LlmProvider,LlmSettings,LlmTestBody,LlmTestResponse,
   OAuthPollResponse,OAuthProvider,OAuthStartResponse,OAuthStatus,XaiDevicePollResponse,XaiDeviceStartResponse,
 } from './llmTypes';
 
@@ -24,14 +24,6 @@ export function oauthDisconnect(api:Api,provider:OAuthProvider){
 export function oauthRefresh(api:Api,provider:OAuthProvider){
   return provider==='xai'?api('/api/oauth/xai/refresh',json('POST',{})):api('/api/oauth/refresh',json('POST',{provider}));
 }
-
-export const getAntigravityStatus=(api:Api):Promise<AntigravityStatus>=>api('/api/oauth/antigravity/status');
-export const startAntigravityOAuth=(api:Api):Promise<OAuthStartResponse>=>api('/api/oauth/antigravity/start',{method:'POST'});
-export const pollAntigravityOAuth=(api:Api,state:string):Promise<OAuthPollResponse>=>api(`/api/oauth/antigravity/poll/${encodeURIComponent(state)}`);
-export const exchangeAntigravityOAuth=(api:Api,callbackInput:string):Promise<AntigravityExchangeResponse>=>
-  api('/api/oauth/antigravity/exchange',json('POST',{callbackInput}));
-export const refreshAntigravityOAuth=(api:Api)=>api('/api/oauth/antigravity/refresh',{method:'POST'});
-export const disconnectAntigravityOAuth=(api:Api)=>api('/api/oauth/antigravity/disconnect',{method:'POST'});
 
 export const getLlmSettings=(api:Api):Promise<LlmSettings>=>api('/api/llm/settings');
 export const saveLlmSettings=(api:Api,settings:Omit<LlmSettings,'keys'>):Promise<LlmSettings>=>api('/api/llm/settings',json('PUT',settings));
