@@ -16,7 +16,7 @@ function CharacterRow({character,editable,onSave}:{character:Character;editable:
   return <div className="dr-part">
     <div className="dr-part-body">
       <div className="dr-row">
-        {character.reference.image_ids.map((id,i)=><img key={id} className="dr-cast-picture" src={inputImage(id).url} alt={`${character.name} ${i+1}`}/>)}
+        {character.reference.image_ids.map((id,i)=><img key={id} className="dr-cast-picture" src={id.startsWith('design:')?`/api/jobs/${id.slice(7)}/image`:inputImage(id).url} alt={`${character.name} ${i+1}`}/>)}
         <div className="dr-grow dr-refs">
           <div className="dr-grid2">
             <label className="dr-field"><span>Name</span><input value={value('name',character.name)} disabled={!editable} onChange={e=>set({name:e.target.value})}/></label>
