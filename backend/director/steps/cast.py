@@ -2,8 +2,8 @@
 map to known speakers and characters, real people from People as real_person, and numbers the lineup stamps."""
 from __future__ import annotations
 from ..plan import briefs, store
-from ..plan.stepkit import PlanStep, call, playbook_of
-from ..schemas import Cast, Character, Refs, Speakers, VoiceTraits
+from ..plan.stepkit import PlanStep, call, playbook_of, speakers_of
+from ..schemas import Cast, Character, Refs, Speaker, Speakers, VoiceTraits
 
 
 def finish(characters: list[Character], speaker_map: dict, speakers: set[str], refs: Refs, references) -> Cast:
@@ -38,7 +38,7 @@ def finish(characters: list[Character], speaker_map: dict, speakers: set[str], r
 class CastStep(PlanStep):
     name = 'cast'
     needs = ('structure',)
-    reads = ('input.json', 'analysis/speakers.json', 'analysis/voice_traits.json', 'analysis/refs.json',
+    reads = ('input.json', 'analysis/speakers.json', 'analysis/singers.json', 'analysis/voice_traits.json', 'analysis/refs.json',
              'analysis/classify.json', 'analysis/structure.json')
 
     def applies(self, p) -> bool:
@@ -47,7 +47,9 @@ class CastStep(PlanStep):
     def run(self, p, ctx):
         pb = playbook_of(p)
         data = store.input_of(p)
-        speakers = store.load(p, 'analysis/speakers.json', Speakers) or Speakers()
+        speakers = speakers_of(p) or Speakers()
+        known = {s.id for s in speakers.speakers}
+        speakers.speakers += [Speaker(id=sid) for sid in sorted({l.singer for l in speakers.song_lines if l.singer} - known)]
         traits = store.load(p, 'analysis/voice_traits.json', VoiceTraits)
         refs = store.load(p, 'analysis/refs.json', Refs) or Refs()
         facts = {

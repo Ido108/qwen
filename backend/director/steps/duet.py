@@ -43,7 +43,7 @@ def gender_switch(song_lines: list[dict], heard: dict[int, dict]) -> bool:
 
 class Duet:
     name = 'duet'
-    code_version = 2
+    code_version = 3
     needs = ('voice_traits',)
 
     def applies(self, p) -> bool:
@@ -108,6 +108,12 @@ class Duet:
                 lines.append({'line': n, 'singer': order.get(gender) if gender else None})
             method = 'listen'
             singers = [{'id': sid, 'gender': gender, 'share': None} for gender, sid in order.items()]
+            if named_singers(inp) >= 2 and len(order) < 2:
+                # The brief asks for two singers but one voice is heard: they trade the lead lines two by two.
+                gender = next(iter(order), 'unknown')
+                lines = [{'line': n, 'singer': 'S1' if k // 2 % 2 == 0 else 'S2'} for k, n in enumerate(sorted(assigned))]
+                method = 'alternate'
+                singers = [{'id': 'S1', 'gender': gender, 'share': None}, {'id': 'S2', 'gender': gender, 'share': None}]
             ctx.log({'type': 'note', 'step': self.name, 'message': 'The singer split did not pass its checks; the '
                      'singers come from the voices the model heard.'})
         doc = {'method': method, 'check': not trusted, 'agreement': round(agreement, 3), 'singers': singers,

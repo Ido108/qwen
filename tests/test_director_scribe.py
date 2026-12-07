@@ -438,5 +438,14 @@ class DuetTests(unittest.TestCase):
         self.assertEqual(read(folder, 'analysis/singers.json')['method'], 'listen')
 
 
+    def test_a_duet_in_the_brief_with_one_voice_trades_the_lead_lines(self):
+        folder = self.project('one_voice_duet', brief='A duet of two men', heard=[h | {'singer_gender': 'male'} for h in HEARD])
+        with own_key(), http(Router([('POST', '/speech-to-text', self.sung(['speaker_0'] * 4))])):
+            DUET.run(folder, make_ctx(folder))
+        singers = read(folder, 'analysis/singers.json')
+        self.assertEqual(singers['method'], 'alternate')
+        self.assertEqual([l['singer'] for l in singers['lines']], ['S1', 'S1', 'S2', 'S2'])
+        self.assertEqual([s['id'] for s in singers['singers']], ['S1', 'S2'])
+
 if __name__ == '__main__':
     unittest.main()
