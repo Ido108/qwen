@@ -272,3 +272,24 @@ class CharacterStyleWordsTests(unittest.TestCase):
             Options(character_style='modern Disney fairy-tale 3D animation')
         self.assertIn('disney', str(caught.exception))
         self.assertEqual(Options(character_style='anime, soft colors').character_style, 'anime, soft colors')
+
+
+class JobApiRetryTests(unittest.TestCase):
+    def test_a_dropped_read_is_asked_again_and_a_post_is_not(self):
+        import httpx
+        from unittest import mock
+        from backend.director.job_api import LoopbackJobApi
+        calls = []
+
+        def handler(request):
+            calls.append(request.method)
+            if len(calls) == 1 or request.method == 'POST':
+                raise httpx.ReadError('reset')
+            return httpx.Response(200, json={'id': 'j'})
+        api = LoopbackJobApi('http://x', 't', client=httpx.Client(base_url='http://x', transport=httpx.MockTransport(handler)))
+        with mock.patch('backend.director.job_api.time.sleep'):
+            self.assertEqual(api.job('j'), {'id': 'j'})
+            self.assertEqual(calls, ['GET', 'GET'])
+            with self.assertRaises(httpx.ReadError):
+                api._call('POST', '/api/x')
+        self.assertEqual(calls, ['GET', 'GET', 'POST'])

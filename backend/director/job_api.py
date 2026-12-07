@@ -1,6 +1,7 @@
 """The seam between the Director and the app's own job system (design 12.1). Production talks HTTP to its own server
 (LoopbackJobApi, below the protocol), so every validation, default and queue rule stays identical to the pages."""
 from __future__ import annotations
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -48,7 +49,18 @@ class LoopbackJobApi:
         self.download_dir = Path(download_dir) if download_dir else None
 
     def _call(self, method: str, url: str, **kwargs):
-        response = self.client.request(method, url, **kwargs)
+        # A busy server can drop a loopback connection; a read is asked again (a POST is not: it could submit twice).
+        for attempt in range(3 if method == 'GET' else 1):
+            try:
+                response = self.client.request(method, url, **kwargs)
+                break
+            except Exception as error:
+                import httpx
+                if not isinstance(error, httpx.TransportError):
+                    raise
+                if method != 'GET' or attempt == 2:
+                    raise
+                time.sleep(1 + attempt)
         if response.status_code >= 400:
             try:
                 detail = response.json().get('detail', response.text)
