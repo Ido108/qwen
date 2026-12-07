@@ -47,9 +47,10 @@ def _dominant(part: GridPart, cast: Cast, music: bool) -> tuple[str | None, str 
 
 
 def lipsync_plan(parts: list[GridPart], cast: Cast, option: str, default: str, music: bool,
-                 coverage: dict[int, dict] | None = None) -> dict[int, tuple[str, str] | None]:
+                 coverage: dict[int, dict] | None = None, amount: str = 'full') -> dict[int, tuple[str, str] | None]:
     """{part index: (character, speaker) or None}. `option` is input.options.lipsync; `auto` takes the playbook default.
-    Songs: at most a third of the sung parts, those where one lead dominates most. Speech: a part whose visible face is
+    Songs: every sung part where one on-screen lead sings most of the lead lines (amount 'full'), or a third of them,
+    those where one lead dominates most (amount 'some'); backing (choir) lines never count. Speech: a part whose visible face is
     the speaker alone (a C or D setup) and who speaks most of it."""
     mode = default if option == 'auto' else option
     plan: dict[int, tuple[str, str] | None] = {p.index: None for p in parts}
@@ -59,7 +60,7 @@ def lipsync_plan(parts: list[GridPart], cast: Cast, option: str, default: str, m
         sung = [p for p in parts if p.kind == 'sung']
         ranked = sorted(((s, p.index, c, sp) for p in sung for c, sp, s in [_dominant(p, cast, True)] if c),
                         key=lambda row: (-row[0], row[1]))
-        for _, index, char, speaker in ranked[:len(sung) // 3]:
+        for _, index, char, speaker in (ranked if amount == 'full' else ranked[:len(sung) // 3]):
             plan[index] = (char, speaker)
         return plan
     for part in parts:

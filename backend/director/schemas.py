@@ -28,6 +28,7 @@ FormatChoice = Literal['auto', 'music_clip', 'podcast_interview', 'dialogue_scen
 ReferenceMode = Literal['auto', 'leads_lineup', 'part_cast_lineup', 'separate']
 ContentLevel = Literal['clean', 'implied', 'bold']
 LipsyncOption = Literal['auto', 'none', 'speakers']
+LipsyncAmount = Literal['full', 'some']
 VoiceMode = Literal['tts', 'model']
 StopAfter = Literal['analysis', 'plan', 'never']
 ExactWordsKind = Literal['lyrics', 'script', 'none']
@@ -97,6 +98,7 @@ class Options(_Model):
     reference_mode: ReferenceMode = 'auto'
     content_level: ContentLevel = 'implied'
     lipsync: LipsyncOption = 'auto'
+    lipsync_amount: LipsyncAmount = 'full'    # songs: full = every lead line of the singer; some = a third of the parts
     voice_mode: VoiceMode = 'tts'
     # Lead decision 5: fully automatic by default; "Show me the plan before rendering" sets 'plan'.
     stop_after: StopAfter = 'never'
@@ -482,6 +484,7 @@ class PartTiming(_Model):
     shots_requested: int = Field(ge=1)
     table: list[ShotSpan] = Field(default_factory=list)
     lipsync_shot: int | None = None
+    lipsync_shots: list[int] = Field(default_factory=list)
 
 
 class Timing(_Model):
@@ -530,6 +533,7 @@ class ScriptPart(_Model):
     audio_source: str = Field(default='music', pattern=AUDIO_SOURCE_PATTERN)
     shots: int = Field(default=1, ge=1)
     lipsync_shot: int | None = None
+    lipsync_shots: list[int] = Field(default_factory=list)
     line_plan: list[str] = Field(default_factory=list)
     setting: str = ''
     idea: str = ''

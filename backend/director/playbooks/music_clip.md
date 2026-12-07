@@ -1,17 +1,17 @@
 <!--config
-{"name": "music_clip", "version": 1,
+{"name": "music_clip", "version": 2,
  "grid": {"mode": "music"},
  "shots_from": "length",
  "shots_by_length": [[0, 3.5, 3, 3], [3.5, 5.5, 4, 4], [5.5, 99, 4, 5]],
  "words": {"min": 90, "max": 190},
  "reference_mode": "leads_lineup",
- "lipsync_default": "none",
+ "lipsync_default": "speakers",
  "limits": {"crowd_parts_max": 8, "sky_shots_max": 6, "silhouettes_max": 5, "place_repeat_max": 3,
             "back_and_forth": [6, 8]}}
 -->
 
 ## What this format is
-A music clip: lots of shots and lots of characters, like a real theme song. It is not a lip-sync video.
+A music clip: lots of shots and lots of characters, like a real theme song.
 
 ## Story and structure
 - The story order follows the song. Each section of the structure gets its story beat.
@@ -37,8 +37,9 @@ A music clip: lots of shots and lots of characters, like a real theme song. It i
 
 ## Cast, voices and lip sync
 - The recurring leads have one stamped reference picture; everyone else comes from text.
-- No lip sync unless the data gives the part a lip-sync character. Then exactly ONE shot (the lip-sync shot of the
-  timing table) is "<name> sings to the camera with clear lip movements, medium close-up, steady camera"; every other
+- No lip sync unless the data gives the part a lip-sync character. Then every lip-sync shot (`lipsync.shots`, the
+  shots that hold the singer's lines) is "<name> sings with clear lip movements, medium close-up, steady camera"
+  (to the camera, or to the other singer in a duet); every other
   shot says "mouth closed".
 - Every part shows at least one lead in at least one shot.
 

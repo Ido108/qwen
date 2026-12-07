@@ -21,7 +21,8 @@ def plan_lipsync(p, grid: Grid, cast: Cast) -> dict:
     option = data.options.lipsync
     if option == 'auto' and is_music(p) and SING_REQUEST.search(data.brief or ''):
         option = 'speakers'         # 9.3: the brief asks the singer to sing
-    return lipsync_plan(grid.parts, cast, option, pb.config['lipsync_default'], is_music(p), load_coverage(p))
+    return lipsync_plan(grid.parts, cast, option, pb.config['lipsync_default'], is_music(p), load_coverage(p),
+                        data.options.lipsync_amount)
 
 
 class TimingStep(PlanStep):
@@ -49,6 +50,10 @@ class TimingStep(PlanStep):
                 speaker = lipsync[part.index][1]
                 own = [line for line in part.lines if line.speaker == speaker] or part.lines
                 table.lipsync_shot = timing.lipsync_shot(table, max(own, key=lambda line: line.dur))
+                # In a song the singer sings in every shot that holds one of his lines; in speech one shot.
+                full = is_music(p) and store.input_of(p).options.lipsync_amount == 'full'
+                sung = {timing.lipsync_shot(table, line) for line in own if line.voice in ('lead', 'both')}
+                table.lipsync_shots = sorted(sung or {table.lipsync_shot}) if full else [table.lipsync_shot]
             tables.append(table)
         return {'plan/timing.json': store.save(p, 'plan/timing.json', Timing(parts=tables))}
 

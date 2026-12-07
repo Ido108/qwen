@@ -136,9 +136,9 @@ def _brief(index: int, script_part, gpart, timing, cast) -> str:
             marks = ', '.join(c.identity_marks) or c.look
             lines.append(f'  Cast: {c.name} ({c.gender}, {c.age or "adult"}): {marks}')
     if script_part.lipsync and script_part.lipsync in names:
-        shot = script_part.lipsync_shot or (timing.lipsync_shot if timing else None)
-        lines.append(f'  Lip sync: {names[script_part.lipsync].name} sings or speaks in shot {shot}; every other '
-                     'mouth stays closed.')
+        shots = script_part.lipsync_shots or [script_part.lipsync_shot or (timing.lipsync_shot if timing else None)]
+        lines.append(f'  Lip sync: {names[script_part.lipsync].name} sings or speaks in shot '
+                     f'{", ".join(str(s) for s in shots)}; every other mouth stays closed.')
     else:
         lines.append('  Lip sync: nobody; every mouth stays closed.')
     return '\n'.join(lines)

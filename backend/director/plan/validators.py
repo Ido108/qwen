@@ -151,14 +151,13 @@ def validate_part(part: ScriptPart, ctx: PlanCtx) -> list[Issue]:
     singing = [n for n, text in shots if n is not None and LIPSYNC.search(text)]
     if not part.lipsync and singing:
         add(6, f'lip-sync words in shot {singing[0]} of a part without lip sync')
+    expected = part.lipsync_shots or ([part.lipsync_shot] if part.lipsync_shot else [])
     if part.lipsync:
-        if len(singing) != 1:
-            add(6, f'lip-sync words must be in exactly one shot, found {len(singing)}')
-        elif part.lipsync_shot and singing[0] != part.lipsync_shot:
-            add(6, f'the lip-sync shot is {part.lipsync_shot}, not {singing[0]}')
+        if not singing or (expected and sorted(set(singing)) != sorted(expected)):
+            add(6, f'lip-sync words must be in shots {expected or "one shot"}, found {sorted(set(singing))}')
     names = [_name(c) for c in ctx.cast.characters if c.name]
     for n, text in shots:
-        if n is None or n in singing[:1] and part.lipsync:
+        if n is None or n in singing and part.lipsync:
             continue
         text = text.replace(ctx.ending, ' ')        # "Every person is an adult" is not a person in the shot
         shows = TOKEN.search(text) or PEOPLE.search(text) or any(p.search(text) for p in names)

@@ -79,6 +79,8 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
       <div className="dr-grid2">
         <label className="dr-field"><span>Lip sync</span><select value={options.lipsync??'auto'} disabled={readOnly} onChange={e=>option('lipsync',e.target.value as Options['lipsync'])}>
           <option value="auto">Automatic</option><option value="none">None</option><option value="speakers">Where people speak</option></select></label>
+        <label className="dr-field"><span>Lip sync amount</span><select value={options.lipsync_amount??'full'} disabled={readOnly} onChange={e=>option('lipsync_amount',e.target.value as Options['lipsync_amount'])}>
+          <option value="full">Every sung line</option><option value="some">Some lines</option></select></label>
         <label className="dr-field"><span>Pictures</span><select value={options.reference_mode??'auto'} disabled={readOnly} onChange={e=>option('reference_mode',e.target.value as Options['reference_mode'])}>
           <option value="auto">Automatic</option><option value="leads_lineup">One picture of the leads</option><option value="part_cast_lineup">One picture per part</option><option value="separate">Separate faces</option></select></label>
         <label className="dr-field"><span>Voices when there is no audio</span><select value={options.voice_mode??'tts'} disabled={readOnly} onChange={e=>option('voice_mode',e.target.value as Options['voice_mode'])}>

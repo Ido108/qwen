@@ -62,7 +62,7 @@ class Writing:
             'timing': [s.model_dump(by_alias=True, include={'shot', 'from_', 'to', 'visible_to', 'lines', 'voices'})
                        for s in timing.table],
             'story': {k: v for k, v in self.story.get(index, {}).items() if k in ('idea', 'setting', 'beat')},
-            'lipsync': {'character': lipsync[0], 'shot': timing.lipsync_shot} if lipsync else None,
+            'lipsync': {'character': lipsync[0], 'shots': timing.lipsync_shots or [timing.lipsync_shot]} if lipsync else None,
             'neighbor_settings': [self.story.get(i, {}).get('setting') for i in (index - 1, index + 1)
                                   if i in self.story],
             'notes_for_this_part': [m.text for m in store.pending_messages(self.p, index) if m.parts],
@@ -103,6 +103,7 @@ class Writing:
         values = {
             'index': index, 'cast': cast_ids, 'lipsync': lipsync[0] if lipsync else None, 'audio_source': source,
             'shots': timing.shots, 'lipsync_shot': timing.lipsync_shot,
+            'lipsync_shots': timing.lipsync_shots or ([timing.lipsync_shot] if timing.lipsync_shot else []),
             'line_plan': written.get('line_plan') or [], 'setting': written.get('setting') or '',
             'idea': written.get('idea') or '', 'writer_prompt': prompt,
             'locked': bool(edit and edit.locked), 'pinned_take': edit.pinned_take if edit else None,
@@ -117,6 +118,7 @@ class Writing:
             values['engine'] = edit.engine
         if values['lipsync'] is None:
             values['lipsync_shot'] = None
+            values['lipsync_shots'] = []
         return ScriptPart(**values, validation=Validation())
 
     def fixed(self, index: int, previous: ScriptPart | None) -> bool:
