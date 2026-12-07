@@ -33,6 +33,7 @@ def timeline_lines(words: Words | None, speakers: Speakers | None, music: bool, 
     spoken = [w for w in (words.words if words else []) if w.type == 'word']
     lines = []
     if music and speakers.song_lines:
+        only = speakers.speakers[0].id if len(speakers.speakers) == 1 else None    # one singer: every lead line is his
         for line in speakers.song_lines:
             inside = [w for w in spoken if line.start - 0.01 <= w.start < line.end + 0.01]
             counts: dict[str, float] = {}
@@ -41,7 +42,8 @@ def timeline_lines(words: Words | None, speakers: Speakers | None, music: bool, 
                 if key:
                     counts[key] = counts.get(key, 0) + w.end - w.start
             lines.append({'start': line.start, 'end': line.end, 'voice': line.voice, 'singer': line.singer,
-                          'speaker': line.singer or (max(counts, key=counts.get) if counts else None),
+                          'speaker': line.singer or (max(counts, key=counts.get) if counts else None)
+                          or (only if line.voice in ('lead', 'both') else None),
                           'text': ' '.join(w.text for w in inside)})
     else:
         lines = [{'start': t.start, 'end': t.end, 'speaker': t.speaker, 'voice': None, 'singer': None, 'text': t.text}

@@ -28,7 +28,7 @@ class TimingStep(PlanStep):
     name = 'timing'
     needs = ('coverage',)
     reads = ('input.json', 'plan/grid.json', 'plan/coverage.json', 'plan/cast.json', 'analysis/words.json',
-             'analysis/speakers.json', 'analysis/classify.json')
+             'analysis/speakers.json', 'analysis/singers.json', 'analysis/classify.json')
 
     def extra_inputs(self, p) -> dict:
         return {'playbook': playbook_of(p).versions}

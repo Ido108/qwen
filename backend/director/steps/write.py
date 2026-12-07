@@ -19,7 +19,7 @@ def edit_inputs(p) -> dict:
 class WriteStep(PlanStep):
     name = 'write'
     needs = ('story',)
-    reads = READS + ('plan/story.json', 'analysis/words.json', 'analysis/speakers.json')
+    reads = READS + ('plan/story.json', 'analysis/words.json', 'analysis/speakers.json', 'analysis/singers.json')
 
     def extra_inputs(self, p) -> dict:
         return edit_inputs(p)

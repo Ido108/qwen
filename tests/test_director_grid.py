@@ -238,3 +238,39 @@ class SpeechGridTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SongSingerTests(unittest.TestCase):
+    def words(self):
+        return Words.model_validate({'duration': 10.0, 'words': [
+            {'i': 0, 'text': 'one', 'start': 1.0, 'end': 1.5, 'type': 'word'},
+            {'i': 1, 'text': 'two', 'start': 4.0, 'end': 4.5, 'type': 'word'},
+            {'i': 2, 'text': 'three', 'start': 7.0, 'end': 7.5, 'type': 'word'}]})
+
+    def test_with_one_singer_every_lead_line_is_his(self):
+        from backend.director.schemas import Speaker
+        speakers = Speakers(speakers=[Speaker(id='S1')], song_lines=[
+            SongLine(start=1.0, end=1.5, voice='lead'), SongLine(start=4.0, end=4.5, voice='both'),
+            SongLine(start=7.0, end=7.5, voice='choir')])
+        lines = gridding.timeline_lines(self.words(), speakers, True)
+        self.assertEqual([l['speaker'] for l in lines], ['S1', 'S1', None])
+
+    def test_the_duet_singers_reach_the_timeline(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from backend.director.plan.stepkit import timeline
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'input.json').write_text(json.dumps({'id': 'd20261207-000000-abcdef', 'created_at': 0, 'title': 't', 'brief': '', 'format': 'music_clip',
+                                                         'audio': {'upload_id': 'a.mp3', 'name': 'a.mp3'}}))
+            (root / 'analysis' / 'words.json').write_text(self.words().model_dump_json())
+            (root / 'analysis' / 'speakers.json').write_text(Speakers(
+                speakers=[{'id': 'S1'}, {'id': 'S2'}],
+                song_lines=[SongLine(start=1.0, end=1.5, voice='lead'), SongLine(start=4.0, end=4.5, voice='lead')]
+            ).model_dump_json())
+            (root / 'analysis' / 'singers.json').write_text(json.dumps(
+                {'lines': [{'line': 1, 'singer': 'S2'}, {'line': 2, 'singer': 'S1'}]}))
+            lines = timeline(SimpleNamespace(root=root))
+        self.assertEqual([l['speaker'] for l in lines], ['S2', 'S1'])

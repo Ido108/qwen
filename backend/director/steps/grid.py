@@ -54,7 +54,7 @@ def move_border(p, grid: Grid, after: int, t: float) -> Grid:
 class GridStep(PlanStep):
     name = 'grid'
     needs = ('design',)
-    reads = ('input.json', 'analysis/words.json', 'analysis/speakers.json', 'analysis/beats.json',
+    reads = ('input.json', 'analysis/words.json', 'analysis/speakers.json', 'analysis/singers.json', 'analysis/beats.json',
              'analysis/structure.json', 'analysis/classify.json', 'plan/cast.json', 'plan/script_text.json')
 
     def extra_inputs(self, p) -> dict:

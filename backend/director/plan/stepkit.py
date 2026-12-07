@@ -137,7 +137,7 @@ class PlanData:
 
     @cached_property
     def speakers(self) -> Speakers | None:
-        return store.load(self.p, 'analysis/speakers.json', Speakers)
+        return speakers_of(self.p)
 
     @cached_property
     def ending(self) -> str:
@@ -214,5 +214,12 @@ def timeline(p, edits: bool = False) -> list[dict]:
     if words is None and store.exists(p, 'plan/script_text.json'):
         from ..steps.structure import estimated
         return estimated(p)
-    return timeline_lines(words, store.load(p, 'analysis/speakers.json', Speakers), is_music(p),
-                          store.edits_of(p).speakers if edits else None)
+    return timeline_lines(words, speakers_of(p), is_music(p), store.edits_of(p).speakers if edits else None)
+
+
+def speakers_of(p):
+    """analysis/speakers.json with the duet step's singer of every song line (files.speakers_with_singers)."""
+    from ..analysis.files import speakers_with_singers
+    from ..schemas import Speakers
+    data = speakers_with_singers(p)
+    return Speakers.model_validate(data) if data else None
