@@ -65,6 +65,25 @@ def needs_new_take(part: ScriptPart, history: list[dict]) -> str | None:
     return None
 
 
+def other_audio(p, ctx, part: ScriptPart, history: list[dict]) -> str | None:
+    """'prompt' when the last take was made for another stretch of the song (the grid moved after a plan rewrite):
+    its prompt differs and its audio guide is not the part's guide now, so its picture and lips belong elsewhere."""
+    if not history or not part.final_prompt or part.pinned_take is not None or cancelled_by_user(history):
+        return None
+    last = history[-1]
+    if (last.get('final_prompt_hash') == part.final_prompt_hash or last.get('reason') == 'filler'
+            or last['status'] not in ('succeeded', 'running', 'queued') or not last.get('audio_upload')):
+        return None
+    gpart = next((x for x in files.grid(p).parts if x.index == part.index), None)
+    if gpart is None:
+        return None
+    if last.get('frames') != gpart.render:
+        return 'prompt'
+    piece = pieces.audio_piece(p, gpart, part.audio_source, ctx.ffmpeg)
+    record = files.read(p, 'pieces/uploads.json', {}).get(pieces.file_hash(piece))
+    return 'prompt' if not record or record.get('id') != last['audio_upload'] else None
+
+
 def _filler_prompt(part: ScriptPart, prefix: str) -> str:
     place = part.setting or 'the place of this scene'
     return (f'{prefix}One wide shot of {place}, with no people and no animals in view, the camera drifts slowly. '
@@ -206,7 +225,7 @@ def submit_wave(p, ctx, indexes: list[int] | None = None) -> list[int]:
         if ctx.cancelled():
             break
         history = files.takes(p).get(str(index), [])
-        why = needs_new_take(parts[index], history)
+        why = needs_new_take(parts[index], history) or other_audio(p, ctx, parts[index], history)
         if why is None:
             continue
         last = history[-1] if history else None
