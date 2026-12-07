@@ -15,7 +15,7 @@ PEOPLE_FACES = DATA_DIR / 'director' / '.people_faces.json'
 MAX_SIDE = 1024
 
 DESCRIBE_SYSTEM = """You look at the reference pictures of a video project. For every picture (numbered as named) give:
-kind (real_photo, drawn_character, product, place or logo), look (the people or the subject in plain words: face,
+index (the picture number: 1 for Image 1), kind (real_photo, drawn_character, product, place or logo), look (the people or the subject in plain words: face,
 hair, build, colors), wardrobe (the clothes), show (the name of the cartoon or show when the picture is a known
 character, else null), adult (false when any person in it looks under 18) with adult_reason, and count (how many
 people or characters it shows). Never guess the name of a real person. Answer with JSON only."""

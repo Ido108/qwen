@@ -63,6 +63,13 @@ def image_path(ctx, job: dict) -> Path | None:
     for value in (job.get('output_path'), *((i.get('path') for i in job.get('images') or []))):
         if value and Path(value).is_file():
             return Path(value)
+    if job.get('kind') == 'image':
+        # The job API leaves out output_path; the saved status.json has it.
+        from ...common import resolve_image
+        try:
+            return resolve_image(f'job-{job["id"]}.png')
+        except ValueError:
+            pass
     path = ctx.jobs.video_path(job)
     return path if path and Path(path).is_file() else None
 

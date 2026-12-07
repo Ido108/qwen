@@ -220,6 +220,9 @@ def parse_json_text(text: str):
 
 def call_json(req: TextRequest, schema: dict, repairs: int = 2) -> tuple[dict, TextResult]:
     from ..director.schemas import validate
+    # The prompts name the fields in words; the exact shape (required keys, enums) is only known from the schema.
+    req = replace(req, system=f'{req.system}\n\nThe JSON answer must match this JSON Schema:\n'
+                              f'{json.dumps(schema, separators=(",", ":"))}')
     current = req
     for turn in range(max(0, repairs) + 1):
         result = call_text_model(current)
