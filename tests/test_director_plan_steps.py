@@ -46,7 +46,7 @@ def prompt_for(part: dict, data: dict, broken: bool = False) -> str:
     shots = []
     for k in range(1, part['shots'] + 1):
         marker = 'Shot 1: ' if k == 1 else f'Cut to shot {k}: '
-        if lip and k == lip['shot']:
+        if lip and k in lip['shots']:
             shots.append(f'{marker}{{{lip["character"]}}} {verb} warmly toward the camera in {place}, soft light.')
         else:
             # songs: one character per part, so parts differ in cast; speech: the visible people in turn
@@ -489,8 +489,11 @@ class PlanStepsTests(unittest.TestCase):
                           kind='sung', lines=[GridLine(at=0.2, dur=3.0, speaker='S1', voice='lead')])
                  for i in range(3)]
         plan = plan_lipsync(self.p, Grid(parts=parts), cast_file)
-        self.assertEqual(sum(1 for v in plan.values() if v), 1)              # at most a third of the sung parts
-        self.project('music_clip', brief='a party at the beach')
+        self.assertEqual(sum(1 for v in plan.values() if v), 3)              # 'full': every sung part
+        self.project('music_clip', brief='Kai sings to the camera in the chorus', lipsync_amount='some')
+        plan = plan_lipsync(self.p, Grid(parts=parts), cast_file)
+        self.assertEqual(sum(1 for v in plan.values() if v), 1)              # 'some': a third of the sung parts
+        self.project('music_clip', brief='a party at the beach', lipsync='none')
         self.assertFalse(any(plan_lipsync(self.p, Grid(parts=parts), cast_file).values()))
 
 

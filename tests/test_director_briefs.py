@@ -14,7 +14,7 @@ class PlaybookTests(unittest.TestCase):
             pb = load(name)
             for section in SECTIONS:
                 self.assertTrue(pb.sections.get(section), (name, section))
-            self.assertEqual(pb.versions, {'general': 1, name: 1})
+            self.assertEqual(pb.versions, {'general': 1, name: 2 if name == 'music_clip' else 1})
             self.assertIn(pb.config['grid']['mode'], ('music', 'speech'))
             self.assertLess(pb.config['words']['min'], pb.config['words']['max'])
 
@@ -63,7 +63,7 @@ class BriefTests(unittest.TestCase):
             for section in briefs.WRITE_SECTIONS:
                 self.assertIn(f'## {section}\n', system)
             self.assertIn(briefs.LEVEL_TEXT[level], system)
-        self.assertIn('It is not a lip-sync video', briefs.write(self.PB, 'clean', {}, [])[0])
+        self.assertIn('every lip-sync shot', briefs.write(self.PB, 'clean', {}, [])[0])
 
     def test_notes_issues_and_the_draft_go_into_data(self):
         _, user = briefs.write(self.PB, 'clean', {'parts': []}, ['more rain'])

@@ -36,7 +36,8 @@ class ComposeStep(PlanStep):
     def extra_inputs(self, p) -> dict:
         edits = store.edits_of(p)
         return {**edit_inputs(p), 'cast_edits': {k: v.model_dump(exclude_unset=True) for k, v in edits.cast.items()},
-                'part_edits': {k: v.model_dump(exclude_unset=True) for k, v in edits.parts.items()}}
+                'part_edits': {k: v.model_dump(exclude_unset=True) for k, v in edits.parts.items()},
+                'models': [store.input_of(p).options.ref_model, store.input_of(p).options.t2v_model]}
 
     def run(self, p, ctx):
         data = PlanData(p)

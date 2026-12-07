@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from ..schemas import Cast, ChatMessage, Edits, Input, Section
-from ..steps.base import sha256_file
+from ..steps.base import canonical_json, sha256_bytes, sha256_file
 from .parts import designed
 
 
@@ -39,9 +39,22 @@ def save(p, rel: str, data) -> Path:
     return file
 
 
+# Options only the render reads: changing the video model must not plan the piece again (cast, design, story).
+RENDER_ONLY = ('ref_model', 't2v_model', 'quality', 'steps')
+LEGACY = {'on': False}      # pipeline.py compares a stored hash made before RENDER_ONLY existed
+
+
+def file_hash(p, rel: str) -> str:
+    if rel != 'input.json' or LEGACY['on']:
+        return sha256_file(path(p, rel))
+    data = load(p, rel)
+    options = {k: v for k, v in (data.get('options') or {}).items() if k not in RENDER_ONLY}
+    return sha256_bytes(canonical_json({**data, 'options': options}).encode())
+
+
 def hashes(p, rels) -> dict[str, str | None]:
     """The input part of a step hash: the content hash of each file it reads (None when absent)."""
-    return {rel: sha256_file(path(p, rel)) if exists(p, rel) else None for rel in rels}
+    return {rel: file_hash(p, rel) if exists(p, rel) else None for rel in rels}
 
 
 def input_of(p) -> Input:

@@ -35,6 +35,16 @@ class StepBlocked(Exception):
         self.message = message
 
 
+def legacy_hash(step, p) -> str | None:
+    """The hash this step had when input.json was hashed whole (before plan/store.RENDER_ONLY)."""
+    from .plan import store
+    store.LEGACY['on'] = True
+    try:
+        return input_hash(step, p)
+    finally:
+        store.LEGACY['on'] = False
+
+
 # ---- stub steps (replaced by the real modules as the packages merge) -------------------------------------------
 
 def _stub_duration(p: Project) -> float:
@@ -454,6 +464,9 @@ def run(p: Project, ctx: Ctx, *, until: str | None = None, only: str | None = No
         current = p.step_state(name)
         intact = bool(current and current.state == 'done' and _outputs_intact(p, name, current.outputs))
         fresh = intact and current.input_hash == digest and current.code_version == step.code_version
+        if intact and not fresh and current.code_version == step.code_version and legacy_hash(step, p) == current.input_hash:
+            _set_step(p, name, input_hash=digest)
+            fresh = True
         if fresh and name not in force:
             pass
         elif intact and plan_exists and name in HELD_AFTER_PLAN and not release and name not in force:
