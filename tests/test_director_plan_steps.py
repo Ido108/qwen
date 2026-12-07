@@ -226,7 +226,7 @@ class PlanStepsTests(unittest.TestCase):
              'identity_marks': ['a thick dark brown beard'], 'reference': {'image_ids': ['img1', 'not-given']}},
             {'id': 'C2', 'name': 'Tal', 'kind': 'invented', 'gender': 'female', 'look': 'curly black hair'}],
             'speaker_map': {'choir': 'group', 'S9': 'C1'}}
-        ran, llm = self.run_plan(Writer('music_clip', cast_answer, broken=(3, 30)))
+        ran, llm = self.run_plan(Writer('music_clip', cast_answer, broken=(3, 20)))
         self.assertEqual(ran, ['classify', 'structure', 'cast', 'grid', 'coverage', 'timing', 'story', 'write',
                                'validate', 'fix', 'compose'])
         saved_cast = json.loads((self.root / 'plan/cast.json').read_text(encoding='utf-8'))
@@ -236,13 +236,13 @@ class PlanStepsTests(unittest.TestCase):
         grid_parts = store.load(self.p, 'plan/grid.json', Grid).parts
         self.assertEqual(sum(p.keep for p in grid_parts), 5453)
         self.assertTrue(any(p.cut_reason == 'section' for p in grid_parts))
-        self.assertEqual(len(llm.calls('write')), 5)                 # 56 parts in groups of 13
-        self.assertEqual(len(llm.calls('write_check')), 5)
+        self.assertEqual(len(llm.calls('write')), 3)                 # 29 longer parts in groups of 13
+        self.assertEqual(len(llm.calls('write_check')), 3)
         self.assertEqual(len(llm.calls('critic')), 1)
         validation = json.loads((self.root / 'plan/validation.json').read_text(encoding='utf-8'))
-        self.assertEqual(sorted(i for i, v in validation['parts'].items() if not v['ok']), ['3', '30'])
+        self.assertEqual(sorted(i for i, v in validation['parts'].items() if not v['ok']), ['20', '3'])
         fix_items = [p for call in llm.calls('fix') for p in data_of(call)['parts']]
-        self.assertEqual(sorted(p['index'] for p in fix_items), [3, 30])
+        self.assertEqual(sorted(p['index'] for p in fix_items), [3, 20])
         self.assertIn('the prompt does not end with the fixed ending sentence', fix_items[0]['problems'])
         script = self.assert_valid_script()
         self.assertTrue(all(p.lipsync is None for p in script.parts))

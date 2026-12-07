@@ -5,7 +5,8 @@ from backend.director.plan.playbooks import load
 from backend.director.schemas import Beats, Section, SongLine, Speakers, Words
 from tests.director_fakes import FIXTURES
 
-MUSIC = load('music_clip').config['grid']
+# the algorithm tests keep the short-part grid they were written for (clip3); music_clip.md now asks for longer parts
+MUSIC = {**load('music_clip').config['grid'], 'min_part': 2.6, 'split_over': 5.6, 'split_bars': [3, 2]}
 SPEECH = load('podcast_interview').config['grid']
 
 
