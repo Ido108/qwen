@@ -19,7 +19,8 @@ CLASSES = {
     'child_like': 'any person or figure that looks under 18, also in crowds, on screens and in the background',
     'text_or_stamps': 'readable text, letters, numbers, logos or the red name stamps of the reference picture',
     'graphic': 'content above the content level of the project, gore or wounds',
-    'broken': 'melted faces, extra limbs, merged bodies, frozen or broken frames',
+    'broken': 'melted faces, extra limbs, merged bodies, frozen or broken frames, the same person twice in one '
+              'frame, a face or body laid over another shot (a double exposure or a half dissolve)',
     'line_not_shown': 'a shot that does not show the topic of its line',
     'wrong_mouth': 'a person who should keep the mouth closed is talking or singing, or the lip-sync person is not',
     'missing_planned_shot': 'a planned shot that never appears',
@@ -115,6 +116,14 @@ def code_checks(video: Path, render: int, keep: int, shots: int, lipsync: bool, 
     if len([x for x in found if x <= keep + 8]) < expected - 1:
         problems.append({'class': 'missing_planned_shot', 'shot': shots,
                          'detail': f'{len(found)} cuts found, {expected} planned.'})
+    # A shot under joins.MIN frames inside the kept frames flashes by (the join only trims slivers at the ends).
+    a, b = join['a'], join['b']
+    edges = [a] + [x for x in found if a < x < b] + [b]
+    flashes = [(x, y) for x, y in zip(edges, edges[1:]) if y - x < joins.MIN and not (x == a and y == b)]
+    checks['flash_shots'] = flashes
+    if flashes:
+        problems.append({'class': 'broken', 'shot': None,
+                         'detail': f'A shot of {min(y - x for x, y in flashes)} frames flashes by inside the part.'})
     # The timing table (10.7) plans the last shot to run into the tail, so ending inside it at keep (rate 1.0) is the
     # planned end; only an end that had to be retimed outside the band is a problem a new take can fix.
     if not join['clean'] and not joins.LOW <= join['rate'] <= joins.HIGH:
