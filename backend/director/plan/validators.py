@@ -135,8 +135,10 @@ def validate_part(part: ScriptPart, ctx: PlanCtx) -> list[Issue]:
     if any(not text.strip() for n, text in shots if n is not None):
         add(2, 'a shot is empty')
     # 3: words
-    # the fixed ending counts as long as the stock one, so a longer style sentence takes no words from the shots
-    count = len(prompt.replace(ctx.ending, '').split()) + STOCK_ENDING_WORDS
+    # a user's own style ending counts as long as the realistic one, so a longer style sentence takes no words from the shots
+    from .stepkit import ANIME, CARTOON, REALISTIC
+    stock = ctx.ending in (ANIME, CARTOON, REALISTIC)
+    count = len(prompt.replace(ctx.ending, '').split()) + (len(ctx.ending.split()) if stock else STOCK_ENDING_WORDS)
     low, high = ctx.words
     if not low <= count <= high:
         add(3, f'{count} words, the range is {low} to {high}')

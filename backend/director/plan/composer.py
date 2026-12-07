@@ -42,8 +42,14 @@ def short_description(character: Character) -> str:
     if character.identity_marks:
         text += ' with ' + ' and '.join(character.identity_marks[:2])
     if character.wardrobe:
-        text += f' in {character.wardrobe}'
+        # the reference picture shows the outfit: its first sentence names it; later sentences (other scenes, a
+        # change of clothes) only pull those clothes into every shot
+        text += f' in {first_sentence(character.wardrobe)}'
     return re.sub(r'[(){}@]', ' ', text).strip()
+
+
+def first_sentence(text: str) -> str:
+    return re.split(r'(?<=[.!?])\s+', text.strip(), maxsplit=1)[0].rstrip('.')
 
 
 def full_description(character: Character) -> str:

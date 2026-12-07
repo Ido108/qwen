@@ -1,8 +1,8 @@
 <!--config
-{"name": "music_clip", "version": 3,
- "grid": {"mode": "music", "min_part": 5.0, "split_over": 11.0, "split_bars": [5, 4]},
+{"name": "music_clip", "version": 4,
+ "grid": {"mode": "music"},
  "shots_from": "length",
- "shots_by_length": [[0, 4.5, 1, 2], [4.5, 7.5, 2, 2], [7.5, 10.5, 2, 3], [10.5, 99, 3, 4]],
+ "shots_by_length": [[0, 3.5, 3, 3], [3.5, 5.5, 4, 4], [5.5, 99, 4, 5]],
  "words": {"min": 90, "max": 190},
  "reference_mode": "leads_lineup",
  "lipsync_default": "speakers",
@@ -11,7 +11,7 @@
 -->
 
 ## What this format is
-A music clip: scenes that hold long enough to read, cut on the lyric lines, with lots of characters.
+A music clip: lots of shots and lots of characters, like a real theme song.
 
 ## Story and structure
 - The story order follows the song. Each section of the structure gets its story beat.
@@ -21,11 +21,7 @@ A music clip: scenes that hold long enough to read, cut on the lyric lines, with
 - The first part leaves the upper middle of the frame clean (a wide sky). The last part ends on a wide closing image.
 
 ## Shots
-- Use the `shots` field of each part: about one shot every 2.5 to 4 seconds, never a cut every second.
-- One part is one scene: its shots stay in the same place and continue the same action, so a cut moves the camera
-  (wide, closer, reverse, the other singer) and never jumps to an unrelated moment. A new place or a flashback
-  starts a new part, unless the line itself is the jump (a memory, a dream) and the shot says so.
-- Each shot holds one clear action or one sung line that the viewer can follow to its end.
+- Under 3.5 s: 3 shots. From 3.5 s: 4 shots. From 5.5 s: 4 or 5 shots. Use the `shots` field of each part.
 - Each shot as close as possible to its own sung line, in the order of the lines (the timing table says which line
   falls in which shot).
 - `choir` lines (or wordless choir) are a group shot moving together in one shared pose (arms up, swaying, fists up),
