@@ -115,7 +115,9 @@ class Options(_Model):
     def _style_words(cls, value: str) -> str:
         # The style text is added to every scene prompt, so a word the content rules block would stop every scene.
         from .plan import policy
-        found = sorted({m[0].lower() for pattern in (policy.MINOR, policy.HARD) for m in pattern.finditer(value)})
+        from .plan.validators import BRANDS
+        found = {m[0].lower() for pattern in (policy.MINOR, policy.HARD) for m in pattern.finditer(value)}
+        found = sorted(found | {name for name in BRANDS if re.search(rf'(?<!\w){re.escape(name)}(?!\w)', value.casefold())})
         if found:
             raise ValueError(f'Remove these words from the character style: {", ".join(found)}.')
         return value

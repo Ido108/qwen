@@ -268,4 +268,7 @@ class CharacterStyleWordsTests(unittest.TestCase):
         with self.assertRaises(ValidationError) as caught:
             Options(character_style='flat cartoon, grown-ups only, no babies')
         self.assertIn('babies', str(caught.exception))
+        with self.assertRaises(ValidationError) as caught:
+            Options(character_style='modern Disney fairy-tale 3D animation')
+        self.assertIn('disney', str(caught.exception))
         self.assertEqual(Options(character_style='anime, soft colors').character_style, 'anime, soft colors')
