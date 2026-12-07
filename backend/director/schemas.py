@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import zlib
 from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator
 
 SCHEMA_VERSION = 1
 
@@ -109,6 +109,16 @@ class Options(_Model):
     # Every on-screen character is first drawn in one style (photos keep the person's identity).
     create_characters: bool = False
     character_style: str = Field('', max_length=400)
+
+    @field_validator('character_style')
+    @classmethod
+    def _style_words(cls, value: str) -> str:
+        # The style text is added to every scene prompt, so a word the content rules block would stop every scene.
+        from .plan import policy
+        found = sorted({m[0].lower() for pattern in (policy.MINOR, policy.HARD) for m in pattern.finditer(value)})
+        if found:
+            raise ValueError(f'Remove these words from the character style: {", ".join(found)}.')
+        return value
 
 
 class CreateProjectBody(_Model):

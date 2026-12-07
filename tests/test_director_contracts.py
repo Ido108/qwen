@@ -259,3 +259,13 @@ class OptionsSizeTests(unittest.TestCase):
         for size in ({'width': 224}, {'height': 200}, {'width': 1000}, {'height': 1536}):
             with self.assertRaises(ValidationError):
                 schemas.Options(**size)
+
+
+class CharacterStyleWordsTests(unittest.TestCase):
+    def test_a_blocked_word_in_the_style_is_refused_at_creation(self):
+        from pydantic import ValidationError
+        from backend.director.schemas import Options
+        with self.assertRaises(ValidationError) as caught:
+            Options(character_style='flat cartoon, grown-ups only, no babies')
+        self.assertIn('babies', str(caught.exception))
+        self.assertEqual(Options(character_style='anime, soft colors').character_style, 'anime, soft colors')
