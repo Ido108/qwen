@@ -507,3 +507,14 @@ class AudioSourceTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CastFinishTests(unittest.TestCase):
+    def test_a_character_with_a_given_picture_is_on_screen(self):
+        from backend.director.schemas import Character, Refs
+        narrator = Character(id='C1', name='The narrator', kind='invented', on_screen=False,
+                             reference={'image_ids': ['n.png']})
+        voice = Character(id='C2', name='Voice over', kind='invented', on_screen=False)
+        result = cast.finish([narrator, voice], {}, set(), Refs(), [SimpleNamespace(image_id='n.png', person_id=None)])
+        self.assertEqual([c.on_screen for c in result.characters], [True, False])
+        self.assertEqual(result.characters[0].reference.stamp, 1)

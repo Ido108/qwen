@@ -14,6 +14,8 @@ def finish(characters: list[Character], speaker_map: dict, speakers: set[str], r
     ids = {c.id for c in characters}
     for character in characters:
         character.reference.image_ids = [i for i in character.reference.image_ids if i in given]
+        if character.reference.image_ids:
+            character.on_screen = True      # a picture is given to be seen (a singer named "the narrator" too)
         for image_id in character.reference.image_ids:
             match = by_image.get(image_id) and by_image[image_id].person_match
             person = given[image_id].person_id or (match.person_id if match else None)

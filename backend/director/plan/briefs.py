@@ -55,7 +55,7 @@ def cast(pb: Playbook, data: dict) -> tuple[str, str]:
         'C1, C2, ... in order of importance. Use the brief, the names said in the audio, the voice traits and the '
         'reference images. A reference image with a People match is that real person (kind real_person). A known show '
         'character keeps its show look in words (kind cartoon). An unknown voice becomes an invented character whose '
-        'gender and look follow the lines. A narrator is on_screen false. Every character is an adult. Map every '
+        'gender and look follow the lines. A narrator with no reference image is on_screen false; a character with a reference image is on screen. Every character is an adult. Map every '
         'speaker id to its character in speaker_map; backing vocals map "choir" to "group". Give a confidence and why '
         'for each character. identity_marks are the 1 or 2 visible features that must never be lost (a beard, a '
         'mustache, a hair color).'), JSON_ONLY])

@@ -40,6 +40,9 @@ class RefsAnalysis:
                     raise ValueError(f'The model did not describe reference picture {n}. Run the step again.')
                 if not answer['adult']:
                     raise ValueError(MINOR.format(n=n))
+                if answer['kind'] != 'real_photo' and not references[n - 1].get('person_id'):
+                    # The face scan also finds faces on drawn characters; a People match is only a real photo's.
+                    item = {**item, 'person_match': None}
                 images.append(RefImage(**item, kind=answer['kind'], look=answer['look'], wardrobe=answer.get('wardrobe', ''),
                                        show=answer.get('show'), adult=True, adult_reason=answer['adult_reason']))
         return {'analysis/refs.json': write(p, 'analysis/refs.json', Refs(images=images))}

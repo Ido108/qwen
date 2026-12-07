@@ -92,6 +92,15 @@ class RefsTests(unittest.TestCase):
         self.assertIn('Brief: A band in a bar', call['user'])
         self.assertIn('Image 2: name Avi, label -, role drummer', call['user'])
 
+    def test_a_drawn_character_gets_no_people_match(self):
+        project = make_project(self.root / 'drawn', references=self.references())
+        llm = FakeLlm({'refs_analysis': {'images': [description(1, kind='drawn_character'), description(2),
+                                                    description(3, kind='place')]}})
+        REFS.run(project, make_ctx(project, llm=llm))
+        images = read(project, 'analysis/refs.json')['images']
+        self.assertIsNone(images[0]['person_match'])        # the face scan matched the cartoon face to Dana
+        self.assertEqual(images[1]['person_match']['person_id'], 'p1')     # a person chosen on the page stays
+
     def test_people_embeddings_are_cached_by_image_id(self):
         refs.people_embeddings(self.people)
         refs.people_embeddings(self.people)
