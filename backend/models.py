@@ -330,15 +330,32 @@ def required_reference(request):
     item=entry(request.model_id)
     if request.workflow=='animate':
         # Motion transfer (Wan Animate 2): the character of the first picture does the motion of the source video.
-        if item['kind']!='reference-video' or item['family']!='wan-animate2':
-            raise ValueError('Choose a Wan Animate 2 model for Motion transfer.')
+        if item['kind']!='reference-video' or item['family'] not in ('wan-animate2','scail2'):
+            raise ValueError('Choose a Wan Animate 2 or SCAIL-2 model for Motion transfer.')
         if not request.reference_images:
             raise ValueError('Add a picture of the character for Motion transfer.')
         if request.width*request.height>1344*768:
             raise ValueError('The video size must not exceed 1344 × 768 pixels.')
-        from .reference_sampling import reference_sampling
+        if item['family']=='scail2' and (request.width%32 or request.height%32):
+            raise ValueError('For SCAIL-2 the width and height must be multiples of 32.')
+        from .reference_sampling import reference_sampling, profile_loras
         profile=reference_sampling(item,request.quality,request.steps)
-        return [item['id'],*item['dependencies'],*([profile['lora_id']] if profile.get('lora_id') else [])]
+        return [item['id'],*item['dependencies'],*(lora for lora,_ in profile_loras(profile))]
+    if request.workflow=='edit':
+        # Video editing (Bernini-R): the source video changed as the prompt says, with optional reference pictures.
+        if item['kind']!='reference-video' or item['family']!='bernini-r':
+            raise ValueError('Choose a Bernini-R model to edit a video.')
+        if not request.prompt.strip():
+            raise ValueError('Describe the edit.')
+        if len(request.reference_images)>8:
+            raise ValueError('Use at most 8 reference pictures.')
+        if request.width%16 or request.height%16:
+            raise ValueError('For Bernini-R the width and height must be multiples of 16.')
+        if request.width*request.height>1344*768:
+            raise ValueError('The video size must not exceed 1344 × 768 pixels.')
+        from .reference_sampling import reference_sampling, profile_loras
+        profile=reference_sampling(item,request.quality,request.steps)
+        return list(dict.fromkeys([item['id'],*item['dependencies'],*(lora for lora,_ in profile_loras(profile))]))
     if item['kind']!='reference-video' or item['family']!='minimax-h3-ref2va':
         raise ValueError('Choose a MiniMax H3 Ref2VA model for this workflow.')
     if request.workflow=='faceswap' and not request.reference_images:

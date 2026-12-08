@@ -31,11 +31,27 @@ def part_plan(total: int, part: int = PART_FRAMES) -> list[int]:
     return plan
 
 
+def load_loras(model, loras, progress):
+    """The profile's LoRAs on the model, each at its own strength."""
+    checks = []
+    if loras:
+        from .lora_loading import read_lora_weights, load_model_lora
+    for lora_id, strength in loras:
+        item = entry(lora_id)
+        model, check = load_model_lora(model, read_lora_weights(local_path(item, item['files'][0])), strength, item['title'])
+        checks.append({'id': item['id'], 'title': item['title'], **check})
+    progress(lora_checks=checks)
+    return model
+
+
 def animate(request, prompt, images, progress, preview_directory=None):
+    if entry(request['model_id'])['family'] == 'scail2':
+        from .scail_engine import animate as scail
+        return scail(request, prompt, images, progress, preview_directory)
     import numpy as np
     import torch
     from .video_engine import _runtime
-    from .reference_sampling import reference_sampling
+    from .reference_sampling import reference_sampling, profile_loras
     path_of, read_weights, release = _runtime(progress)
     import comfy.sd
     import comfy.utils
@@ -53,7 +69,7 @@ def animate(request, prompt, images, progress, preview_directory=None):
     picture = torch.from_numpy(np.asarray(images['ref_image_1'].convert('RGB'), dtype=np.float32) / 255).unsqueeze(0)
     from .file_prefetch import prefetch
     prefetch(*(path_of(i) for i in ('wan-umt5-fp8', 'wan-clip-vision-h', 'wan21-vae', selected['id'],
-                                    *([sampling['lora_id']] if sampling.get('lora_id') else []))))
+                                    *(lora for lora, _ in profile_loras(sampling)))))
 
     with torch.no_grad():
         progress(stage='loading_encoder', message='Loading the video text encoder…')
@@ -93,13 +109,7 @@ def animate(request, prompt, images, progress, preview_directory=None):
         del weights, metadata
         if model is None:
             raise RuntimeError(f'{selected["title"]} is not a compatible Wan Animate 2 model.')
-        checks = []
-        if sampling.get('lora_id'):
-            from .lora_loading import read_lora_weights, load_model_lora
-            item = entry(sampling['lora_id'])
-            model, check = load_model_lora(model, read_lora_weights(local_path(item, item['files'][0])), 1.0, item['title'])
-            checks.append({'id': item['id'], 'title': item['title'], **check})
-        progress(lora_checks=checks)
+        model = load_loras(model, profile_loras(sampling), progress)
         model = ModelSamplingSD3().patch(model, sampling['video_shift'])[0]
         # The pose branch runs once per pass instead of on every step (WanAnimate2Cache), kept in RAM.
         model = WanAnimate2Cache.execute(model, 'cpu', 'int8').result[0]

@@ -3613,5 +3613,240 @@
     "bytes": 1264219396,
     "dependencies": [],
     "added_on": "2026-12-08"
+  },
+  {
+    "id": "scail2-int8",
+    "title": "SCAIL-2 · INT8",
+    "kind": "reference-video",
+    "family": "scail2",
+    "format": "INT8",
+    "repo": "Comfy-Org/SCAIL-2",
+    "revision": "fe3c728bc793ba21ca674688f822afb709ad44fb",
+    "directory": "video/Comfy-Org-SCAIL-2",
+    "files": [
+      {
+        "path": "diffusion_models/wan2.1_14B_SCAIL_2_int8_convrot.safetensors",
+        "bytes": 16654506256,
+        "sha256": "a2114c18a811243185f103765cd5004b61652141aa55a9016d3bdceebceb5ac0"
+      }
+    ],
+    "bytes": 16654506256,
+    "dependencies": [
+      "wan-umt5-fp8",
+      "wan21-vae",
+      "wan-clip-vision-h",
+      "sam3-1"
+    ],
+    "generation_defaults": {
+      "steps": 6,
+      "max_frames": 2401,
+      "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_wan21_scail2_character_replacement_int8.json",
+      "note": "Motion transfer or character replacement: the character of one picture does the motion of the source video.",
+      "quality": "turbo",
+      "profiles": {
+        "turbo": {
+          "steps": 6,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 5.0,
+          "label": "Turbo",
+          "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_wan21_scail2_character_replacement_int8.json",
+          "loras": [
+            {
+              "id": "scail2-dpo-lora",
+              "strength": 1.0
+            },
+            {
+              "id": "wan-animate2-lightx2v-lora",
+              "strength": 0.8
+            }
+          ],
+          "field_sources": {
+            "steps": "workflow",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow"
+          }
+        },
+        "standard": {
+          "steps": 40,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "guidance": 5.0,
+          "video_shift": 5.0,
+          "label": "Standard",
+          "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_wan21_scail2_character_replacement_int8.json",
+          "loras": [
+            {
+              "id": "scail2-dpo-lora",
+              "strength": 1.0
+            }
+          ],
+          "field_sources": {
+            "steps": "workflow",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow"
+          }
+        }
+      }
+    },
+    "model_group": "SCAIL-2 · INT8",
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "scail2-dpo-lora",
+    "title": "SCAIL-2 · DPO LoRA",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Comfy-Org/SCAIL-2",
+    "revision": "fe3c728bc793ba21ca674688f822afb709ad44fb",
+    "directory": "video/Comfy-Org-SCAIL-2",
+    "files": [
+      {
+        "path": "loras/wan2.1_SCAIL_2_DPO_lora_bf16.safetensors",
+        "bytes": 1226936552,
+        "sha256": "b106522036f64e50f5f8ae3b808973515ff442cc2fac27b65d875eafb95b89e2"
+      }
+    ],
+    "bytes": 1226936552,
+    "dependencies": [],
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "sam3-1",
+    "title": "SAM 3.1 · person tracking",
+    "kind": "reference-support",
+    "format": "FP16",
+    "repo": "Comfy-Org/sam3.1",
+    "revision": "7bb8374780a725b4353ed31f3a9395c9742b5621",
+    "directory": "video/Comfy-Org-sam3.1",
+    "files": [
+      {
+        "path": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+        "bytes": 1745546848,
+        "sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03"
+      }
+    ],
+    "bytes": 1745546848,
+    "dependencies": [],
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "bernini-r-int8",
+    "title": "Bernini-R · INT8",
+    "kind": "reference-video",
+    "family": "bernini-r",
+    "format": "INT8",
+    "repo": "Comfy-Org/Bernini-R",
+    "revision": "f7fd9812e54095d0c511d5e7429e6d8f6acc381a",
+    "directory": "video/Comfy-Org-Bernini-R",
+    "files": [
+      {
+        "path": "diffusion_models/wan2.2_bernini_r_high_noise_int8_convrot.safetensors",
+        "bytes": 14535868680,
+        "sha256": "9d9a84f6e70032bd8f1dab40f5b0270fefd259ac5111a52b4acb752773c119b3"
+      }
+    ],
+    "bytes": 14535868680,
+    "dependencies": [
+      "bernini-r-low-int8",
+      "wan-umt5-fp8",
+      "wan21-vae"
+    ],
+    "generation_defaults": {
+      "steps": 6,
+      "max_frames": 73,
+      "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_bernini_r_video_editing.json",
+      "note": "Video editing: the source video changed as the prompt says, with optional reference pictures.",
+      "quality": "turbo",
+      "profiles": {
+        "turbo": {
+          "steps": 6,
+          "split_step": 3,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "label": "Turbo",
+          "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_bernini_r_video_editing.json",
+          "loras": [
+            {
+              "id": "bernini-lightx2v-t2v-lora",
+              "strength": 3.0,
+              "expert": "high"
+            },
+            {
+              "id": "bernini-lightx2v-t2v-lora",
+              "strength": 1.5,
+              "expert": "low"
+            }
+          ],
+          "field_sources": {
+            "steps": "workflow",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow"
+          }
+        },
+        "standard": {
+          "steps": 40,
+          "split_step": 20,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "guidance": 5.0,
+          "label": "Standard",
+          "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_bernini_r_video_editing.json",
+          "field_sources": {
+            "steps": "workflow",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow"
+          }
+        }
+      }
+    },
+    "model_group": "Bernini-R · INT8",
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "bernini-r-low-int8",
+    "title": "Bernini-R · low-noise expert · INT8",
+    "kind": "reference-support",
+    "format": "INT8",
+    "repo": "Comfy-Org/Bernini-R",
+    "revision": "f7fd9812e54095d0c511d5e7429e6d8f6acc381a",
+    "directory": "video/Comfy-Org-Bernini-R",
+    "files": [
+      {
+        "path": "diffusion_models/wan2.2_bernini_r_low_noise_int8_convrot.safetensors",
+        "bytes": 14535868680,
+        "sha256": "98fe00c6e38a745929cd7770a84ae3814c834d2ed7bef6b8a0a526c896fe8e5c"
+      }
+    ],
+    "bytes": 14535868680,
+    "dependencies": [],
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "bernini-lightx2v-t2v-lora",
+    "title": "Wan · lightx2v T2V step distill LoRA",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Kijai/WanVideo_comfy",
+    "revision": "8260d429d19fd7a72304cad059160b95d843913f",
+    "directory": "video/Kijai-WanVideo_comfy",
+    "files": [
+      {
+        "path": "Lightx2v/lightx2v_T2V_14B_cfg_step_distill_v2_lora_rank64_bf16.safetensors",
+        "bytes": 630697104,
+        "sha256": "37d49218544b9e0bfb8e831d1399f451fbc5068aff6474f42a90c928363c3573"
+      }
+    ],
+    "bytes": 630697104,
+    "dependencies": [],
+    "added_on": "2026-12-08"
   }
 ]

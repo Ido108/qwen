@@ -256,6 +256,9 @@ def run(request, job, directory, update):
         # LTX 2.5 runs the official ComfyUI LTX workflows; MiniMax H3 keeps its own engine.
         from .ltx_engine import generate_video
         frames, audio = generate_video(request, prompt, images, update, preview_directory=directory)
+    elif reference and request['workflow']=='edit':
+        from .bernini_engine import edit
+        frames, audio = edit(request, prompt, images, update, preview_directory=directory)
     elif reference and request['workflow']=='animate':
         from .wan_engine import animate
         frames, audio = animate(request, prompt, images, update, preview_directory=directory)

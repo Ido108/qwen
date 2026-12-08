@@ -2043,7 +2043,7 @@ def queue_reference_video(body: ReferenceVideoRequest):
         body.part_frames=max(22,chosen-(chosen-5)%17)
         # Motion transfer continues itself part after part inside the Wan engine (wan_engine.animate).
         resolve_reference_clip(body,duration,maximum,unlimited=body.workflow=='animate' or runs_in_parts({**body.model_dump(),'kind':'reference-video'}))
-        if body.workflow=='animate':
+        if body.workflow in ('animate','edit'):
             body.enhance=False
         if body.person_assignments and body.workflow=='crossview' and not body.replace_subjects_first:
             raise ValueError('Enable Replace subjects first to use person assignments in Camera view.')

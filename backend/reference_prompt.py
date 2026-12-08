@@ -25,6 +25,8 @@ def build_reference_prompt(request: dict, instructions: str | None = None, *, re
     workflow = 'faceswap' if replacement else request['workflow']
     if workflow == 'animate':
         return animate_prompt((request.get('prompt') or '') if instructions is None else instructions)
+    if workflow == 'edit':  # Bernini-R reads the edit as plain text; it has no @ tags
+        return re.sub(r'[ \t]{2,}', ' ', TAG.sub('', (request.get('prompt') or '') if instructions is None else instructions)).strip()
     if workflow == 'faceswap' and request.get('replace_mode') == 'character' and single_identity(request):
         return character_swap_prompt(request, reference_instructions(request, replacement=replacement) if instructions is None else instructions.strip())
     if workflow == 'faceswap' and single_identity(request):

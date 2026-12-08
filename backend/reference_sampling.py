@@ -2,7 +2,7 @@
 
 
 def reference_sampling(item, quality=None, steps=None):
-    if item.get('family') not in ('minimax-h3-ref2va', 'wan-animate2'):
+    if item.get('family') not in ('minimax-h3-ref2va', 'wan-animate2', 'scail2', 'bernini-r'):
         raise ValueError('Choose a MiniMax H3 Ref2VA model for this workflow.')
     defaults = item['generation_defaults']
     quality = quality or defaults['quality']
@@ -22,3 +22,10 @@ def reference_sampling(item, quality=None, steps=None):
             raise ValueError('Steps must be a whole number from 1 to 60.')
         profile['steps'] = steps
     return profile
+
+
+def profile_loras(profile):
+    """The LoRAs a profile loads, each with its strength: a list of {id, strength}, or the single lora_id at 1.0."""
+    if profile.get('loras'):
+        return [(item['id'], float(item.get('strength', 1.0))) for item in profile['loras']]
+    return [(profile['lora_id'], 1.0)] if profile.get('lora_id') else []
