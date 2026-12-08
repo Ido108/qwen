@@ -58,7 +58,7 @@ test('turbo models of a family get their own group after the standard ones, and 
     if(key.endsWith(' · Turbo')){const base=key.replace(/ · Turbo$/,'');if(keys.includes(base))assert.ok(keys.indexOf(base)<keys.indexOf(key),key);}
   }
   assert.ok(keys.some(k=>k.endsWith(' · Turbo')),'some turbo group exists');
-  assert.equal(newMark({added_on:new Date().toISOString().slice(0,10)}),' · New');
+  assert.equal(newMark({added_on:new Date().toISOString().slice(0,10)}),' 🟩 New');
   assert.equal(newMark({added_on:'2020-01-01'}),'');
   assert.equal(newMark({}),'');
 });

@@ -55,7 +55,7 @@ export const pageTitle=(m:ModelEntry,task:VideoTask)=>modelLabel(task==='create'
 
 /** A model or generation mode added to the catalog in the last 30 days. */
 export const isNew=(m?:{added_on?:string}|null)=>!!m?.added_on&&Date.now()-Date.parse(m.added_on)<30*864e5;
-export const newMark=(m?:{added_on?:string}|null)=>isNew(m)?' · New':'';
+export const newMark=(m?:{added_on?:string}|null)=>isNew(m)?' 🟩 New':'';
 
 /** A step-distilled model (Turbo merged in, or trained for a few steps): listed apart from the standard ones. */
 export const isTurbo=(m:ModelEntry)=>m.generation_defaults?.quality==='turbo'||m.family==='fasth3'||(m.family||'').endsWith('-turbo')||

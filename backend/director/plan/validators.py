@@ -84,6 +84,21 @@ def cast_in(prompt: str, cast: Cast) -> list[str]:
     return [c.id for c in cast.characters if c.id in tokens or (c.name and _name(c).search(TOKEN.sub('', prompt)))]
 
 
+STRAY = 0.5          # a stretch of words shorter than this, apart from the others, is a breath or a noise, not singing
+
+
+def heard_lines(lines: list) -> list:
+    """The lines that are really sung: the transcript also marks short stray "words" over breaths and the
+    instrumental, and a lone stretch under half a second makes the model sing where nobody sings."""
+    groups: list[list] = []
+    for line in sorted(lines, key=lambda l: l.at):
+        if groups and line.at - max(l.at + l.dur for l in groups[-1]) < 0.6:
+            groups[-1].append(line)
+        else:
+            groups.append([line])
+    return [l for g in groups if max(l.at + l.dur for l in g) - g[0].at >= STRAY for l in g]
+
+
 def policy_problems(text: str, part: ScriptPart, ctx: PlanCtx) -> list[str]:
     """Rule 8 on a text of the part: the part's cast and every cast member the text names count for the real-person
     rule."""
@@ -123,6 +138,9 @@ def validate_part(part: ScriptPart, ctx: PlanCtx) -> list[Issue]:
         add(1, f'the part index {part.index} is not grid part {ctx.grid_part.index}')
     if part.lipsync and ctx.grid_part.kind not in ('sung', 'speech'):
         add(1, f'a {ctx.grid_part.kind} part has no lip sync')
+    elif part.lipsync and ctx.grid_part.lines and not heard_lines(ctx.grid_part.lines):
+        add(1, 'Nobody sings in this part: the words found here are only short sounds. Write it without singing and '
+               'with no lip sync, every mouth closed.')
     # 2: shot markers
     shots = split_shots(prompt)
     numbers = [n for n, _ in shots if n is not None]

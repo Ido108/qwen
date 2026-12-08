@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from ..schemas import Cast, Character, ScriptPart
 from .parts import referenced
-from .validators import TOKEN
+from .validators import TOKEN, heard_lines
 
 STAMP_SUFFIX = ('The numbered red name stamps in the reference picture are only labels: never show them, no text on '
                 'screen.')
@@ -150,6 +150,20 @@ def word_spans(lines: list) -> list[tuple[float, float]]:
 def _spans(spans: list[tuple[float, float]]) -> str:
     marks = [f'{a:.1f} to {b:.1f}' for a, b in spans]
     return (f'{", ".join(marks[:-1])} and {marks[-1]}' if len(marks) > 1 else marks[0]) + ' seconds'
+
+
+CROWD = re.compile(r'\b(crowd|people|guests|dancers|zombies?|ghouls?|corpses?|dead|others|figures|neighbou?rs|band|'
+                   r'choir|friends|couples|audience|mourners|group|strangers|passers?-?by|onlookers|extras)\b', re.I)
+
+
+def only_named(names: list[str], prompt: str) -> str:
+    """The style opening speaks of "the side characters and the crowd", so a part of two people grows a third; a part
+    whose own text has no crowd says that only its named people are there."""
+    if not names or CROWD.search(prompt):
+        return ''
+    who = names[0] if len(names) == 1 else f'{", ".join(names[:-1])} and {names[-1]}'
+    verb = 'is' if len(names) == 1 else 'are'
+    return f'Only {who} {verb} in this part: no one else appears anywhere in the frame.'
 
 
 def mouth_sentence(lines: int, lipsync: bool, few: list[float] = (), spans: list[tuple[float, float]] = ()) -> str:

@@ -229,7 +229,8 @@ def check_takes(p, ctx, only: list[int] | None = None) -> list[tuple[int, int]]:
     state = files.state(p)
     own_audio = inp.audio is None and options.voice_mode == 'model'
     todo = [(int(key), take) for key, history in files.takes(p).items() for take in history
-            if take['status'] == 'succeeded' and take.get('qa') is None and (only is None or int(key) in only)]
+            if take['status'] == 'succeeded' and take.get('qa') is None and (only is None or int(key) in only)
+            and int(key) in script and int(key) in grid]     # takes of parts an older plan had are history only
     results: dict[tuple[int, int], dict] = {}
     items = []
     for index, take in todo:

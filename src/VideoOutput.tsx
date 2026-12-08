@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import type {SavedJob} from './JobQueue';
+import {LiveJobSettings,type SavedJob} from './JobQueue';
 import type {ModelState} from './ModelSettings';
 import {VideoProgress} from './VideoProgress';
 import {GenerationTiming} from './GenerationTiming';
@@ -17,7 +17,7 @@ export function VideoOutput({job,result,busy,clock,models,onSendVideo,upscale=fa
   const live=busy&&view==='live';
   const preview=live&&job?.preview_url&&!previewError;
   return <>
-    <div className="section-heading"><h2>{live?'Live preview':upscale?'Upscaled video':'Result'}</h2><small>{live?(job?.preview_chunk?`Section ${job.preview_chunk}`:job?.preview_step?`Step ${job.preview_step}`:'In progress'):result?.width?`${result.width} × ${result.height}${result.duration_seconds!=null?` · ${videoSeconds(result.duration_seconds)}`:''}`:'MP4'}</small></div>
+    <div className="section-heading"><h2>{live?'Live preview':upscale?'Upscaled video':'Result'}</h2><small>{live?(job?.preview_chunk?`Section ${job.preview_chunk}`:job?.preview_step?`Step ${job.preview_step}`:'In progress'):result?.width?`${result.width} × ${result.height}${result.duration_seconds!=null?` · ${videoSeconds(result.duration_seconds)}`:''}`:'MP4'}</small></div>{live?<LiveJobSettings job={job} models={models}/>:null}
     {busy&&result?<div className="reference-preview-tabs"><button className={view==='live'?'active':''} onClick={()=>setView('live')}>Live preview</button><button className={view==='result'?'active':''} onClick={()=>setView('result')}>Previous result</button></div>:null}
     <div className="shared-video-output">
       {preview?<img src={`${job!.preview_url}?v=${job!.preview_updated_at}`} alt={frames?'The latest finished frame':upscale?'Upscaled frames from the latest completed section':'Approximate video from the latest generation step'} onError={()=>setPreviewError(true)}/>:live&&job?.kind==='kie-video'?<div className="video-empty"><strong>Your video will appear here</strong></div>:live?<div className="video-empty"><strong>{previewError?'Preview could not be loaded':job?.preview_unavailable?'Live preview is unavailable':'Preparing your preview'}</strong><span>{job?.preview_unavailable||previewError?'Processing continues. The finished video will appear here.':frames?'The preview appears when the first frames are finished.':upscale?'The preview appears when the first section has finished.':'The first preview appears after the first generation step.'}</span></div>:result?.video_url?<video key={result.id+result.video_url} controls playsInline preload="metadata" poster={result.poster_url} src={result.video_url} onError={()=>setPlayError(true)}/>:<div className="video-empty"><strong>Your video will appear here</strong></div>}

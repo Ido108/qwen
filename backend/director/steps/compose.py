@@ -74,16 +74,21 @@ class ComposeStep(PlanStep):
             chars = pictures(new, seen, mode) if new.engine == 'ref2va' else []
             refset = composer.refset(mode, chars, [labels.get((c.reference.image_ids or [''])[0]) or composer.noun(c)
                                                    for c in chars]) if chars else composer.RefSet(mode)
+            heard = composer.heard_lines(plan_ctx.grid_part.lines)
             if new.validation.ok:
                 spoken = new
                 if new.audio_source != 'silence':     # the video model hears the music on every engine
                     part = plan_ctx.grid_part
-                    few = composer.few_words(part.lines, part.end - part.start, part.sung_seconds) if new.lipsync else []
-                    mouth = composer.mouth_sentence(len(part.lines), bool(new.lipsync), few,
+                    sung = part.sung_seconds if len(heard) == len(part.lines) else sum(l.dur for l in heard)
+                    few = composer.few_words(heard, part.end - part.start, sung) if new.lipsync else []
+                    mouth = composer.mouth_sentence(len(heard), bool(new.lipsync), few,
                                                     composer.word_spans(
-                        [l for l in part.lines if l.voice in ('lead', 'both')] or part.lines))
+                        [l for l in heard if l.voice in ('lead', 'both')] or heard))
                     said = composer.sparse_singing(new.writer_prompt) if few else new.writer_prompt
-                    spoken = new.model_copy(update={'writer_prompt': composer.with_mouth(said, data.ending, mouth)})
+                    names = [c.name for c in cast.characters if c.id in new.cast and c.on_screen]
+                    alone = composer.only_named(names, new.writer_prompt)
+                    spoken = new.model_copy(update={'writer_prompt': composer.with_mouth(
+                        said, data.ending, f'{mouth} {alone}'.strip())})
                 own = composer.style_prefix(seen, refset) if new.pictures else prefix
                 final, image_labels = composer.compose(spoken, seen, {'prefix': own if mode == 'leads_lineup'
                                                                       else ''}, refset)

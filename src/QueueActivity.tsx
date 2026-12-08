@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {jobKindLabel,type QueueState,type SavedJob} from './JobQueue';
+import {jobKindLabel,jobSettings,type QueueState,type SavedJob} from './JobQueue';
 import {formatDuration} from './duration';
 import {upscaleFraction,upscaleStageLabel} from './upscaleProgress';
 import {PORTRAIT_KINDS} from './portraitControls';
@@ -30,7 +30,7 @@ export function stepLabel(job:SavedJob){
 }
 
 /** One persistent status for the whole queue, independent of the last submitted job. */
-export function QueueActivity({state,error,onOpen,onView,onResume,onStop,stopping=false}:{state:QueueState;error:string;onOpen:()=>void;onView:(job:SavedJob)=>void;onResume?:()=>void;onStop?:(id:string)=>void;stopping?:boolean}){
+export function QueueActivity({state,error,onOpen,onView,onResume,onStop,stopping=false,modelTitle}:{state:QueueState;error:string;onOpen:()=>void;onView:(job:SavedJob)=>void;onResume?:()=>void;onStop?:(id:string)=>void;stopping?:boolean;modelTitle?:(id:string)=>string}){
   const tracked=useRef(new Set<string>());
   const [finished,setFinished]=useState<SavedJob|null>(null);
   const [now,setNow]=useState(Date.now());
@@ -55,12 +55,17 @@ export function QueueActivity({state,error,onOpen,onView,onResume,onStop,stoppin
   const maximum=active?(download?active.download_total_bytes:engine!==null?1:upscale?100:steps?active.total_steps:0):0;
   const value=active?(download?active.download_completed_bytes:engine!==null?position:upscale?Math.round(upscaleFraction(active,now)*100):active.step):0;
   const elapsed=active?.started_at?Math.max(0,Math.floor(now/1000-active.started_at)):0;
+  // The worker measures each sampling step; the time left is the steps still to run at that pace.
+  const perStep=active?.stage==='generating'?Number(active.sampling_step_seconds)||0:0;
+  const left=perStep&&active&&active.total_steps>active.step?Math.round(perStep*(active.total_steps-(active.step||0))):0;
+  const times=[steps,perStep?`${perStep.toFixed(1)} s per step`:'',elapsed?`${formatDuration(elapsed)} total`:'',left?`about ${formatDuration(left)} left`:''].filter(Boolean).join(' · ');
+  const settings=active?jobSettings(active,modelTitle):'';
   return <section className="queue-activity" aria-label="Generation status">
     {active||waiting||state.paused||error?<div className="queue-activity-main">
       {active?<span className="queue-activity-icon" aria-hidden="true"><span className="spinner-ring"/></span>:null}
       <div className="queue-activity-copy">
-        <div className="queue-activity-title"><strong role="status">{active?`${jobKindLabel(active)} · ${stage}`:stage}</strong><span>{steps}{steps&&elapsed?' · ':''}{elapsed?formatDuration(elapsed):''}</span></div>
-        <div className="queue-activity-detail"><span>{waiting?`${waiting} waiting${state.paused?' · Queue paused':''}`:state.paused?(active?'Current job continues · New jobs wait':'New jobs wait until you resume the queue'):''}</span>{error?<span className="queue-reconnecting">Reconnecting · Last known progress</span>:null}</div>
+        <div className="queue-activity-title"><strong role="status">{active?`${jobKindLabel(active)} · ${stage}`:stage}</strong><span>{times}</span></div>
+        <div className="queue-activity-detail">{settings?<span className="queue-activity-settings" title={settings}>{settings}</span>:null}<span>{waiting?`${waiting} waiting${state.paused?' · Queue paused':''}`:state.paused?(active?'Current job continues · New jobs wait':'New jobs wait until you resume the queue'):''}</span>{error?<span className="queue-reconnecting">Reconnecting · Last known progress</span>:null}</div>
         {active?<progress aria-label={download?'Model download progress':'Current stage progress'} value={maximum?value||0:undefined} max={maximum||1}/>:null}
       </div>
       {active&&onStop&&active.status==='running'?<button className="text-button queue-activity-stop" disabled={stopping} onClick={()=>onStop(active.id)} title="Stop the running job">{stopping?'Stopping…':'Stop'}</button>:null}

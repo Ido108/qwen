@@ -338,6 +338,15 @@ function App(){
       if(item.kind==='image-lora')setParams(p=>{const selected=compatibleLoras(p.loras,modelState?.models||[],fitting?.family||family);return {...p,...(fitting?{model_id:fitting.id,steps:null,cfg:null,sampler:null,scheduler:null}:{}),loras:selected.some(l=>l.id===item.id)?selected:[...selected,{id:item.id,strength:lora?.default_strength??1}]};});
       else{manualSampling.current.clear();setParams(p=>({...p,model_id:item.id,steps:null,cfg:null,sampler:null,scheduler:null}));}
       setTab('image');window.history.replaceState(null,'','#images');setNotice(item.kind==='image-lora'?`LoRA added${fitting?`, and the model changed to ${fitting.title}, which the LoRA works with`:''}. Its strength is under LoRAs.`:'Model selected.');}
+  /** The tab of a job, where its live preview or its result shows (the settings stay as they are). */
+  function goToJob(saved:SavedJob){
+    const kind=saved.kind||'';
+    if(['training','captioning'].includes(kind)){setTab('train');window.history.replaceState(null,'','#train');return;}
+    if(kind==='video')return showVideo(saved.request.workflow==='orbit'?'orbit':'create',saved.request.workflow==='orbit'?undefined:(saved.request.first_frame||saved.request.mode==='image'?'image':'text'));
+    const section:Record<string,VideoSection>={'multi-reference':'multi-reference','reference-video':'reference',upscale:'upscale','face-restore':'upscale',animate:'animate',lipsync:'lipsync','extract-audio':'extract-audio','kie-video':'kie'};
+    if(section[kind])return showVideo(section[kind]);
+    setTab('image');setImageSection(saved.request.swap||kind==='swap'?'swap':'create');window.history.replaceState(null,'','#images');
+  }
   function viewJob(saved:SavedJob){if(['training','captioning'].includes(saved.kind||'')){restoreJob(saved);return;}setGalleryView({job:saved,key:Date.now()});setTab('gallery');window.history.replaceState(null,'','#gallery');}
   useEffect(()=>{let alive=true,timer:number; async function connect(){try{
     const [cfg,ex,old]=await Promise.all([api('/api/config'),api('/api/examples'),api('/api/history')]);
@@ -506,7 +515,7 @@ function App(){
     </header>
     {inputs.length?<BoxEditor src={inputs[0].url} open={boxOpen} {...(activeTool?.id==='move-object'?{title:'Mark the object and where it goes',hint:'Draw two boxes: one around the object, one where it should go.'}:{})} onClose={()=>setBoxOpen(false)} onApply={async png=>{const data=new FormData();data.append('files',new File([png],'marked.png',{type:'image/png'}));const [marked]=await api('/api/uploads',{method:'POST',body:data});setInputs(old=>[marked,...old.slice(1)]);}}/>:null}
     <ConnectionNotice/>
-    <JobQueue api={api} state={queue.state} error={queue.error} refresh={queue.refresh} open={queueOpen} onOpen={setQueueOpen} onRestore={restoreJob} onView={viewJob} modelTitle={id=>modelLabel(modelState?.models.find(m=>m.id===id)?.title||id)}/>
+    <JobQueue api={api} state={queue.state} error={queue.error} refresh={queue.refresh} open={queueOpen} onOpen={setQueueOpen} onRestore={restoreJob} onView={viewJob} onGo={goToJob} modelTitle={id=>modelLabel(modelState?.models.find(m=>m.id===id)?.title||id)}/>
     {tab==='image'&&swapTools.length?<nav className="video-workflow-nav" role="tablist" aria-label="Image tools">
       <button role="tab" aria-selected={imageSection==='create'} onClick={()=>showImageSection('create')}>Create and edit</button>
       <button role="tab" aria-selected={imageSection==='swap'} onClick={()=>showImageSection('swap')}>Swap</button>
