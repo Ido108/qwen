@@ -35,7 +35,7 @@ export type AudioInput={upload_id:string;name:string;start:number;end:number|nul
 export type ExactWords={kind:ExactWordsKind;value:string};
 export type ReferenceInput={image_id:string;name:string;label:string;person_id:string|null;role_hint:string};
 export type Options={
-  width:number;height:number;fps:24;ref_model:string;t2v_model:string;quality:'standard'|'turbo'|null;steps:number|null;
+  width:number;height:number;fps:24;ref_model:string;t2v_model:string;quality:string|null;steps:number|null;
   reference_mode:ReferenceMode;content_level:ContentLevel;lipsync:LipsyncOption;lipsync_amount:'full'|'some';voice_mode:VoiceMode;stop_after:StopAfter;
   max_redo_per_part:number;redo_budget_ratio:number;max_waves:number;seed_base:number|null;language:string|null;captions:boolean;
   create_characters:boolean;character_style:string;

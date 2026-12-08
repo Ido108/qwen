@@ -91,9 +91,9 @@ class Options(_Model):
     width: int = Field(default=1344, ge=256, le=1344, multiple_of=32)
     height: int = Field(default=768, ge=256, le=1344, multiple_of=32)
     fps: Literal[24] = 24
-    ref_model: str = 'h3-ref-singularity-v2-int8'
+    ref_model: str = 'h3-ref-base-int8'
     t2v_model: str = 'h3-int8'
-    quality: Literal['standard', 'turbo'] | None = None
+    quality: str | None = Field(default=None, pattern=r'^[a-z0-9-]{1,40}$')
     steps: int | None = Field(default=None, ge=1, le=60)
     reference_mode: ReferenceMode = 'auto'
     content_level: ContentLevel = 'implied'

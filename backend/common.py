@@ -161,7 +161,7 @@ class VideoRequest(BaseModel):
     frames: int = Field(default=124, ge=22, le=14387)
     seed: int = Field(default=0, ge=0, le=2147483647)
     randomize_seed: bool = True
-    quality: Literal['standard', 'turbo'] | None = None
+    quality: str | None = Field(default=None, pattern=r'^[a-z0-9-]{1,40}$')
     # LTX 2.5 is distilled and always runs its fixed schedule; this applies to MiniMax H3.
     steps: int | None = Field(default=None, ge=1, le=60)
     audio: bool = True
@@ -231,7 +231,7 @@ class ReferenceVideoRequest(BaseModel):
     height: int = Field(default=448, ge=256, le=1344)
     frames: int = Field(default=124, ge=22)  # one pass: up to 362 (checked below); workflows that run in parts have no limit (long_faceswap.runs_in_parts)
     steps: int | None = Field(default=None, ge=1, le=60)
-    quality: Literal['standard', 'turbo'] | None = None
+    quality: str | None = Field(default=None, pattern=r'^[a-z0-9-]{1,40}$')
     seed: int = Field(default=0, ge=0, le=2147483647)
     randomize_seed: bool = True
     reference_image_size: Literal['match', 'max'] = 'match'

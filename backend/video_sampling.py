@@ -3,7 +3,10 @@ from .reference_sampling import reference_sampling
 
 
 def scheduler_sigmas(profile, model, shift_model, calculate_sigmas):
-    """A publisher graph can shift its scheduler separately from its guider."""
+    """A publisher graph can shift its scheduler separately from its guider, or give its own sigmas (ManualSigmas)."""
+    if profile.get('sigmas'):
+        import torch
+        return torch.tensor(profile['sigmas'], dtype=torch.float32)
     video = profile.get('scheduler_video_shift', profile['video_shift'])
     audio = profile.get('scheduler_audio_shift', profile['audio_shift'])
     if (video, audio) == (profile['video_shift'], profile['audio_shift']):
@@ -34,6 +37,11 @@ def video_sampling(item, quality=None, steps=None, last_frame=False):
             'embedded_turbo','field_sources','steps_range','step_options','workflow_source')})
         if quality == 'turbo' and not defaults.get('embedded_turbo'):
             profile.update(steps=8, lora_id='h3-turbo')
+        elif quality not in ('standard', 'turbo'):
+            # a speed LoRA's own generation mode (models.accelerated)
+            if quality not in (defaults.get('profiles') or {}):
+                raise ValueError('This model has no such generation mode. Choose Standard or Turbo.')
+            profile.update(defaults['profiles'][quality])
         profile.update(quality=quality, default_steps=profile['steps'])
         if steps is not None:
             if isinstance(steps,bool) or not isinstance(steps,int) or not 1 <= steps <= 60:
@@ -41,5 +49,8 @@ def video_sampling(item, quality=None, steps=None, last_frame=False):
             profile['steps'] = steps
     else:
         raise ValueError('This model does not support video generation.')
+    if profile.get('sigmas'):
+        # a fixed sigma schedule decides the number of steps
+        profile.update(steps=len(profile['sigmas']) - 1, fixed_steps=True)
     profile.update(cfg=1.0, guidance=1.0, total_steps=profile['steps'])
     return profile

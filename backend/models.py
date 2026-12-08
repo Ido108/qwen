@@ -32,7 +32,41 @@ def catalog():
     from .civitai import user_catalog
     from .lora_preferences import read
     preferences = read()
-    return [{**item, **preferences.get(item['id'], {})} for item in items+user_catalog()]
+    return accelerated([{**item, **preferences.get(item['id'], {})} for item in items+user_catalog()])
+
+ACCELERATED_FAMILIES=('minimax-h3','minimax-h3-ref2va')
+PROFILE_FIELDS=('steps','sampler','scheduler','guidance','video_shift','audio_shift','sigmas','source','label','note')
+
+def takes_accelerator(item):
+    """A checkpoint a step-distillation LoRA can go on: not one with Turbo merged in, not one whose card says no
+    Turbo LoRA. A Ref2VA checkpoint takes one when it already has a Turbo profile (a GGUF Ref2VA does not)."""
+    defaults=item.get('generation_defaults') or {}
+    if item.get('kind') not in ('video','reference-video') or item.get('family') not in ACCELERATED_FAMILIES:
+        return False
+    if defaults.get('embedded_turbo') or defaults.get('no_turbo') or defaults.get('quality','standard')!='standard':
+        return False
+    return item['family']=='minimax-h3' or 'turbo' in (defaults.get('profiles') or {})
+
+def accelerated(items):
+    """Every speed LoRA (an entry with `speed_mode`) becomes a generation mode of each checkpoint of its
+    families: its own steps, sampler, scheduler, shifts or sigmas, with the LoRA at strength 1."""
+    accelerators=[item for item in items if item.get('speed_mode')]
+    if not accelerators:
+        return items
+    out=[]
+    for item in items:
+        if takes_accelerator(item):
+            extra={}
+            for lora in accelerators:
+                spec=lora['speed_mode']
+                if item['family'] in spec['families'] and item['id'] in spec.get('only',[item['id']]):
+                    extra[spec['quality']]={**{k:spec[k] for k in PROFILE_FIELDS if k in spec},'guidance':1.0,
+                        'lora_id':lora['id'],'field_sources':{'steps':'model','sampler':'model','scheduler':'model'}}
+            if extra:
+                defaults=item['generation_defaults']
+                item={**item,'generation_defaults':{**defaults,'profiles':{**(defaults.get('profiles') or {}),**extra}}}
+        out.append(item)
+    return out
 
 def entry(model_id):
     for item in catalog():

@@ -4,6 +4,7 @@ import {VideoImageLibrary,type VideoLibraryData} from '../VideoImageLibrary';
 import {inputImage} from '../Gallery';
 import type {Api,ModelState} from '../ModelSettings';
 import {videoModelsFor,modelLabel} from '../videoModels';
+import {modeLabel} from '../VideoModelSettings';
 import type {AudioInput,DirectorSettings,ExactWords,FormatChoice,Options,ReferenceInput} from './directorTypes';
 import {LlmPicker} from '../llm/LlmPicker';
 import {saveSelection,type LlmSelection} from '../llm/authService';
@@ -29,6 +30,7 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
   const option=<K extends keyof Options>(name:K,value:Options[K])=>onChange({options:{...options,[name]:value}});
   const stopAfter=options.stop_after??'never';
   const refModels=videoModelsFor(models?.models,'references').filter(m=>m.family==='minimax-h3-ref2va');
+  const refModel=refModels.find(m=>m.id===(options.ref_model??'h3-ref-base-int8'));const refProfiles=refModel?.generation_defaults?.profiles||{};
   useEffect(()=>{if(!keyFocus)return;setMore(true);requestAnimationFrame(()=>keyField.current?.focus());},[keyFocus]);
   const lockedInputs=readOnly||created;
   function addReference(image:{id:string;subjectLabel?:string;personId?:string;name?:string}){
@@ -85,9 +87,11 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
           <option value="auto">Automatic</option><option value="leads_lineup">One picture of the leads</option><option value="part_cast_lineup">One picture per part</option><option value="separate">Separate faces</option></select></label>
         <label className="dr-field"><span>Voices when there is no audio</span><select value={options.voice_mode??'tts'} disabled={readOnly} onChange={e=>option('voice_mode',e.target.value as Options['voice_mode'])}>
           <option value="tts">Text to speech</option><option value="model">The video model's sound</option></select></label>
-        <label className="dr-field"><span>Model</span><select value={options.ref_model??'h3-ref-singularity-v2-int8'} disabled={readOnly} onChange={e=>option('ref_model',e.target.value)}>
-          {!refModels.some(m=>m.id===(options.ref_model??'h3-ref-singularity-v2-int8'))?<option value={options.ref_model??'h3-ref-singularity-v2-int8'}>{options.ref_model??'h3-ref-singularity-v2-int8'}</option>:null}
+        <label className="dr-field"><span>Model</span><select value={options.ref_model??'h3-ref-base-int8'} disabled={readOnly} onChange={e=>onChange({options:{...options,ref_model:e.target.value,quality:null}})}>
+          {!refModels.some(m=>m.id===(options.ref_model??'h3-ref-base-int8'))?<option value={options.ref_model??'h3-ref-base-int8'}>{options.ref_model??'h3-ref-base-int8'}</option>:null}
           {refModels.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}</option>)}</select></label>
+        {Object.keys(refProfiles).length>1?<label className="dr-field"><span>Generation mode</span><select value={options.quality&&refProfiles[options.quality]?options.quality:refModel?.generation_defaults?.quality||'standard'} disabled={readOnly} onChange={e=>onChange({options:{...options,quality:e.target.value}})}>
+          {Object.entries(refProfiles).map(([key,profile])=><option key={key} value={key}>{modeLabel(key,profile)}</option>)}</select></label>:null}
         <label className="dr-field"><span>Size</span><select value={`${options.width??1344}x${options.height??768}`} disabled={readOnly}
           onChange={e=>{const [width,height]=e.target.value.split('x').map(Number);onChange({options:{...options,width,height}});}}>
           {SIZES.map(([w,h])=><option key={`${w}x${h}`} value={`${w}x${h}`}>{w} × {h}</option>)}</select></label>

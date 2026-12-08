@@ -7,10 +7,17 @@ export function createSampling(model?:ModelEntry,quality='standard'):SamplingPro
   const d=model?.generation_defaults;
   if(isLtx(model))return {steps:8,cfg:1,sampler:'euler_ancestral',scheduler:'fixed schedule',source:d?.source||''};
   if(model?.family==='fasth3')return {steps:8,cfg:1,sampler:'res_multistep',scheduler:'simple',video_shift:10,audio_shift:3,source:d?.source||''};
-  if(model?.family==='minimax-h3-ref2va'){const profiles=d?.profiles;return profiles?.[quality as 'standard'|'turbo']||profiles?.[d?.quality||'standard']||{steps:d?.steps||20,source:d?.source||''};}
+  if(model?.family==='minimax-h3-ref2va'){const profiles=d?.profiles;return profiles?.[quality]||profiles?.[d?.quality||'standard']||{steps:d?.steps||20,source:d?.source||''};}
+  if(quality!=='standard'&&quality!=='turbo'&&d?.profiles?.[quality])return {cfg:1,...d.profiles[quality]};
   if(quality==='turbo'&&!d?.embedded_turbo)return {steps:8,cfg:1,sampler:'res_multistep',scheduler:'simple',video_shift:12,audio_shift:3,lora_id:'h3-turbo',source:d?.source||''};
   return {steps:20,cfg:1,sampler:'res_multistep',scheduler:'simple',video_shift:12,audio_shift:3,source:'',...d};
 }
+
+/** The name of a generation mode in a mode picker: a speed LoRA's own label, else Standard or Turbo. */
+export function modeLabel(quality:string,profile?:SamplingProfile){return `${profile?.label||(quality==='turbo'?'Turbo':'Standard')} · ${profile?.steps} steps`;}
+
+/** The speed-LoRA modes of a MiniMax H3 text/image-to-video model (Standard and Turbo are listed apart). */
+export function extraModes(model?:ModelEntry){return Object.entries(model?.generation_defaults?.profiles||{}).filter(([key])=>key!=='standard'&&key!=='turbo');}
 
 export function VideoModelSettings({model,profile,steps,frames,width,height,lastFrame=false,workflow='create',fps=24,refine=false,customSteps=false}:{model?:ModelEntry;profile?:SamplingProfile;steps:number;frames:number;width:number;height:number;lastFrame?:boolean;workflow?:'create'|'references'|'video-to-video';fps?:number;refine?:boolean;customSteps?:boolean}){
   if(!model)return null;

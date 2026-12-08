@@ -2940,5 +2940,431 @@
     "scale": 4,
     "license": "CC-BY-4.0",
     "note": "Fast 4x image upscaler for clean photos and AI images (Philip Hofmann, MoSR architecture). It sharpens what is there and adds no new content."
+  },
+  {
+    "id": "h3-ref-pika-flex",
+    "title": "Pika H3 Flex Ref2VA adapter",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Comfy-Org/MiniMax-H3",
+    "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+    "directory": "video/Comfy-Org-MiniMax-H3-flex",
+    "files": [
+      {
+        "path": "loras/pika_h3_flex_ref2va_v1_bf16.safetensors",
+        "bytes": 1956172304,
+        "sha256": "de3745ceb7d8d5c20898dd8fa3a05f1c0b00089ccd55297b2a8bab95c766b0e0"
+      }
+    ],
+    "bytes": 1956172304,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-flex",
+      "label": "Pika Flex",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 6,
+      "sampler": "lcm",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "sigmas": [
+        1.0,
+        0.972973,
+        0.923077,
+        0.8,
+        0.571429,
+        0.333333,
+        0.0
+      ],
+      "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_pika_h3_flex_ref2va.json"
+    }
+  },
+  {
+    "id": "h3-ref-pika-turbo-hd",
+    "title": "Pika H3 Flex Turbo Ref2VA · 8 steps HD",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Pika-Labs/Pika-H3-Flex-Turbo-LoRA",
+    "revision": "dcacd93a50f714ba1cd61c7ca2cc5f65e9a1ec60",
+    "directory": "video/Pika-Labs-Pika-H3-Flex-Turbo-LoRA",
+    "files": [
+      {
+        "path": "pika_h3_flex_turbo_8step_hd_ref2va.safetensors",
+        "bytes": 3912311400,
+        "sha256": "dfe46d972408d1094053ff1f30c720bf16176ec334962009767ab0fff29e6de2"
+      }
+    ],
+    "bytes": 3912311400,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-turbo-hd",
+      "label": "Pika Turbo HD",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 8,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
+    }
+  },
+  {
+    "id": "h3-ref-pika-turbo",
+    "title": "Pika H3 Flex Turbo Ref2VA · 4 steps",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Pika-Labs/Pika-H3-Flex-Turbo-LoRA",
+    "revision": "dcacd93a50f714ba1cd61c7ca2cc5f65e9a1ec60",
+    "directory": "video/Pika-Labs-Pika-H3-Flex-Turbo-LoRA",
+    "files": [
+      {
+        "path": "pika_h3_flex_turbo_4step_ref2va.safetensors",
+        "bytes": 3912311400,
+        "sha256": "7f4ddf47ab9966059d9d3f886603f00ee44c0e309e71edf585ac7cbc33af2ee5"
+      }
+    ],
+    "bytes": 3912311400,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-turbo",
+      "label": "Pika Turbo",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
+    }
+  },
+  {
+    "id": "h3-ref-pika-turbo-lite",
+    "title": "Pika H3 Flex Turbo Ref2VA · 4 steps Lite",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Pika-Labs/Pika-H3-Flex-Turbo-LoRA",
+    "revision": "dcacd93a50f714ba1cd61c7ca2cc5f65e9a1ec60",
+    "directory": "video/Pika-Labs-Pika-H3-Flex-Turbo-LoRA",
+    "files": [
+      {
+        "path": "pika_h3_flex_turbo_4step_ref2va_lite_r32.safetensors",
+        "bytes": 310189392,
+        "sha256": "c9482ccfffd2580b57a0b994035a94379afa97bc97dc0b05b5753e8ab906b9bd"
+      }
+    ],
+    "bytes": 310189392,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-turbo-lite",
+      "label": "Pika Turbo Lite",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
+    }
+  },
+  {
+    "id": "h3-ref-pika-draft",
+    "title": "Pika H3 Flex Turbo Ref2VA · 2-step draft",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Pika-Labs/Pika-H3-Flex-Turbo-LoRA",
+    "revision": "dcacd93a50f714ba1cd61c7ca2cc5f65e9a1ec60",
+    "directory": "video/Pika-Labs-Pika-H3-Flex-Turbo-LoRA",
+    "files": [
+      {
+        "path": "pika_h3_flex_turbo_2step_draft_ref2va.safetensors",
+        "bytes": 3912311400,
+        "sha256": "2b492374a8407afa95f3cdff92e8b8ccd1fff7139ac13ffd6a987d33cd81e341"
+      }
+    ],
+    "bytes": 3912311400,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-draft",
+      "label": "Pika Draft",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 2,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "note": "A quick draft: the sound is weaker below 6 steps.",
+      "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
+    }
+  },
+  {
+    "id": "h3-ref-acc-8",
+    "title": "MiniMax H3 Ref2VA Acc · 8 steps",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Kijai/MiniMax-H3-experimental",
+    "revision": "43680538b2fc75274b1852b41b1e9cc7956b5dfb",
+    "directory": "video/Kijai-MiniMax-H3-experimental",
+    "files": [
+      {
+        "path": "loras/MiniMax-H3-Ref2VA-Acc-8Step_pruned_comfy.safetensors",
+        "bytes": 1725921392,
+        "sha256": "6f18e1c2eccb14b37322607730f26b16bf1169b56cd098ea006cffaec43d1e39"
+      }
+    ],
+    "bytes": 1725921392,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "acc-8",
+      "label": "PDD Acc",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 8,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "only": [
+        "h3-ref-base-int8",
+        "h3-ref-pruned-w4a8"
+      ],
+      "source": "https://huggingface.co/alibaba-pai/MiniMax-H3-Acc-LoRAs"
+    }
+  },
+  {
+    "id": "h3-pika-flex",
+    "title": "Pika H3 Flex adapter",
+    "kind": "video-support",
+    "format": "LoRA",
+    "repo": "Comfy-Org/MiniMax-H3",
+    "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+    "directory": "video/Comfy-Org-MiniMax-H3-flex",
+    "files": [
+      {
+        "path": "loras/pika_h3_flex_fl2va_v1_bf16.safetensors",
+        "bytes": 1956172304,
+        "sha256": "cc5453aeecd6189468409003fe4cf1b57e52ff3a830a0a154b87decbe07358b7"
+      }
+    ],
+    "bytes": 1956172304,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-flex",
+      "label": "Pika Flex",
+      "families": [
+        "minimax-h3"
+      ],
+      "steps": 6,
+      "sampler": "lcm",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "sigmas": [
+        1.0,
+        0.972973,
+        0.923077,
+        0.8,
+        0.571429,
+        0.333333,
+        0.0
+      ],
+      "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_pika_h3_flex_fl2va.json"
+    }
+  },
+  {
+    "id": "h3-pika-turbo-hd",
+    "title": "Pika H3 Flex Turbo · 8 steps HD",
+    "kind": "video-support",
+    "format": "LoRA",
+    "repo": "Pika-Labs/Pika-H3-Flex-Turbo-LoRA",
+    "revision": "dcacd93a50f714ba1cd61c7ca2cc5f65e9a1ec60",
+    "directory": "video/Pika-Labs-Pika-H3-Flex-Turbo-LoRA",
+    "files": [
+      {
+        "path": "pika_h3_flex_turbo_8step_hd_fl2va.safetensors",
+        "bytes": 3912311400,
+        "sha256": "32b768283ff3e0e1a195dca6537774e71f7cc376ef7116962f40b7a7af2d2ce2"
+      }
+    ],
+    "bytes": 3912311400,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-turbo-hd",
+      "label": "Pika Turbo HD",
+      "families": [
+        "minimax-h3"
+      ],
+      "steps": 8,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
+    }
+  },
+  {
+    "id": "h3-pika-turbo",
+    "title": "Pika H3 Flex Turbo · 4 steps",
+    "kind": "video-support",
+    "format": "LoRA",
+    "repo": "Pika-Labs/Pika-H3-Flex-Turbo-LoRA",
+    "revision": "dcacd93a50f714ba1cd61c7ca2cc5f65e9a1ec60",
+    "directory": "video/Pika-Labs-Pika-H3-Flex-Turbo-LoRA",
+    "files": [
+      {
+        "path": "pika_h3_flex_turbo_4step_fl2va.safetensors",
+        "bytes": 3912311400,
+        "sha256": "8b0b5d2c53e435e637ed80afeff540135b90603ae53906f6aa8e66066776179d"
+      }
+    ],
+    "bytes": 3912311400,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-turbo",
+      "label": "Pika Turbo",
+      "families": [
+        "minimax-h3"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
+    }
+  },
+  {
+    "id": "h3-pika-turbo-lite",
+    "title": "Pika H3 Flex Turbo · 4 steps Lite",
+    "kind": "video-support",
+    "format": "LoRA",
+    "repo": "Pika-Labs/Pika-H3-Flex-Turbo-LoRA",
+    "revision": "dcacd93a50f714ba1cd61c7ca2cc5f65e9a1ec60",
+    "directory": "video/Pika-Labs-Pika-H3-Flex-Turbo-LoRA",
+    "files": [
+      {
+        "path": "pika_h3_flex_turbo_4step_fl2va_lite_r32.safetensors",
+        "bytes": 310189392,
+        "sha256": "7c60a2ff31f7f56c1f59020c2441fa0532c7b3fd8a510fbd0f806327021f5367"
+      }
+    ],
+    "bytes": 310189392,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pika-turbo-lite",
+      "label": "Pika Turbo Lite",
+      "families": [
+        "minimax-h3"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
+    }
+  },
+  {
+    "id": "h3-dmad-8",
+    "title": "DMAD · 8 steps",
+    "kind": "video-support",
+    "format": "LoRA",
+    "repo": "ZhengmingYu/DMAD",
+    "revision": "b08c2bf3be8e67039c363781e6eaacc9713340cd",
+    "directory": "video/ZhengmingYu-DMAD",
+    "files": [
+      {
+        "path": "minimax_h3/dmad_minimax_h3_8step_full_critic_comfyui.safetensors",
+        "bytes": 1956196016,
+        "sha256": "acb2c015ca171eb175165fca962ba29e2ace8a78f6ce015017561c4b78474933"
+      }
+    ],
+    "bytes": 1956196016,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "dmad-8",
+      "label": "DMAD",
+      "families": [
+        "minimax-h3"
+      ],
+      "steps": 8,
+      "sampler": "lcm",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 2.0,
+      "source": "https://huggingface.co/ZhengmingYu/DMAD"
+    }
+  },
+  {
+    "id": "h3-dmad-4",
+    "title": "DMAD · 4 steps",
+    "kind": "video-support",
+    "format": "LoRA",
+    "repo": "ZhengmingYu/DMAD",
+    "revision": "b08c2bf3be8e67039c363781e6eaacc9713340cd",
+    "directory": "video/ZhengmingYu-DMAD",
+    "files": [
+      {
+        "path": "minimax_h3/dmad_minimax_h3_4step_full_critic_comfyui.safetensors",
+        "bytes": 1956195976,
+        "sha256": "d3ee9f599ef1ac2d76850e90372ce9064fdc2c16e7f3de6a7ba9bc90cb91eb1b"
+      }
+    ],
+    "bytes": 1956195976,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "dmad-4",
+      "label": "DMAD",
+      "families": [
+        "minimax-h3"
+      ],
+      "steps": 4,
+      "sampler": "lcm",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 2.0,
+      "source": "https://huggingface.co/ZhengmingYu/DMAD"
+    }
+  },
+  {
+    "id": "h3-pdmd-4",
+    "title": "pDMD · 4 steps",
+    "kind": "video-support",
+    "format": "LoRA",
+    "repo": "Iwannapose/minimax_h3_pdmd_4nfe_comfyui",
+    "revision": "ae6ab62d28754b9ce052798b92d9567161568f28",
+    "directory": "video/Iwannapose-minimax_h3_pdmd_4nfe_comfyui",
+    "files": [
+      {
+        "path": "minimax_h3_pdmd_4nfe_comfyui_v6.safetensors",
+        "bytes": 1956194168,
+        "sha256": "d1d7c9f08782492ebcaa57f9f823899541ee04c48a298692a229683c4b3dd8a1"
+      }
+    ],
+    "bytes": 1956194168,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "pdmd-4",
+      "label": "pDMD",
+      "families": [
+        "minimax-h3"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/Iwannapose/minimax_h3_pdmd_4nfe_comfyui"
+    }
   }
 ]

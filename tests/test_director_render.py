@@ -66,7 +66,7 @@ class PayloadTests(RenderCase):
         ref, t2v = self.history(p, 1)[0], self.history(p, 3)[0]
         self.assertEqual((ref['kind'], ref['endpoint']), ('multi-reference', '/api/multi-reference/generate'))
         payload = ref['payload']
-        self.assertEqual(payload['model_id'], 'h3-ref-singularity-v2-int8')
+        self.assertEqual(payload['model_id'], 'h3-ref-base-int8')
         self.assertEqual(payload['image_labels'], ['characters'])
         self.assertEqual(payload['seed'], 20261206 + 1 * 10 + 1)
         self.assertEqual((payload['frames'], payload['fps'], payload['width'], payload['height']), (107, 24, 256, 256))
