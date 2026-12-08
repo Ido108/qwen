@@ -122,8 +122,12 @@ def cast_of(p, picks: bool = True) -> Cast | None:
         if 'image_ids' in edit.model_fields_set:
             character.reference.image_ids = list(edit.image_ids or [])
     stamp = max((c.reference.stamp or 0 for c in cast.characters), default=0)
-    for character in (c for c in cast.characters if create and designed(c)):
-        character.reference.person_id = None
+    # a picture Ido picked for a created character is numbered in the lineup like a design; a People photo he picked
+    # still carries its person (the rules for real people hold)
+    picked_by_hand = {cid for cid, e in edits.items() if 'image_ids' in e.model_fields_set and e.image_ids}
+    for character in (c for c in cast.characters if create and (designed(c) or c.id in picked_by_hand)):
+        if designed(character):
+            character.reference.person_id = None
         if character.on_screen and character.reference.stamp is None:
             stamp += 1
             character.reference.stamp = stamp
