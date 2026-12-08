@@ -134,6 +134,7 @@ export function DirectorTab({api,visible,models,queue,onQueued,library,openProje
     rerender:index=>post(`/parts/${index}/rerender`,{}),
     choose:(index,take)=>post(`/parts/${index}/choose`,{take}),
     accept:(index,take)=>post(`/parts/${index}/accept`,{take}),
+    upload:async file=>{const body=new FormData();body.append('files',file);const images=await api('/api/uploads',{method:'POST',body});return images[0].id;},
   };
   const busy=new Set<number>(view?.state==='running'&&['story','write'].includes(view.activity?.step||'')?[-1]:[]);
   const editable=!!view&&(view.state!=='running'||page.key==='running_render');

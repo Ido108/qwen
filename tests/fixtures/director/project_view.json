@@ -70,7 +70,7 @@
      "poster_url": "/api/jobs/11112222333344445555666677778888/poster",
      "sheet_url": "/api/director/projects/d20261206-153012-ab12cd/parts/0/sheet?take=1"}
    ],
-   "locked": false},
+   "locked": false, "first_frame": null},
   {"index": 1, "start": 5.753, "end": 9.589, "keep": 92, "render": 107, "kind": "sung", "section": "verse",
    "cast": ["C1"], "lipsync": "C1", "audio_source": "mix", "engine": "ref2va", "shots": 2, "timing": [],
    "writer_prompt": "Shot 1: {C1} sings to the camera with clear lip movements, medium close-up. Cut to shot 2: The skyline at dusk, no people.",
@@ -82,11 +82,11 @@
             "checked_by": ["gemini-3.8-flash/oauth"], "second_check": null},
      "chosen": false, "seed": 20261207, "poster_url": null, "sheet_url": null}
    ],
-   "locked": true},
+   "locked": true, "first_frame": null},
   {"index": 2, "start": 9.589, "end": 14.0, "keep": 106, "render": 124, "kind": "sung", "section": "verse",
    "cast": [], "lipsync": null, "audio_source": "music", "engine": "t2v", "shots": 3, "timing": [], "writer_prompt": "",
    "validation": null, "state": "waiting", "queue_position": 4, "step": null, "total_steps": null, "needs_rewrite": true,
-   "outdated": false, "takes": [], "locked": false}
+   "outdated": false, "takes": [], "locked": false, "first_frame": null}
  ],
  "chat": [{"id": "m_0007", "role": "user", "text": "make the last part happen at night", "parts": [2], "applied": false}],
  "estimate": {"render_frames": 389, "gpu_seconds": 650},

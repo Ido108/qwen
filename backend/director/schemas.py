@@ -928,6 +928,7 @@ class PartView(_Model):
     outdated: bool = False
     takes: list[TakeView] = Field(default_factory=list)
     locked: bool = False
+    first_frame: str | None = None
 
 
 class ChatView(_Model):

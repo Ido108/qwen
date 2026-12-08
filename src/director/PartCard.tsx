@@ -5,6 +5,7 @@ import {AUDIO_SOURCES,PART_STATE,canUseAnyway,clock,joinShots,namesToTokens,prob
 export type PartActions={
   save:(index:number,body:PartBody)=>Promise<void>;note:(index:number,text:string)=>Promise<void>;rerender:(index:number)=>Promise<void>;
   choose:(index:number,take:number)=>Promise<void>;accept:(index:number,take:number)=>Promise<void>;
+  upload:(file:File)=>Promise<string>;
 };
 
 export function stateText(part:PartView):string{
@@ -50,6 +51,13 @@ export function PartCard({part,characters,speakers,editable,busy,actions}:{
       <label className="dr-field"><span>Engine</span><select value={part.engine} disabled={!can} onChange={e=>void save({engine:e.target.value as PartBody['engine']})}>
         <option value="ref2va">Character reference</option><option value="t2v">Text to video</option></select></label>
     </div>
+    <div className="dr-field"><span>Opening picture</span><div className="dr-row">
+      {part.first_frame?<img className="dr-opening" src={`/api/uploads/${part.first_frame}`} alt={`Opening picture of part ${part.index+1}`}/>:null}
+      <label className="button secondary">{part.first_frame?'Change':'Choose'}
+        <input type="file" accept="image/png,image/jpeg,image/webp" hidden disabled={!can||saving}
+          onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void run(()=>actions.upload(file).then(id=>actions.save(part.index,{first_frame:id})));}}/></label>
+      {part.first_frame?<button type="button" className="text-button" disabled={!can||saving} onClick={()=>void save({first_frame:null})}>Remove</button>:null}
+    </div></div>
     <div className="dr-row">
       <label className="checkbox-label"><input type="checkbox" checked={part.locked} disabled={!can} onChange={e=>void save({locked:e.target.checked})}/>Lock</label>
       <span className="dr-grow"/>

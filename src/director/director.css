@@ -81,3 +81,4 @@
   .dr-ref .dr-ref-label{display:none}
   .dr-grid2{grid-template-columns:minmax(0,1fr)}
 }
+.dr-opening{width:160px;aspect-ratio:16/9;object-fit:cover;border-radius:4px;background:#ececf4}
