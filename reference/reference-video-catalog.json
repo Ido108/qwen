@@ -68,6 +68,74 @@
     "model_group": "MiniMax H3 · INT8"
   },
   {
+    "id": "h3-ref-pruned-w4a8",
+    "title": "MiniMax H3 Ref2VA · W4A8",
+    "kind": "reference-video",
+    "family": "minimax-h3-ref2va",
+    "format": "W4A8",
+    "repo": "Kijai/MiniMax-H3-experimental",
+    "revision": "43680538b2fc75274b1852b41b1e9cc7956b5dfb",
+    "directory": "video/Kijai-MiniMax-H3-experimental",
+    "files": [
+      {
+        "path": "minimax_h3_ref2va_pruned_w4a8_mixed.safetensors",
+        "bytes": 11770657048,
+        "sha256": "de2c6c29c4ee702b45e48e40daae3834aeee58ab681c732d9152589a87c89910"
+      }
+    ],
+    "bytes": 11770657048,
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "generation_defaults": {
+      "steps": 20,
+      "max_frames": 362,
+      "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_r2v.json",
+      "note": "The pruned Ref2VA in mixed W4A8: the standard Ref2VA settings in about 9 GB less memory.",
+      "quality": "standard",
+      "profiles": {
+        "standard": {
+          "steps": 20,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_minimax_h3_r2v.json",
+          "field_sources": {
+            "steps": "workflow",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          }
+        },
+        "turbo": {
+          "steps": 8,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/discussions/51",
+          "lora_id": "h3-ref-turbo-lora",
+          "field_sources": {
+            "steps": "model",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          }
+        }
+      }
+    },
+    "model_group": "MiniMax H3 · INT8"
+  },
+  {
     "id": "h3-ref-turbo-int8",
     "title": "MiniMax H3 Ref2VA Turbo · INT8",
     "kind": "reference-video",
@@ -235,17 +303,17 @@
   },
   {
     "id": "h3-ref-turbo-lora",
-    "title": "MiniMax H3 Ref2VA · 8-step LoRA",
+    "title": "MiniMax H3 Ref2VA · 8-step LoRA v1.1",
     "kind": "reference-support",
     "format": "LoRA",
     "repo": "lightx2v/Minimax-h3-Turbo",
-    "revision": "3ec17a324ced54151364f24f8b5fb6bf7e26414f",
+    "revision": "ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e",
     "directory": "video/lightx2v-Minimax-h3-Turbo",
     "files": [
       {
-        "path": "minimax_h3_ref2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors",
+        "path": "minimax_h3_ref2v_turbo_8step_v1.1_768p_comfyui_bf16.safetensors",
         "bytes": 1956193000,
-        "sha256": "6a56f41ab4229c9dd845b9501bbd475ee57e112d846cf2e819d534a1ae928c5a"
+        "sha256": "e56863a7524e0300729cbb7b64cc8b548d90698c1abbf7d83898b0122fbe1e81"
       }
     ],
     "bytes": 1956193000,
@@ -1464,6 +1532,56 @@
       "quality": "standard",
       "source": "https://huggingface.co/H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
       "note": "A pruned 17B MiniMax H3 Ref2VA. Model card: 50 steps, euler, simple, no CFG and no Turbo LoRA.",
+      "profiles": {
+        "standard": {
+          "steps": 50,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://huggingface.co/H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+          "field_sources": {
+            "steps": "model",
+            "cfg": "model",
+            "sampler": "model",
+            "scheduler": "model",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "h3-ref-tiny-14b-okd-int8",
+    "title": "MiniMax H3 Tiny 14B OKD Ref2VA · INT8",
+    "kind": "reference-video",
+    "family": "minimax-h3-ref2va",
+    "format": "INT8",
+    "model_group": "MiniMax H3 · Tiny",
+    "repo": "H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+    "revision": "d2fcb8e74751895630ffa54107b9f0cd0c952ee0",
+    "directory": "video/H3-Tiny-MiniMax-H3-Tiny-ComfyUI",
+    "files": [
+      {
+        "path": "minimax_h3_tiny_14b_okd_ref2va_int8_convrot.safetensors",
+        "bytes": 15125870032,
+        "sha256": "e35825f2bd0d5248a643274c34584d4c8ac0a4e0961cb6aef0696215f50c22ed"
+      }
+    ],
+    "bytes": 15125870032,
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "generation_defaults": {
+      "steps": 50,
+      "max_frames": 362,
+      "quality": "standard",
+      "source": "https://huggingface.co/H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
+      "note": "A pruned 14B MiniMax H3 Ref2VA (OKD distillation). Model card: 50 steps, euler, simple, no CFG and no Turbo LoRA.",
       "profiles": {
         "standard": {
           "steps": 50,

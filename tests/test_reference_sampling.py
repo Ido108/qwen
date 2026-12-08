@@ -48,10 +48,10 @@ class ReferenceSamplingTests(unittest.TestCase):
 
     def test_every_reference_quantization_uses_its_own_schedule(self):
         items = [item for item in catalog() if item.get('family') == 'minimax-h3-ref2va']
-        self.assertEqual(len(items), 23)
+        self.assertEqual(len(items), 25)
         for item in items:
             with self.subTest(model=item['id']):
-                expected = 8 if item['id'] == 'h3-ref-turbo-int8' else 50 if item['id'] == 'h3-ref-tiny-17b-int8' else (
+                expected = 8 if item['id'] == 'h3-ref-turbo-int8' else 50 if item['id'] in ('h3-ref-tiny-17b-int8', 'h3-ref-tiny-14b-okd-int8') else (
                     25 if item['id'].startswith(('h3-ref-full-', 'h3-ref-eros-')) else 20)
                 profile = reference_sampling(item)
                 self.assertEqual(profile['steps'], expected)
@@ -61,14 +61,15 @@ class ReferenceSamplingTests(unittest.TestCase):
 
     def test_new_gguf_variants_are_pinned_with_shared_companions(self):
         added=[item for item in catalog() if item['id'].startswith(('h3-ref-pruned-','h3-ref-full-'))]
-        self.assertEqual(len(added),17)
+        self.assertEqual(len(added),18)
         for item in added:
             self.assertEqual(len(item['revision']),40)
             self.assertEqual(len(item['files'][0]['sha256']),64)
             self.assertEqual(item['bytes'],item['files'][0]['bytes'])
             self.assertEqual(item['dependencies'],['h3-encoder','h3-video-vae','h3-audio-vae'])
             self.assertEqual(reference_sampling(item)['guidance'],1)
-            with self.assertRaises(ValueError):reference_sampling(item,'turbo')
+            if item['format'] == 'GGUF':     # a GGUF is not distilled; the W4A8 safetensors takes the Turbo LoRA
+                with self.assertRaises(ValueError):reference_sampling(item,'turbo')
 
     def test_reference_and_guide_tokens_add_to_memory_budget(self):
         video=SimpleNamespace(shape=(1,24,102,64,36))
