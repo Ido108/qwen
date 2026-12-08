@@ -133,7 +133,8 @@
         }
       }
     },
-    "model_group": "MiniMax H3 · INT8"
+    "model_group": "MiniMax H3 · INT8",
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-ref-turbo-int8",
@@ -234,7 +235,8 @@
         }
       }
     },
-    "model_group": "MiniMax H3 · INT8"
+    "model_group": "MiniMax H3 · INT8",
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-ref-eros-q4",
@@ -404,7 +406,8 @@
       }
     ],
     "bytes": 155110792,
-    "dependencies": []
+    "dependencies": [],
+    "added_on": "2026-12-03"
   },
   {
     "id": "h3-ref-crossview",
@@ -1602,7 +1605,8 @@
           }
         }
       }
-    }
+    },
+    "added_on": "2026-12-03"
   },
   {
     "id": "h3-ref-tiny-14b-okd-int8",
@@ -1652,7 +1656,8 @@
           }
         }
       }
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-ref-singularity-v2-int8",
@@ -1721,7 +1726,8 @@
       },
       "model_card": "https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity"
     },
-    "model_group": "MiniMax H3 · Singularity"
+    "model_group": "MiniMax H3 · Singularity",
+    "added_on": "2026-12-03"
   },
   {
     "id": "ltx25-msr-q3_k_m",
@@ -3030,7 +3036,8 @@
         0.0
       ],
       "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_pika_h3_flex_ref2va.json"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-ref-pika-turbo-hd",
@@ -3061,7 +3068,8 @@
       "video_shift": 12,
       "audio_shift": 3.0,
       "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-ref-pika-turbo",
@@ -3092,7 +3100,8 @@
       "video_shift": 12,
       "audio_shift": 3.0,
       "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-ref-pika-turbo-lite",
@@ -3123,7 +3132,8 @@
       "video_shift": 12,
       "audio_shift": 3.0,
       "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-ref-pika-draft",
@@ -3155,7 +3165,8 @@
       "audio_shift": 3.0,
       "note": "A quick draft: the sound is weaker below 6 steps.",
       "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-ref-acc-8",
@@ -3190,7 +3201,8 @@
         "h3-ref-pruned-w4a8"
       ],
       "source": "https://huggingface.co/alibaba-pai/MiniMax-H3-Acc-LoRAs"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-pika-flex",
@@ -3230,7 +3242,8 @@
         0.0
       ],
       "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_pika_h3_flex_fl2va.json"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-pika-turbo-hd",
@@ -3261,7 +3274,8 @@
       "video_shift": 12,
       "audio_shift": 3.0,
       "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-pika-turbo",
@@ -3292,7 +3306,8 @@
       "video_shift": 12,
       "audio_shift": 3.0,
       "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-pika-turbo-lite",
@@ -3323,7 +3338,8 @@
       "video_shift": 12,
       "audio_shift": 3.0,
       "source": "https://huggingface.co/Pika-Labs/Pika-H3-Flex-Turbo-LoRA"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-dmad-8",
@@ -3354,7 +3370,8 @@
       "video_shift": 12,
       "audio_shift": 2.0,
       "source": "https://huggingface.co/ZhengmingYu/DMAD"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-dmad-4",
@@ -3385,7 +3402,8 @@
       "video_shift": 12,
       "audio_shift": 2.0,
       "source": "https://huggingface.co/ZhengmingYu/DMAD"
-    }
+    },
+    "added_on": "2026-12-08"
   },
   {
     "id": "h3-pdmd-4",
@@ -3416,6 +3434,7 @@
       "video_shift": 12,
       "audio_shift": 3.0,
       "source": "https://huggingface.co/Iwannapose/minimax_h3_pdmd_4nfe_comfyui"
-    }
+    },
+    "added_on": "2026-12-08"
   }
 ]

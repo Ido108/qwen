@@ -45,13 +45,28 @@ export const modelLabel=(title:string)=>{
 /** Model title for a page: the LTX files are shared, so "MSR V2" only names them on Reference images. */
 export const pageTitle=(m:ModelEntry,task:VideoTask)=>modelLabel(task==='create'&&m.family==='ltx25-msr'?m.title.replace(/\s*MSR V2/,''):m.title);
 
-/** Models grouped by family, in catalog order, for <optgroup>. `first` puts the page's main family on top. */
+/** A model or generation mode added to the catalog in the last 30 days. */
+export const isNew=(m?:{added_on?:string}|null)=>!!m?.added_on&&Date.now()-Date.parse(m.added_on)<30*864e5;
+export const newMark=(m?:{added_on?:string}|null)=>isNew(m)?' · New':'';
+
+/** A step-distilled model (Turbo merged in, or trained for a few steps): listed apart from the standard ones. */
+export const isTurbo=(m:ModelEntry)=>m.generation_defaults?.quality==='turbo'||m.family==='fasth3'||(m.family||'').endsWith('-turbo')||
+  /\b(turbo|\d+-step|few-?step)\b/i.test(m.title);
+
+/** Models grouped by family, the turbo ones in their own group after the standard ones of the family, in catalog
+ * order, for <optgroup>. `first` puts the page's main family on top. */
 export function groupByFamily(models:ModelEntry[],first?:string){
-  const groups=new Map<string,ModelEntry[]>();
-  for(const m of models){const key=familyLabel(m);groups.set(key,[...(groups.get(key)||[]),m]);}
-  // Installed models first in each family; the catalog order stays inside each half.
+  const groups=new Map<string,ModelEntry[]>(),families:string[]=[];
+  for(const m of models){
+    const family=familyLabel(m),key=isTurbo(m)?`${family} · Turbo`:family;
+    if(!families.includes(family))families.push(family);
+    groups.set(key,[...(groups.get(key)||[]),m]);
+  }
+  // Installed models first in each group; the catalog order stays inside each half.
   for(const [key,items] of groups)groups.set(key,[...items.filter(m=>m.ready),...items.filter(m=>!m.ready)]);
-  return Array.from(groups.entries()).sort(([a],[b])=>Number(b===first)-Number(a===first));
+  const family=(key:string)=>key.replace(/ · Turbo$/,'');
+  const rank=(key:string)=>(family(key)===first?-1:families.indexOf(family(key)))*2+Number(key!==family(key));
+  return Array.from(groups.entries()).sort(([a],[b])=>rank(a)-rank(b));
 }
 
 // Frame counts at 24 fps. MiniMax H3 uses 17n+5 frames, LTX 2.5 uses 8n+1 frames.

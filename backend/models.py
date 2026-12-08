@@ -35,7 +35,7 @@ def catalog():
     return accelerated([{**item, **preferences.get(item['id'], {})} for item in items+user_catalog()])
 
 ACCELERATED_FAMILIES=('minimax-h3','minimax-h3-ref2va')
-PROFILE_FIELDS=('steps','sampler','scheduler','guidance','video_shift','audio_shift','sigmas','source','label','note')
+PROFILE_FIELDS=('steps','sampler','scheduler','guidance','video_shift','audio_shift','sigmas','source','label','note','added_on')
 
 def takes_accelerator(item):
     """A checkpoint a step-distillation LoRA can go on: not one with Turbo merged in, not one whose card says no

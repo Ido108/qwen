@@ -47,3 +47,18 @@ test('new LTX and H3 reference imports reach the reference page by architecture'
   assert.deepEqual(videoTasks({id:'future-fl2va',kind:'video',family:'minimax-h3'}),['create']);
   assert.deepEqual(videoTasks({kind:'video-lora',family:'ltx25'}),[]);
 });
+test('turbo models of a family get their own group after the standard ones, and recent ones are marked New',async()=>{
+  const {groupByFamily,isTurbo,newMark}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+  const catalog=JSON.parse(readFileSync(new URL('../reference/reference-video-catalog.json',import.meta.url),'utf8'));
+  const entries=(catalog.models||catalog).map(m=>({ready:true,...m}));
+  const groups=groupByFamily(entries);
+  const keys=groups.map(([k])=>k);
+  for(const [key,items] of groups){
+    for(const m of items)assert.equal(isTurbo(m),key.endsWith(' · Turbo'),`${m.id} in ${key}`);
+    if(key.endsWith(' · Turbo')){const base=key.replace(/ · Turbo$/,'');if(keys.includes(base))assert.ok(keys.indexOf(base)<keys.indexOf(key),key);}
+  }
+  assert.ok(keys.some(k=>k.endsWith(' · Turbo')),'some turbo group exists');
+  assert.equal(newMark({added_on:new Date().toISOString().slice(0,10)}),' · New');
+  assert.equal(newMark({added_on:'2020-01-01'}),'');
+  assert.equal(newMark({}),'');
+});

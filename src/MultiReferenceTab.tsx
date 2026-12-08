@@ -24,7 +24,7 @@ import './video-studio.css';
 import './multi-reference.css';
 import {LoraStack,enabledLoras,type LoraChoice} from './LoraStack';
 import {compatibleLoras} from './loraChoices';
-import {AUDIO_FRAMES_LIMIT,familyLabel,fitSize,framesForAudio,groupByFamily,isRef2va,modelLabel,referenceRange,restoredAudioLength,sizeFits,snapFrames,supports,validFrames,videoModelsFor} from './videoModels';
+import {AUDIO_FRAMES_LIMIT,familyLabel,fitSize,framesForAudio,groupByFamily,isRef2va,modelLabel,newMark,referenceRange,restoredAudioLength,sizeFits,snapFrames,supports,validFrames,videoModelsFor} from './videoModels';
 import {DurationField} from './DurationField';
 import {useLastSeed} from './lastSeed';
 import {videoSeconds} from './duration';
@@ -118,7 +118,7 @@ export function MultiReferenceTab({kie,onImageUse,modelChoice,addLora,library,ap
   const savedBindings=bindSettings({...params,steps:params.steps??defaultSteps,quality},patch=>setParams(p=>({...p,...patch})),{"Duration": "frames", "Generation mode": ["quality", "steps"], "Steps": "steps", "Generate audio": "audio", "Frame rate": "fps", "Image influence": "reference_strength", "Reference model strength (LoRA)": "lora_strength", "Frames used per reference": "reference_frames", "Double width and height": "refine", "Random seed": ["seed", "randomize_seed"], "Seed": ["seed", "randomize_seed"], "Output folder": "output_dir", "Aspect ratio": ["width", "height"], "Resolution": ["width", "height"], "Width": "width", "Height": "height"});
   // A Kie.ai model chosen here shows its own form in place of this page.
   const kieModels=useKieCatalog(api);const [kieId,setKie]=useKieChoice('references');const kieModel=kieModels.find(m=>m.id===kieId&&m.pages.includes('references'));
-  const localOptions=groupByFamily(options,'MiniMax H3 Ref2VA').map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{m.ready?'':' · download needed'}</option>)}</optgroup>);
+  const localOptions=groupByFamily(options,'MiniMax H3 Ref2VA').map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{newMark(m)}{m.ready?'':' · download needed'}</option>)}</optgroup>);
   const kieForm=kieModel?<KieForm {...kie} visible={visible} page="references" modelId={kieModel.id} onModel={setKie} prompt={params.prompt} local={{options:localOptions,onPick:id=>{setKie(null);change('model_id',id);}}}/>:null;
   return <>{kieForm}<ModelDefaultsScope model={params.model_id} scope="references" bindings={savedBindings} draftKey="qwen-multi-reference-v1" restoreKey={restoreRequest?.key} restoreModel={restoreRequest?.job.request.model_id}><main hidden={!visible||!!kieModel} className="msr-workbench video-studio">
     <div className="vs-grid">

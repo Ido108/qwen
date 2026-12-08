@@ -1,6 +1,6 @@
 import {SettingLabel} from './SettingLabel';
 import type {ModelEntry,SamplingProfile} from './ModelSettings';
-import {isLtx} from './videoModels';
+import {isLtx,newMark} from './videoModels';
 import {videoSeconds} from './duration';
 
 export function createSampling(model?:ModelEntry,quality='standard'):SamplingProfile{
@@ -14,7 +14,7 @@ export function createSampling(model?:ModelEntry,quality='standard'):SamplingPro
 }
 
 /** The name of a generation mode in a mode picker: a speed LoRA's own label, else Standard or Turbo. */
-export function modeLabel(quality:string,profile?:SamplingProfile){return `${profile?.label||(quality==='turbo'?'Turbo':'Standard')} · ${profile?.steps} steps`;}
+export function modeLabel(quality:string,profile?:SamplingProfile){return `${profile?.label||(quality==='turbo'?'Turbo':'Standard')} · ${profile?.steps} steps${newMark(profile)}`;}
 
 /** The speed-LoRA modes of a MiniMax H3 text/image-to-video model (Standard and Turbo are listed apart). */
 export function extraModes(model?:ModelEntry){return Object.entries(model?.generation_defaults?.profiles||{}).filter(([key])=>key!=='standard'&&key!=='turbo');}

@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {Nudge,SettingLabel} from './SettingLabel';
 import type {ModelEntry,ModelState} from './ModelSettings';
+import {newMark} from './videoModels';
 
 export type ImageOptions={negative_prompt?:string;custom_size:boolean;auto_resolution:1024|1408|2048;width:number;height:number;steps:number|null;cfg?:number|null;sampler?:string|null;scheduler?:string|null};
 export type ToolField={key:string;label:string;placeholder?:string;default:string;options?:{value:string;label:string;prompt?:string;strength?:number}[]};
@@ -83,7 +84,7 @@ export function ImageSettings({part='main',idPrefix='image',value,onChange,model
     <div className="field model-field"><label htmlFor="image-model">Model</label>
       <select id="image-model" value={modelId} onChange={e=>onModel(e.target.value)} title={model?.title}>
         {groups.map(([id,label])=><optgroup key={id} label={label}>{imageModels.filter(m=>modelGroup(m)===id).sort((a,b)=>order.indexOf(quant(a))-order.indexOf(quant(b))).map(m=>
-          <option key={m.id} value={m.id}>{m.title}{RECOMMENDED.has(m.id)?' ★':''}{m.ready?' ✓':` · ↓ ${gb(m.bytes)}`}</option>)}</optgroup>)}
+          <option key={m.id} value={m.id}>{m.title}{newMark(m)}{RECOMMENDED.has(m.id)?' ★':''}{m.ready?' ✓':` · ↓ ${gb(m.bytes)}`}</option>)}</optgroup>)}
       </select>
       <small className="model-status" title={[pageText,defaults?.note].filter(Boolean).join(' ')||undefined}>{status}</small>
     </div>

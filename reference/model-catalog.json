@@ -1328,7 +1328,8 @@
       "model_card": "https://huggingface.co/Abiray/Sulphur-3-GGUF",
       "reviewed_on": "2026-12-03",
       "note": "A MiniMax H3 FL2VA finetune (text and image to video with sound). Standard H3 steps, or 8 with the Turbo LoRA."
-    }
+    },
+    "added_on": "2026-12-03"
   },
   {
     "id": "sulphur3-q5_k_m",
@@ -1363,7 +1364,8 @@
       "model_card": "https://huggingface.co/Abiray/Sulphur-3-GGUF",
       "reviewed_on": "2026-12-03",
       "note": "A MiniMax H3 FL2VA finetune (text and image to video with sound). Standard H3 steps, or 8 with the Turbo LoRA."
-    }
+    },
+    "added_on": "2026-12-03"
   },
   {
     "id": "h3-tiny-17b-int8",
@@ -1400,7 +1402,8 @@
       "model_card": "https://huggingface.co/H3-Tiny/MiniMax-H3-Tiny-ComfyUI",
       "reviewed_on": "2026-12-03",
       "note": "A pruned 17B MiniMax H3 (text and image to video). Model card: 50 steps, euler, simple, no CFG and no Turbo LoRA."
-    }
+    },
+    "added_on": "2026-12-03"
   },
   {
     "id": "fasth3-q4_k_m",

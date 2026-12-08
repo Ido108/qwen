@@ -24,7 +24,7 @@ import {PromptHistory,rememberPrompt} from './PromptHistory';
 import {LoraStack,enabledLoras,type LoraChoice} from './LoraStack';
 import './video-studio.css';
 import {ClipTimeline} from './ClipTimeline';
-import {groupByFamily,modelLabel,supports,videoModelsFor} from './videoModels';
+import {groupByFamily,modelLabel,newMark,supports,videoModelsFor} from './videoModels';
 import {PersonMatcher,type SourcePerson} from './PersonMatcher';
 import {formatClipTime,nearestReferenceFrames,REFERENCE_FPS,REFERENCE_MAX_FRAMES,REFERENCE_MIN_FRAMES,sourceClipDefault} from './referenceTiming';
 import {ASPECT_OPTIONS,SIZE_OPTIONS,aspectFor,nearestReferenceSize,referenceSizeValid,type AspectMode,type SizeTier} from './referenceDimensions';
@@ -184,7 +184,7 @@ export function ReferenceTab({kie,library,videoInput,api,onSendVideo,token,model
   const savedBindings=bindSettings({...params,steps:params.steps??defaultSteps},patch=>setParams(p=>({...p,...patch})),{"Move left / right":"camera_azimuth","Move down / up":"camera_elevation","Distance":"camera_distance","Raise / lower framing":"camera_vertical_shift","Keep the source camera aim": "camera_aim_lock", "Source lens field of view": "camera_fov", "Replace subjects first": "replace_subjects_first", "Aspect ratio": ["aspect_mode", "size_tier", "width", "height", "custom_aspect_width", "custom_aspect_height"], "Resolution": ["size_tier", "width", "height"], "Ratio width": "custom_aspect_width", "Ratio height": "custom_aspect_height", "Width (px)": ["width", "custom_aspect_width", "size_tier", "aspect_mode"], "Height (px)": ["height", "custom_aspect_height", "size_tier", "aspect_mode"], "Generation mode": ["quality", "steps"], "Steps": "steps", "Seed": ["seed", "randomize_seed"], "Random seed": ["seed", "randomize_seed"], "Output audio": "output_audio", "Use source audio as guide": "source_audio", "Output folder": "output_dir"});
   // A Kie.ai model chosen here shows its own form in place of this page.
   const kieModels=useKieCatalog(api);const [kieId,setKie]=useKieChoice('video-to-video');const kieModel=kieModels.find(m=>m.id===kieId&&m.pages.includes('video-to-video'));
-  const localOptions=groupByFamily(videoModelsFor(models?.models,'video-to-video')).map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{m.ready?'':' · download needed'}</option>)}</optgroup>);
+  const localOptions=groupByFamily(videoModelsFor(models?.models,'video-to-video')).map(([family,items])=><optgroup key={family} label={family}>{items.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{newMark(m)}{m.ready?'':' · download needed'}</option>)}</optgroup>);
   const kieForm=kieModel?<KieForm {...kie} visible={visible} page="video-to-video" modelId={kieModel.id} onModel={setKie} prompt={params.prompt} local={{options:localOptions,onPick:id=>{setKie(null);selectModel(id);}}}/>:null;
   return <>{kieForm}<ModelDefaultsScope model={params.model_id} scope="video-to-video" bindings={savedBindings} draftKey="qwen-reference-draft" restoreKey={restoreRequest?.key} restoreModel={restoreRequest?.job.request.model_id}><main className="reference-page reference-workbench video-studio" hidden={!visible||!!kieModel}>
     <div className="vs-grid">

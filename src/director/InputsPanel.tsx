@@ -3,7 +3,7 @@ import {AudioGuide} from '../AudioGuide';
 import {VideoImageLibrary,type VideoLibraryData} from '../VideoImageLibrary';
 import {inputImage} from '../Gallery';
 import type {Api,ModelState} from '../ModelSettings';
-import {videoModelsFor,modelLabel,createModes} from '../videoModels';
+import {videoModelsFor,modelLabel,createModes,newMark} from '../videoModels';
 import {modeLabel} from '../VideoModelSettings';
 import type {AudioInput,DirectorSettings,ExactWords,FormatChoice,Options,ReferenceInput} from './directorTypes';
 import {LlmPicker} from '../llm/LlmPicker';
@@ -42,12 +42,12 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
   // The generation modes belong to the model that renders the characters.
   const modeModel=keyframe?videoModels.find(m=>m.id===options.t2v_model):refModels.find(m=>m.id===options.ref_model);
   const modeProfiles=modeModel?.generation_defaults?.profiles||{};
-  const modelSelect=(name:'ref_model'|'t2v_model'|'image_model',label:string,list:{id:string;title:string}[])=>
+  const modelSelect=(name:'ref_model'|'t2v_model'|'image_model',label:string,list:{id:string;title:string;added_on?:string}[])=>
     <label className="dr-field"><span>{label}</span><select value={options[name]??''} disabled={readOnly}
       onChange={e=>onChange({options:{...options,[name]:e.target.value||null,...(name!=='image_model'?{quality:null}:{})}})}>
       <option value="">Choose a model</option>
       {options[name]&&!list.some(m=>m.id===options[name])?<option value={options[name]!}>{options[name]}</option>:null}
-      {list.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}</option>)}</select></label>;
+      {list.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}{newMark(m)}</option>)}</select></label>;
   useEffect(()=>{if(!keyFocus)return;setMore(true);requestAnimationFrame(()=>keyField.current?.focus());},[keyFocus]);
   const lockedInputs=readOnly||created;
   function addReference(image:{id:string;subjectLabel?:string;personId?:string;name?:string}){
