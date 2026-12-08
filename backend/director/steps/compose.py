@@ -81,9 +81,12 @@ class ComposeStep(PlanStep):
                     part = plan_ctx.grid_part
                     sung = part.sung_seconds if len(heard) == len(part.lines) else sum(l.dur for l in heard)
                     few = composer.few_words(heard, part.end - part.start, sung) if new.lipsync else []
-                    mouth = composer.mouth_sentence(len(heard), bool(new.lipsync), few,
-                                                    composer.word_spans(
-                        [l for l in heard if l.voice in ('lead', 'both')] or heard))
+                    spans = composer.word_spans([l for l in heard if l.voice in ('lead', 'both')] or heard)
+                    mouth = composer.mouth_sentence(len(heard), bool(new.lipsync), few, spans)
+                    if new.lipsync and heard:
+                        timeline = composer.word_timeline(data.words.words if data.words else [], part.start,
+                                                          part.render / 24)
+                        mouth = f'{mouth} {timeline}'.strip()
                     said = composer.sparse_singing(new.writer_prompt) if few else new.writer_prompt
                     names = [c.name for c in cast.characters if c.id in new.cast and c.on_screen]
                     alone = composer.only_named(names, new.writer_prompt)

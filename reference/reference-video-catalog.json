@@ -355,6 +355,124 @@
     "model_group": "10Eros-Max"
   },
   {
+    "id": "h3-ref-eros-v1-turbo-int8",
+    "title": "10Eros-Max v1.0 Ref2VA Turbo · INT8 HQ",
+    "kind": "reference-video",
+    "family": "minimax-h3-ref2va",
+    "format": "INT8",
+    "repo": "TenStrip/10Eros-Max",
+    "revision": "e2411fbe43e7a4629e271aba9aad68fe3a5c0137",
+    "directory": "video/TenStrip-10Eros-Max",
+    "files": [
+      {
+        "path": "10Eros_Max_8stepTurbo_v1.0_ref2va-native_int8_mseclip_local_HQ.safetensors",
+        "bytes": 22893149648,
+        "sha256": "cecff1b142b38bb7c0e8996dcfe6b30add83ae6233f003b5916d911dcdd8f0e2"
+      }
+    ],
+    "bytes": 22893149648,
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "generation_defaults": {
+      "steps": 8,
+      "max_frames": 362,
+      "source": "https://huggingface.co/TenStrip/10Eros-Max",
+      "note": "Turbo weights already merged. Do not stack another turbo LoRA. Publisher: LCM/simple, 8-12 steps.",
+      "quality": "turbo",
+      "profiles": {
+        "turbo": {
+          "steps": 8,
+          "sampler": "lcm",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://huggingface.co/TenStrip/10Eros-Max",
+          "field_sources": {
+            "steps": "model",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          },
+          "steps_range": [
+            8,
+            12
+          ]
+        }
+      },
+      "recommended_steps": [
+        8,
+        12
+      ]
+    },
+    "model_group": "10Eros-Max",
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "h3-ref-eros-v1-int8",
+    "title": "10Eros-Max v1.0 Ref2VA · INT8",
+    "kind": "reference-video",
+    "family": "minimax-h3-ref2va",
+    "format": "INT8",
+    "repo": "TenStrip/10Eros-Max",
+    "revision": "e2411fbe43e7a4629e271aba9aad68fe3a5c0137",
+    "directory": "video/TenStrip-10Eros-Max",
+    "files": [
+      {
+        "path": "10Eros_Max_raw_v1.0_ref2va_int8.safetensors",
+        "bytes": 20197375416,
+        "sha256": "306b80af4c00ed0c4d5cea577e581fb8af062139edf7751c59c7c07f3b2269c6"
+      }
+    ],
+    "bytes": 20197375416,
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "generation_defaults": {
+      "steps": 25,
+      "max_frames": 362,
+      "source": "https://huggingface.co/TenStrip/10Eros-Max",
+      "note": "Raw v1.0 without turbo: full steps, or a turbo LoRA.",
+      "quality": "standard",
+      "profiles": {
+        "standard": {
+          "steps": 25,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://huggingface.co/TenStrip/10Eros-Max",
+          "field_sources": {
+            "steps": "model",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          },
+          "steps_range": [
+            20,
+            30
+          ]
+        }
+      },
+      "recommended_steps": [
+        20,
+        30
+      ]
+    },
+    "model_group": "10Eros-Max",
+    "added_on": "2026-12-08"
+  },
+  {
     "id": "h3-ref-turbo-lora",
     "title": "MiniMax H3 Ref2VA · 8-step LoRA v1.1",
     "kind": "reference-support",
@@ -3036,6 +3154,38 @@
         0.0
       ],
       "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_pika_h3_flex_ref2va.json"
+    },
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "h3-ref-fusion-8",
+    "title": "MiniMax H3 Ref2VA · Turbo Fusion 8 steps",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "lightx2v/Minimax-H3-Turbo-Fusion",
+    "revision": "660ce29d8082a504bc14bf6b7299e60441c05633",
+    "directory": "video/lightx2v-Minimax-H3-Turbo-Fusion",
+    "files": [
+      {
+        "path": "pruned/minimax_h3_ref2v_turbo_fusion_8step_v1.0_pruned_comfyui.safetensors",
+        "bytes": 5220193444,
+        "sha256": "8208de8caabf9f26d3b29f5897afc747a8c817ddf2c1ac43dab865d3c8ca5fb7"
+      }
+    ],
+    "bytes": 5220193444,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "fusion-8",
+      "label": "Turbo Fusion 8",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 8,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion"
     },
     "added_on": "2026-12-08"
   },

@@ -19,13 +19,18 @@ def file_hash(file: Path) -> str:
     return _hashes[key]
 
 
-def audio_piece(p, part: GridPart, source: str, ffmpeg: str | None = None) -> Path:
+def audio_piece(p, part: GridPart, source: str, ffmpeg: str | None = None,
+                quiet: list[tuple[float, float]] = ()) -> Path:
     """pieces/p<NN>_<hash>.wav: silence, or the full mix as it is for every other source (mix, music, speaker:<S>).
-    Nothing in the song is lowered: Ido wants every guide to carry the whole song (who sings is told in the prompt)."""
+    Nothing in the song is lowered: Ido wants every guide to carry the whole song (who sings is told in the prompt).
+    `quiet`: the pauses inside the singing (seconds of the part), where the whole mix is silent for a moment, because
+    with music there the model moves the lips as if talking (composer.word_pauses)."""
     src = None if source == 'silence' else path(p, MIX)
+    quiet = [(round(a, 3), round(b, 3)) for a, b in quiet] if src is not None else []
     key = sha256_bytes(canonical_json({'source': 'silence' if src is None else 'mix',
                                        'file': file_hash(src) if src else None,
-                                       'first_frame': part.first_frame, 'render': part.render}).encode())[7:19]
+                                       'first_frame': part.first_frame, 'render': part.render,
+                                       **({'quiet': quiet} if quiet else {})}).encode())[7:19]
     out = path(p, f'pieces/p{part.index:02d}_{key}.wav')
     if out.is_file():
         return out
@@ -35,7 +40,9 @@ def audio_piece(p, part: GridPart, source: str, ffmpeg: str | None = None) -> Pa
     if src is None:
         ff.run(['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', seconds, '-ac', 2, '-ar', 48000, temp], ffmpeg)
     else:
-        ff.run(['-ss', f'{part.first_frame / 24:.6f}', '-t', seconds, '-i', src, '-ac', 2, '-ar', 48000, temp], ffmpeg)
+        mute = ['-af', "volume=0:enable='" + '+'.join(f'between(t,{a},{b})' for a, b in quiet) + "'"] if quiet else []
+        ff.run(['-ss', f'{part.first_frame / 24:.6f}', '-t', seconds, '-i', src, *mute, '-ac', 2, '-ar', 48000, temp],
+               ffmpeg)
     temp.replace(out)
     return out
 

@@ -159,11 +159,82 @@ CROWD = re.compile(r'\b(crowd|people|guests|dancers|zombies?|ghouls?|corpses?|de
 def only_named(names: list[str], prompt: str) -> str:
     """The style opening speaks of "the side characters and the crowd", so a part of two people grows a third; a part
     whose own text has no crowd says that only its named people are there."""
-    if not names or CROWD.search(prompt):
+    if not names:
         return ''
+    # A cast picture of two people, described again in the text, can come out as a clone of one of them.
+    once = 'Each person appears only once in the frame, never twice.'
+    if CROWD.search(prompt):
+        return once
     who = names[0] if len(names) == 1 else f'{", ".join(names[:-1])} and {names[-1]}'
     verb = 'is' if len(names) == 1 else 'are'
-    return f'Only {who} {verb} in this part: no one else appears anywhere in the frame.'
+    return f'Only {who} {verb} in this part: no one else appears anywhere in the frame. {once}'
+
+
+# The aligner ends a sung word when its consonants end: a held vowel ("tonight", "ooh", "yeah") looks like a short
+# word followed by silence, and a slow word with a breath after it looks like one long phrase. The video model fills
+# both with talking movements, so the timeline names every held word and every pause by its own seconds.
+VOWEL_END = re.compile(r'(o+h*|a+h+|e+|y|ah|igh?t?|ay|ow|oo+h*|ea+h+)$')
+PHRASE = 0.25        # words closer than this are one phrase
+SLOW = 0.3           # a pause at least this long after a word: the mouth closes in it
+HELD_GAP = 0.5       # a vowel word followed by this much silence is a held note, not a stop
+PAUSE = 0.5          # a pause at least this long inside the singing is silent in the audio guide
+MOST = 6             # the most held words and pauses one part names, the longest first
+
+
+def _bare(text: str) -> str:
+    return re.sub(r'[^a-z]', '', text.lower())
+
+
+def word_timeline(words: list, start: float, length: float) -> str:
+    """The mouth timeline of a sung part from the word timings: the held notes, the pauses between slow words and
+    the silence after the last word. '' when the part has none of them."""
+    return _timeline(words, start, length)[0]
+
+
+def word_pauses(words: list, start: float, length: float) -> list[tuple[float, float]]:
+    """The pauses inside the singing (seconds of the part) that the audio guide makes silent: with music in them the
+    model keeps the lips talking whatever the prompt says."""
+    return _timeline(words, start, length)[1]
+
+
+def _timeline(words: list, start: float, length: float) -> tuple[str, list[tuple[float, float]]]:
+    own = [w for w in words if w.type == 'word' and start <= w.start < start + length]
+    if not own:
+        return '', []
+    marks, sung, quiet = [], [], []
+    for k, w in enumerate(own):
+        a, b = w.start - start, max(w.end - start, w.start - start)
+        nxt = own[k + 1].start - start if k + 1 < len(own) else length
+        if sung and a - sung[-1][1] < PHRASE:
+            sung[-1][1] = b
+        else:
+            sung.append([a, b])
+        gap = nxt - b
+        # a comma before the gap is a breath, not a held note ("homo, ... homo night")
+        if VOWEL_END.search(_bare(w.text)) and not w.text.rstrip().endswith(',') and gap >= HELD_GAP:
+            hold = min(nxt - 0.2, a + 2.5, length)
+            if hold - a >= 0.6:
+                marks.append((hold - a, f'at about {a:.1f} seconds one word is held long: the mouth opens once into one '
+                                        f'still open shape and keeps it, with no talking movement, until about '
+                                        f'{hold:.1f} seconds, then closes'))
+                sung[-1][1] = hold
+                if nxt - hold >= PAUSE:
+                    quiet.append((hold + 0.04, nxt - 0.04))
+                continue
+        if gap >= SLOW and k + 1 < len(own) and b - a >= 0.1:
+            marks.append((gap, f'after the word at about {a:.1f} to {b:.1f} seconds the mouth closes and stays closed '
+                               f'until about {nxt:.1f} seconds'))
+            if gap >= PAUSE:
+                quiet.append((b + 0.04, nxt - 0.04))
+    keep = sorted(sorted(marks, key=lambda m: -m[0])[:MOST], key=lambda m: float(re.search(r'[\d.]+', m[1])[0]))
+    tail = sung[-1][1]
+    parts = [m[1] for m in keep]
+    if length - tail >= 0.5:
+        parts.append(f'after about {tail:.1f} seconds the mouth stays closed and still to the end, no talking')
+    if not parts:
+        return '', quiet
+    spans = ', '.join(f'{a:.1f} to {b:.1f}' for a, b in sung)
+    return f'Mouth timing: the words are sung only at about {spans} seconds; ' + '; '.join(parts) + '.', quiet
 
 
 def mouth_sentence(lines: int, lipsync: bool, few: list[float] = (), spans: list[tuple[float, float]] = ()) -> str:

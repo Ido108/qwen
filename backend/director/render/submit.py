@@ -5,7 +5,8 @@ import math
 import shutil
 from pathlib import Path
 from ..job_api import JobApiError
-from ..schemas import Grid, ScriptPart
+from ..plan import composer
+from ..schemas import Grid, ScriptPart, Words
 from ..steps.base import canonical_json, sha256_bytes
 from . import RenderBlocked, files, keyframes, lineup, pieces
 
@@ -79,9 +80,20 @@ def other_audio(p, ctx, part: ScriptPart, history: list[dict]) -> str | None:
         return None
     if last.get('frames') != gpart.render:
         return 'prompt'
-    piece = pieces.audio_piece(p, gpart, part.audio_source, ctx.ffmpeg)
+    piece = pieces.audio_piece(p, gpart, part.audio_source, ctx.ffmpeg, quiet_of(p, part, gpart))
     record = files.read(p, 'pieces/uploads.json', {}).get(pieces.file_hash(piece))
     return 'prompt' if not record or record.get('id') != last['audio_upload'] else None
+
+
+def quiet_of(p, part: ScriptPart, gpart) -> list[tuple[float, float]]:
+    """The pauses inside the singing of a lip sync part, silent in its audio guide (composer.word_pauses)."""
+    if not part.lipsync or part.audio_source in ('silence', 'music'):
+        return []
+    data = files.read(p, 'analysis/words.json', None)
+    if not data:
+        return []
+    words = Words.model_validate(data).words
+    return composer.word_pauses(words, gpart.start, gpart.render / 24)
 
 
 def _filler_prompt(part: ScriptPart, prefix: str) -> str:
@@ -100,7 +112,8 @@ def payload_for(p, ctx, index: int, take: int, reason: str, first_frame: str | N
     prompt = _filler_prompt(part, script.style.prefix) if filler else part.final_prompt
     guide = None
     if not (inp.audio is None and options.voice_mode == 'model'):
-        piece = pieces.audio_piece(p, gpart, 'music' if filler else part.audio_source, ctx.ffmpeg)
+        piece = pieces.audio_piece(p, gpart, 'music' if filler else part.audio_source, ctx.ffmpeg,
+                                   [] if filler else quiet_of(p, part, gpart))
         guide = pieces.upload(p, ctx.jobs, piece, f'{inp.title or "Director"} part {index + 1:02d}.wav',
                               'pieces/uploads.json', 'audio')['id']
     common = {'prompt': prompt, 'width': options.width, 'height': options.height, 'frames': gpart.render,
