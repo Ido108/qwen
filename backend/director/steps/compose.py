@@ -97,6 +97,8 @@ class ComposeStep(PlanStep):
                     continue
                 model = (f'{options.image_model}+{options.t2v_model}' if options.technique == 'keyframe'
                          else options.ref_model if new.engine == 'ref2va' else options.t2v_model)
+                if new.first_frame:
+                    model += f'|first:{new.first_frame}'   # another picture to open on is another take
                 new.final_prompt = final
                 new.final_prompt_hash = composer.prompt_hash(final, model, options.width, options.height, refset,
                                                              new.audio_source)

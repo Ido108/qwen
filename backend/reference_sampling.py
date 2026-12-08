@@ -2,7 +2,7 @@
 
 
 def reference_sampling(item, quality=None, steps=None):
-    if item.get('family') != 'minimax-h3-ref2va':
+    if item.get('family') not in ('minimax-h3-ref2va', 'wan-animate2'):
         raise ValueError('Choose a MiniMax H3 Ref2VA model for this workflow.')
     defaults = item['generation_defaults']
     quality = quality or defaults['quality']

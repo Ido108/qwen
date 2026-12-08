@@ -299,6 +299,7 @@ def write_render_project(root: Path, parts: list[dict], options: dict | None = N
                        'reference': {'mode': 'leads_lineup', 'files': ['refs/lineup_test.png'],
                                      'image_labels': ['characters']} if engine == 'ref2va' else None,
                        'locked': part.get('locked', False), 'pinned_take': part.get('pinned_take'),
+                       'first_frame': part.get('first_frame'),
                        'validation': {'ok': part.get('validation_ok', True), 'issues': []}})
         timing.append({'index': index, 'render': render, 'keep': keep, 'shots': shots, 'shots_requested': shots,
                        'table': [{'shot': k + 1, 'from_frame': round(k * render / shots),

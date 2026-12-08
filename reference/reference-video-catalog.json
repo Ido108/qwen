@@ -3436,5 +3436,182 @@
       "source": "https://huggingface.co/Iwannapose/minimax_h3_pdmd_4nfe_comfyui"
     },
     "added_on": "2026-12-08"
+  },
+  {
+    "id": "wan-animate2-int8",
+    "title": "Wan Animate 2 · INT8",
+    "kind": "reference-video",
+    "family": "wan-animate2",
+    "format": "INT8",
+    "repo": "Comfy-Org/Wan-Animate-2",
+    "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+    "directory": "video/Comfy-Org-Wan-Animate-2",
+    "files": [
+      {
+        "path": "diffusion_models/wan_animate_2_int8_convrot.safetensors",
+        "bytes": 16653175528,
+        "sha256": "0580ecdd65e47e97c30df9670d13a6c4a131d26de5a1faf2ccc78392d5167584"
+      }
+    ],
+    "bytes": 16653175528,
+    "dependencies": [
+      "wan-umt5-fp8",
+      "wan21-vae",
+      "wan-clip-vision-h"
+    ],
+    "generation_defaults": {
+      "steps": 6,
+      "max_frames": 2401,
+      "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_wan_animate2.json",
+      "note": "Motion transfer: the character of one picture does the motion of the source video.",
+      "quality": "turbo",
+      "profiles": {
+        "turbo": {
+          "steps": 6,
+          "sampler": "lcm",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 5.0,
+          "label": "Turbo",
+          "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_wan_animate2.json",
+          "lora_id": "wan-animate2-lightx2v-lora",
+          "field_sources": {
+            "steps": "workflow",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow"
+          }
+        }
+      }
+    },
+    "model_group": "Wan Animate 2 · INT8",
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "wan-animate2-distill-int8",
+    "title": "Wan Animate 2 Distilled · INT8",
+    "kind": "reference-video",
+    "family": "wan-animate2",
+    "format": "INT8",
+    "repo": "Comfy-Org/Wan-Animate-2",
+    "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+    "directory": "video/Comfy-Org-Wan-Animate-2",
+    "files": [
+      {
+        "path": "diffusion_models/wan_animate_2_distill_int8_convrot.safetensors",
+        "bytes": 16653175528,
+        "sha256": "d2e566ecac3f164cb1a6b63dc7d868d6678c9affa49fbceb3abe4f9458f89c8a"
+      }
+    ],
+    "bytes": 16653175528,
+    "dependencies": [
+      "wan-umt5-fp8",
+      "wan21-vae",
+      "wan-clip-vision-h"
+    ],
+    "generation_defaults": {
+      "steps": 10,
+      "max_frames": 2401,
+      "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_wan_animate2_distilled.json",
+      "note": "Motion transfer: the character of one picture does the motion of the source video.",
+      "quality": "turbo",
+      "profiles": {
+        "turbo": {
+          "steps": 10,
+          "sampler": "lcm",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 5.0,
+          "label": "Distilled",
+          "source": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_wan_animate2_distilled.json",
+          "field_sources": {
+            "steps": "workflow",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow"
+          }
+        }
+      }
+    },
+    "model_group": "Wan Animate 2 Distilled · INT8",
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "wan-animate2-lightx2v-lora",
+    "title": "Wan Animate 2 · lightx2v step distill LoRA",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "Comfy-Org/Wan-Animate-2",
+    "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+    "directory": "video/Comfy-Org-Wan-Animate-2",
+    "files": [
+      {
+        "path": "loras/lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors",
+        "bytes": 738005744,
+        "sha256": "85c4a61c30e0497aa44b91d93a893b624708461a56fe5485183b28fa07e2dfb3"
+      }
+    ],
+    "bytes": 738005744,
+    "dependencies": [],
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "wan-umt5-fp8",
+    "title": "Wan · UMT5-XXL text encoder · FP8",
+    "kind": "reference-support",
+    "format": "FP8",
+    "repo": "Comfy-Org/Wan-Animate-2",
+    "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+    "directory": "video/Comfy-Org-Wan-Animate-2",
+    "files": [
+      {
+        "path": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+        "bytes": 6735906897,
+        "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+      }
+    ],
+    "bytes": 6735906897,
+    "dependencies": [],
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "wan21-vae",
+    "title": "Wan 2.1 · Video VAE",
+    "kind": "reference-support",
+    "format": "BF16",
+    "repo": "Comfy-Org/Wan-Animate-2",
+    "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+    "directory": "video/Comfy-Org-Wan-Animate-2",
+    "files": [
+      {
+        "path": "vae/Wan2_1_VAE_bf16.safetensors",
+        "bytes": 253806278,
+        "sha256": "1ab9a32cc2c740f6e39d80d367ce5dcc28db8c71b79b28670546b8973e9d75f9"
+      }
+    ],
+    "bytes": 253806278,
+    "dependencies": [],
+    "added_on": "2026-12-08"
+  },
+  {
+    "id": "wan-clip-vision-h",
+    "title": "Wan · CLIP Vision H",
+    "kind": "reference-support",
+    "format": "FP16",
+    "repo": "Comfy-Org/Wan-Animate-2",
+    "revision": "e7181fe1896b7f2ce34120d1a3663413548240d7",
+    "directory": "video/Comfy-Org-Wan-Animate-2",
+    "files": [
+      {
+        "path": "clip_vision/clip_vision_h.safetensors",
+        "bytes": 1264219396,
+        "sha256": "64a7ef761bfccbadbaa3da77366aac4185a6c58fa5de5f589b42a65bcc21f161"
+      }
+    ],
+    "bytes": 1264219396,
+    "dependencies": [],
+    "added_on": "2026-12-08"
   }
 ]

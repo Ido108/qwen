@@ -208,7 +208,7 @@ class ReferencePerson(BaseModel):
 
 
 class ReferenceVideoRequest(BaseModel):
-    workflow: Literal['faceswap', 'crossview', 'reference'] = 'faceswap'
+    workflow: Literal['faceswap', 'crossview', 'reference', 'animate'] = 'faceswap'
     model_id: str = 'h3-ref-turbo-int8'
     source_video: str
     source_start_seconds: float = Field(default=0, ge=0)

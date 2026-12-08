@@ -2041,7 +2041,10 @@ def queue_reference_video(body: ReferenceVideoRequest):
         # PART_FRAMES, and the repair keeps them (with the longest pass it would be one pass, a whole other video).
         chosen=min(body.part_frames or (PART_FRAMES if body.repair_of else maximum),maximum)
         body.part_frames=max(22,chosen-(chosen-5)%17)
-        resolve_reference_clip(body,duration,maximum,unlimited=runs_in_parts({**body.model_dump(),'kind':'reference-video'}))
+        # Motion transfer continues itself part after part inside the Wan engine (wan_engine.animate).
+        resolve_reference_clip(body,duration,maximum,unlimited=body.workflow=='animate' or runs_in_parts({**body.model_dump(),'kind':'reference-video'}))
+        if body.workflow=='animate':
+            body.enhance=False
         if body.person_assignments and body.workflow=='crossview' and not body.replace_subjects_first:
             raise ValueError('Enable Replace subjects first to use person assignments in Camera view.')
         for person in body.source_people:
@@ -2298,6 +2301,8 @@ def generate_multi_reference(body: MultiReferenceRequest):
             resolve_audio_guide(body.audio_guide)
         for media, value in ltx_media_inputs(body.model_dump()):
             (resolve_audio if media == 'audio' else resolve_image)(value)
+        if body.first_frame:
+            resolve_image(body.first_frame)
         destination = Path(body.output_dir.strip() or VIDEOS_DIR).expanduser().resolve()
         destination.mkdir(parents=True, exist_ok=True)
         probe = destination / ('.write-test-' + uuid.uuid4().hex)
@@ -2310,6 +2315,8 @@ def generate_multi_reference(body: MultiReferenceRequest):
         remote = cloud.settings()['mode'] == 'runpod'
         if remote and not cloud.ready('video'):
             raise HTTPException(503, 'Connect a RunPod video endpoint and network volume in Settings.')
+        if remote and body.first_frame:
+            raise HTTPException(400, 'A first frame runs on this computer only.')
         data = body.model_dump()
         data.update(kind='multi-reference', execution='runpod' if remote else 'local', output_dir=str(destination), source_prompt=source_prompt)
         if body.randomize_seed:

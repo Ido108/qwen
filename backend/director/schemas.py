@@ -548,6 +548,9 @@ class ScriptPart(_Model):
     final_prompt_hash: str = ''
     reference: PartReference | None = None
     pictures: dict[str, PartPicture] = Field(default_factory=dict)
+    # A picture of Ido's the part opens on (an upload id): the keyframe technique uses it in place of a drawn frame,
+    # and a Ref2VA part gets it as its first frame next to the character pictures.
+    first_frame: str | None = None
     locked: bool = False
     pinned_take: int | None = None
     needs_rewrite: bool = False
@@ -689,6 +692,7 @@ class PartEdit(_Model):
     locked: bool | None = None
     pinned_take: int | None = None
     pictures: dict[str, PartPicture] | None = None
+    first_frame: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_.-]{1,120}$')
 
 
 class BorderEdit(_Model):

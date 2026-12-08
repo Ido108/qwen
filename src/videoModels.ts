@@ -5,6 +5,7 @@ export type VideoTask='create'|'references'|'video-to-video';
 
 export const isLtx=(m?:ModelEntry)=>m?.family==='ltx25'||m?.family==='ltx25-msr';
 export const isRef2va=(m?:ModelEntry)=>m?.kind==='reference-video'&&m?.family==='minimax-h3-ref2va';
+export const isWanAnimate=(m?:ModelEntry)=>m?.kind==='reference-video'&&m?.family==='wan-animate2';
 
 /** Which pages can run a model. LTX 2.5 transformers run Create video without the MSR LoRA and
  * Reference images with it; MiniMax H3 Ref2VA runs Video to video and reference images only. */
@@ -12,15 +13,17 @@ export function videoTasks(m:ModelEntry):VideoTask[]{
   if(['video','multi-reference'].includes(m.kind)&&isLtx(m))return ['create','references'];
   if(m.kind==='video')return ['create'];
   if(isRef2va(m))return m.modes?.includes('text')?['create','video-to-video','references']:['video-to-video','references'];
+  if(isWanAnimate(m))return ['video-to-video'];
   return [];
 }
 
-export const familyLabel=(m:ModelEntry)=>isLtx(m)?'LTX 2.5':m.family==='fasth3'?'FastH3':m.family==='minimax-h3'?'MiniMax H3':isRef2va(m)?'MiniMax H3 Ref2VA':m.family||'Other';
+export const familyLabel=(m:ModelEntry)=>isLtx(m)?'LTX 2.5':m.family==='fasth3'?'FastH3':m.family==='minimax-h3'?'MiniMax H3':isRef2va(m)?'MiniMax H3 Ref2VA':isWanAnimate(m)?'Wan Animate 2':m.family||'Other';
 
 /** Short capability list for the "Supports:" hint. */
 export function supports(m:ModelEntry):string[]{
   if(isLtx(m))return ['text','first frame','last frame','reference images','voices'];
   if(isRef2va(m))return [...(m.modes?.includes('text')?['text']:[]),...(m.modes?.includes('image')?['first frame','last frame']:[]),'source video','reference images','voices'];
+  if(isWanAnimate(m))return ['source video','character picture'];
   if(m.family==='fasth3')return ['text'];
   if(m.family==='minimax-h3')return ['text','first frame','last frame'];
   return [];

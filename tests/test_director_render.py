@@ -214,6 +214,24 @@ class KeyframeTests(RenderCase):
                          'hair) walks. The woman from the first frame waves.')
 
 
+class OwnFirstFrameTests(RenderCase):
+    def test_keyframe_uses_idos_picture_and_draws_nothing_for_that_part(self):
+        parts = [dict(PARTS[0], first_frame='mine.png'), PARTS[1]]
+        p = self.project(parts, options={'technique': 'keyframe', 'image_model': 'uc-int8-convrot', 'ref_model': None})
+        render.STEP.run(p, self.ctx())
+        self.assertEqual([self.jobs.jobs[j]['kind'] for j in self.jobs.order].count('image'), 1)
+        self.assertEqual(self.history(p, 0)[0]['payload']['first_frame'], 'mine.png')
+        self.assertNotIn('0', keyframes._entries(p))
+
+    def test_a_ref2va_part_opens_on_idos_picture_next_to_the_character_pictures(self):
+        p = self.project([dict(PARTS[0], first_frame='mine.png'), PARTS[2]])
+        render.STEP.run(p, self.ctx())
+        first, second = self.history(p, 0)[0], self.history(p, 1)[0]
+        self.assertEqual((first['kind'], first['payload']['first_frame']), ('multi-reference', 'mine.png'))
+        self.assertTrue(first['payload']['reference_images'])
+        self.assertNotIn('first_frame', second['payload'])
+
+
 class WaveTests(RenderCase):
     def test_preview_order_first_last_and_the_first_chorus(self):
         p = self.project(PARTS + [{'keep': 52}])

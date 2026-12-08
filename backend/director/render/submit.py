@@ -123,6 +123,8 @@ def payload_for(p, ctx, index: int, take: int, reason: str, first_frame: str | N
         kind = 'multi-reference'
         payload = {'model_id': options.ref_model, 'image_labels': reference.image_labels,
                    'reference_images': ref_uploads, 'audio_references': [], 'fps': 24, **common}
+        if part.first_frame:
+            payload['first_frame'] = part.first_frame
     else:
         kind = 'video'
         # a filler (a place with no people) of a piece with only character parts runs on the chosen reference model
@@ -163,9 +165,10 @@ def submit_take(p, ctx, index: int, reason: str) -> int:
     """Append a take as `submitting` with its full payload and write takes.json BEFORE the POST; then its job id.
     A refused POST marks the take failed with the server's message (the part then needs Ido); a 503 (the cloud
     endpoint is not ready) blocks the project."""
+    own = next((x.first_frame for x in files.script(p).parts if x.index == index), None) if reason != 'filler' else None
     try:
-        # outside the lock: it waits until the image model drew the frame
-        first_frame = keyframes.first_frame(p, ctx, index, reason)
+        # outside the lock: it waits until the image model drew the frame (none is drawn for Ido's own picture)
+        first_frame = own if own and keyframes.used(files.options(p)) else keyframes.first_frame(p, ctx, index, reason)
     except keyframes.KeyframeFailed as error:
         set_needs_you(p, index, str(error))
         ctx.log({'event': 'keyframe_failed', 'part': index, 'message': str(error)})

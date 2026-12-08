@@ -23,6 +23,8 @@ def build_reference_prompt(request: dict, instructions: str | None = None, *, re
     drop the selected identities or people marked Keep.
     """
     workflow = 'faceswap' if replacement else request['workflow']
+    if workflow == 'animate':
+        return animate_prompt((request.get('prompt') or '') if instructions is None else instructions)
     if workflow == 'faceswap' and request.get('replace_mode') == 'character' and single_identity(request):
         return character_swap_prompt(request, reference_instructions(request, replacement=replacement) if instructions is None else instructions.strip())
     if workflow == 'faceswap' and single_identity(request):
@@ -69,6 +71,17 @@ def build_reference_prompt(request: dict, instructions: str | None = None, *, re
                  'viewpoint, zoom, pan, crop, cut or camera motion. Change identities only.')
         return render_reference_prompt(base, request)
     return render_reference_prompt(base,request) if workflow=='reference' else base
+
+
+ANIMATE_DEFAULT = ('Character Description: the character in the reference picture, with the same face, hair, body and clothing.\n'
+                   'Background description: the background of the reference picture.')
+
+
+def animate_prompt(text: str) -> str:
+    """Wan Animate 2 reads a description of the character and the background (official template). The page's @ tags
+    name nothing this model reads, so they are dropped."""
+    text = re.sub(r'[ \t]{2,}', ' ', TAG.sub('', text)).strip()
+    return text or ANIMATE_DEFAULT
 
 
 def reference_edit(request: dict) -> bool:

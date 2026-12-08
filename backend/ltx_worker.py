@@ -23,6 +23,8 @@ def run(request, job, directory, update):
     slots = [(f'pic{i+1}', value) for i, value in enumerate(settings.reference_images)]
     if settings.background:
         slots.append(('background', settings.background))
+    if settings.first_frame:
+        slots.append(('first_frame', settings.first_frame))
     for name, value in slots:
         with Image.open(resolve_image(value)) as source:
             images[name] = source.convert('RGB')
@@ -87,6 +89,15 @@ LONGEST_PASS = 362
 CONTINUE_FRAMES = 5
 
 
+def first_frame_guide(picture, width, height):
+    """The picture as one video frame (1, height, width, 3) in 0..1, cut to the video's shape from its center."""
+    import numpy as np
+    import torch
+    from PIL import ImageOps
+    fitted = ImageOps.fit(picture.convert('RGB'), (width, height), method=3)
+    return torch.from_numpy(np.asarray(fitted, dtype=np.float32) / 255).unsqueeze(0)
+
+
 def run_ref2va(settings, images, voices, update, directory, destination):
     """MiniMax H3 Ref2VA from reference images (and voices) only, as in the official r2v template.
 
@@ -118,6 +129,9 @@ def run_ref2va(settings, images, voices, update, directory, destination):
     longest = min(settings.part_frames or LONGEST_PASS, LONGEST_PASS)
     plan = part_plan(settings.frames, longest - (longest - 5) % 17, 17, 5, overlap=CONTINUE_FRAMES)
     if len(plan) == 1:
+        if 'first_frame' in images:
+            # The video opens on this picture: the same frame-0 guide a later part of a long video continues from.
+            media['continuity_guide'] = first_frame_guide(images['first_frame'], settings.width, settings.height)
         frames, audio = generate(work, prompt, media, update, preview_directory=directory)
         if guide is not None:
             return frames, guide, prompt, None  # the user's file itself is the sound

@@ -25,6 +25,8 @@ class MultiReferenceRequest(ImageLabels):
     prompt: str = Field(min_length=1, max_length=16000)
     reference_images: list[str] = Field(min_length=1, max_length=4)
     background: str | None = None
+    # MiniMax H3 Ref2VA only: the picture the video opens on (a guide at frame 0); the references keep the people.
+    first_frame: str | None = None
     audio_references: list[str | None] = Field(default_factory=list, max_length=2)
     # The user's own soundtrack: the video is made to it and it is the video's sound (MiniMax H3 Ref2VA models).
     audio_guide: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}\.(wav|mp3|m4a|flac|ogg)$')
@@ -93,6 +95,8 @@ def required_ltx(request):
     for index, audio in enumerate(request.audio_references):
         if audio and index >= len(request.reference_images):
             raise ValueError('Each voice reference needs its matching subject image.')
+    if request.first_frame and not is_ref2va(item):
+        raise ValueError('A first frame works with MiniMax H3 Ref2VA models.')
     if request.frames > 362 and not is_ref2va(item):
         raise ValueError('This model makes up to 15 seconds. Choose a MiniMax H3 model for a longer video.')
     if is_ref2va(item):
@@ -102,6 +106,8 @@ def required_ltx(request):
             raise ValueError('MiniMax H3 creates 24 fps video.')
         if request.refine:
             raise ValueError('Double width and height is available for LTX 2.5 only.')
+        if request.first_frame and request.frames > 362:
+            raise ValueError('A first frame works on one pass of up to 15.1 seconds.')
         if request.width > 1344 or request.height > 1344 or request.width * request.height > 1344 * 768:
             raise ValueError('The video size must not exceed 1344 × 768 pixels.')
         if not 0.25 <= request.width / request.height <= 4:

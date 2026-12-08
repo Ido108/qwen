@@ -98,6 +98,8 @@ def queue_all(p, ctx, indexes: list[int]) -> None:
     for index in indexes:
         if ctx.cancelled():
             return
+        if parts[index].first_frame:
+            continue    # Ido's own picture: nothing to draw
         entry = _current(p, index, parts[index].final_prompt_hash)
         if entry and _status(ctx, entry['job_id'])['status'] not in ('failed', 'cancelled'):
             continue

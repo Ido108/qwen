@@ -328,6 +328,17 @@ def video_loras(item,request):
 
 def required_reference(request):
     item=entry(request.model_id)
+    if request.workflow=='animate':
+        # Motion transfer (Wan Animate 2): the character of the first picture does the motion of the source video.
+        if item['kind']!='reference-video' or item['family']!='wan-animate2':
+            raise ValueError('Choose a Wan Animate 2 model for Motion transfer.')
+        if not request.reference_images:
+            raise ValueError('Add a picture of the character for Motion transfer.')
+        if request.width*request.height>1344*768:
+            raise ValueError('The video size must not exceed 1344 × 768 pixels.')
+        from .reference_sampling import reference_sampling
+        profile=reference_sampling(item,request.quality,request.steps)
+        return [item['id'],*item['dependencies'],*([profile['lora_id']] if profile.get('lora_id') else [])]
     if item['kind']!='reference-video' or item['family']!='minimax-h3-ref2va':
         raise ValueError('Choose a MiniMax H3 Ref2VA model for this workflow.')
     if request.workflow=='faceswap' and not request.reference_images:
