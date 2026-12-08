@@ -86,7 +86,8 @@ def other_audio(p, ctx, part: ScriptPart, history: list[dict]) -> str | None:
 
 
 def quiet_of(p, part: ScriptPart, gpart) -> list[tuple[float, float]]:
-    """The pauses inside the singing of a lip sync part, silent in its audio guide (composer.word_pauses)."""
+    """The pauses and held notes inside the singing of a lip sync part: such a part hears only the voice
+    (pieces.audio_piece, composer.word_pauses)."""
     if not part.lipsync or part.audio_source in ('silence', 'music'):
         return []
     data = files.read(p, 'analysis/words.json', None)
