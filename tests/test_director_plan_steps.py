@@ -260,6 +260,25 @@ class PlanStepsTests(unittest.TestCase):
         self.assertTrue(all(p.engine == 't2v' and p.reference is None for p in tal_only))
         self.assertTrue(any(e['type'] == 'llm' for e in self.events))
 
+    def test_keyframe_parts_are_one_shot_each(self):
+        data = json.loads((FIXTURES / 'clip3_timing.json').read_text(encoding='utf-8'))
+        store.save(self.p, 'analysis/words.json', Words.model_validate({'duration': data['duration'],
+                                                                       'words': data['words']}))
+        b = data['beats']
+        store.save(self.p, 'analysis/beats.json', Beats(bpm=b['bpm'], phase=b['phase'], seconds=b['seconds'],
+                                                        beat=60 / b['bpm'], bar=240 / b['bpm']))
+        song_lines = [SongLine(start=round(data['grid'][v['index']]['first_frame'] / 24 + l['at'], 3),
+                               end=round(data['grid'][v['index']]['first_frame'] / 24 + l['at'] + l['dur'], 3),
+                               voice=l['voice'], n_words=l['n_words']) for v in data['voices'] for l in v['lines']]
+        store.save(self.p, 'analysis/speakers.json', Speakers(song_lines=song_lines))
+        self.project('auto', references=[{'image_id': 'img1', 'name': 'Kai'}], technique='keyframe')
+        cast_answer = {'characters': [{'id': 'C1', 'name': 'Kai', 'kind': 'user_character', 'gender': 'male',
+                                       'reference': {'image_ids': ['img1']}}], 'speaker_map': {}}
+        self.run_plan(Writer('music_clip', cast_answer))
+        timing_parts = store.load(self.p, 'plan/timing.json').get('parts')
+        self.assertTrue(timing_parts)
+        self.assertEqual({p['shots'] for p in timing_parts}, {1})
+
     def test_podcast_interview_with_lip_sync_and_a_real_person(self):
         self.speech_analysis()
         self.project('podcast_interview', references=[{'image_id': 'img1', 'name': 'Noa'},
@@ -495,6 +514,12 @@ class PlanStepsTests(unittest.TestCase):
         self.assertEqual(sum(1 for v in plan.values() if v), 1)              # 'some': a third of the sung parts
         self.project('music_clip', brief='a party at the beach', lipsync='none')
         self.assertFalse(any(plan_lipsync(self.p, Grid(parts=parts), cast_file).values()))
+        for brief in ('an abstract clip of light and water', 'Kai lives the story, no lip sync',
+                      'קליפ אבסטרקטי בלי שירה'):
+            self.project('music_clip', brief=brief)                          # the brief asks for no singing
+            self.assertFalse(any(plan_lipsync(self.p, Grid(parts=parts), cast_file).values()), brief)
+        self.project('music_clip', brief='a party at the beach')
+        self.assertEqual(sum(1 for v in plan_lipsync(self.p, Grid(parts=parts), cast_file).values() if v), 3)
 
 
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from ..job_api import JobApiError
 from ..schemas import Grid, ScriptPart
 from ..steps.base import canonical_json, sha256_bytes
-from . import RenderBlocked, files, lineup, pieces
+from . import RenderBlocked, files, keyframes, lineup, pieces
 
 OPEN = ('submitting', 'queued', 'running')
 ENDPOINTS = {'multi-reference': '/api/multi-reference/generate', 'video': '/api/video/generate'}
@@ -90,8 +90,9 @@ def _filler_prompt(part: ScriptPart, prefix: str) -> str:
             'No logos, no text, no letters anywhere.')
 
 
-def payload_for(p, ctx, index: int, take: int, reason: str) -> dict:
-    """{kind, endpoint, payload, audio_upload, ref_uploads, ref_files, final_prompt_hash} of a new take."""
+def payload_for(p, ctx, index: int, take: int, reason: str, first_frame: str | None = None) -> dict:
+    """{kind, endpoint, payload, audio_upload, ref_uploads, ref_files, final_prompt_hash} of a new take. `first_frame`:
+    the drawn first frame of the keyframe technique (keyframes.first_frame)."""
     script, grid, options, inp = files.script(p), files.grid(p), files.options(p), files.project_input(p)
     part = next(x for x in script.parts if x.index == index)
     gpart = next(x for x in grid.parts if x.index == index)
@@ -107,7 +108,12 @@ def payload_for(p, ctx, index: int, take: int, reason: str) -> dict:
               'steps': options.steps, 'audio': True, 'audio_guide': guide, 'audio_length': False,
               'output_dir': str(videos_dir())}
     ref_files, ref_uploads = [], []
-    if part.engine == 'ref2va' and not filler:
+    if first_frame:
+        kind = 'video'
+        payload = {'workflow': 'create', 'model_id': options.t2v_model, 'mode': 'image', 'first_frame': first_frame,
+                   'last_frame': None, 'enhance': False, 'loras': [], **common,
+                   'prompt': keyframes.video_prompt(prompt)}
+    elif part.engine == 'ref2va' and not filler:
         reference = part.reference
         if not reference or not reference.files or not all(files.path(p, f).is_file() for f in reference.files):
             reference = lineup.part_reference(p, part, files.cast(p), options)
@@ -119,7 +125,9 @@ def payload_for(p, ctx, index: int, take: int, reason: str) -> dict:
                    'reference_images': ref_uploads, 'audio_references': [], 'fps': 24, **common}
     else:
         kind = 'video'
-        payload = {'workflow': 'create', 'model_id': options.t2v_model, 'mode': 'text', 'first_frame': None,
+        # a filler (a place with no people) of a piece with only character parts runs on the chosen reference model
+        payload = {'workflow': 'create', 'model_id': options.t2v_model or options.ref_model, 'mode': 'text',
+                   'first_frame': None,
                    'last_frame': None, 'enhance': False, 'loras': [], **common}
     return {'kind': kind, 'endpoint': ENDPOINTS[kind], 'payload': payload, 'audio_upload': guide,
             'ref_uploads': ref_uploads, 'ref_files': ref_files,
@@ -155,11 +163,18 @@ def submit_take(p, ctx, index: int, reason: str) -> int:
     """Append a take as `submitting` with its full payload and write takes.json BEFORE the POST; then its job id.
     A refused POST marks the take failed with the server's message (the part then needs Ido); a 503 (the cloud
     endpoint is not ready) blocks the project."""
+    try:
+        # outside the lock: it waits until the image model drew the frame
+        first_frame = keyframes.first_frame(p, ctx, index, reason)
+    except keyframes.KeyframeFailed as error:
+        set_needs_you(p, index, str(error))
+        ctx.log({'event': 'keyframe_failed', 'part': index, 'message': str(error)})
+        return len(files.takes(p).get(str(index), []))
     with files.lock(p):
         data = files.takes(p)
         history = data.setdefault(str(index), [])
         number = len(history) + 1
-        built = payload_for(p, ctx, index, number, reason)
+        built = payload_for(p, ctx, index, number, reason, first_frame)
         take = {'take': number, 'status': 'submitting', 'job_id': None, 'kind': built['kind'],
                 'endpoint': built['endpoint'], 'payload': built['payload'], 'seed': built['payload']['seed'],
                 'payload_hash': sha256_bytes(canonical_json(built['payload']).encode()),
@@ -202,6 +217,24 @@ def check_disk(p) -> None:
         raise RenderBlocked('disk_space', f'The videos drive needs at least {need // GB} GB of free space.')
 
 
+def missing_models(options, script) -> list[str]:
+    """The models a render of this script needs that Ido has not chosen (none is chosen for him)."""
+    people = any(x.engine == 'ref2va' for x in script.parts)
+    if keyframes.used(options):
+        need = [('image_model', 'the image model for the first frames'), ('t2v_model', 'the video model')]
+    else:
+        need = [('ref_model', 'the video model for the parts with characters')] if people else []
+        if not people or any(x.engine != 'ref2va' for x in script.parts):
+            need.append(('t2v_model', 'the video model for the parts without characters'))
+    return [label for key, label in need if not getattr(options, key)]
+
+
+def check_models(p, script) -> None:
+    missing = missing_models(files.options(p), script)
+    if missing:
+        raise RenderBlocked('choose_model', f'Choose {" and ".join(missing)}, then continue.')
+
+
 def _job_status(ctx, job_id: str) -> str | None:
     """The job's status, None when the server no longer has it (404)."""
     try:
@@ -218,7 +251,12 @@ def submit_wave(p, ctx, indexes: list[int] | None = None) -> list[int]:
     check_disk(p)
     script = files.script(p)
     parts = {x.index: x for x in script.parts}
+    check_models(p, script)
     submitted = []
+    if keyframes.used(files.options(p)):
+        keyframes.queue_all(p, ctx, [i for i in preview_order(files.grid(p)) if i in parts and
+                                     (indexes is None or i in indexes) and
+                                     needs_new_take(parts[i], files.takes(p).get(str(i), [])) is not None])
     for index in preview_order(files.grid(p)):
         if (indexes is not None and index not in indexes) or index not in parts:
             continue

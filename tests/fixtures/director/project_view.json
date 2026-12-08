@@ -20,7 +20,8 @@
   ],
   "format": "auto",
   "options": {
-   "width": 1344, "height": 768, "fps": 24, "ref_model": "h3-ref-singularity-v2-int8", "t2v_model": "h3-int8",
+   "width": 1344, "height": 768, "fps": 24, "technique": "reference", "ref_model": "h3-ref-base-int8",
+   "t2v_model": "h3-int8", "image_model": null,
    "quality": null, "steps": null, "reference_mode": "auto", "content_level": "implied", "lipsync": "auto",
    "lipsync_amount": "full", "voice_mode": "tts", "stop_after": "never", "max_redo_per_part": 2, "redo_budget_ratio": 0.35, "max_waves": 3,
    "seed_base": null, "language": null, "captions": false, "create_characters": false, "character_style": ""

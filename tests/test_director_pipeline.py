@@ -59,7 +59,8 @@ class DirectorCase(unittest.TestCase):
         return Ctx(llm=changes.get('llm', self.llm), jobs=self.jobs, cancelled=self.stop.is_set)
 
     def make(self, audio=True, **options) -> Project:
-        body = {'title': 'Test song', 'brief': 'a night out', 'options': options}
+        body = {'title': 'Test song', 'brief': 'a night out',
+                'options': {'ref_model': 'h3-ref-base-int8', 't2v_model': 'h3-int8', **options}}
         if audio:
             body['audio'] = {'upload_id': '0' * 32 + '.wav', 'name': 'song.wav', 'start': 0, 'end': 12.0}
         return Project.create(CreateProjectBody.model_validate(body))

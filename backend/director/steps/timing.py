@@ -1,7 +1,7 @@
 """timing (design 10.7, 4.14): the per-shot frame table of every part, before anything is written. Pure code."""
 from __future__ import annotations
 from ..plan import gridding, store, timing
-from ..plan.parts import SING_REQUEST, lipsync_plan
+from ..plan.parts import NO_SING_REQUEST, SING_REQUEST, lipsync_plan
 from ..plan.stepkit import PlanStep, is_music, load_coverage, playbook_of, timeline
 from ..schemas import Cast, Grid, Timing
 
@@ -19,7 +19,9 @@ def plan_lipsync(p, grid: Grid, cast: Cast) -> dict:
     pb = playbook_of(p)
     data = store.input_of(p)
     option = data.options.lipsync
-    if option == 'auto' and is_music(p) and SING_REQUEST.search(data.brief or ''):
+    if option == 'auto' and is_music(p) and NO_SING_REQUEST.search(data.brief or ''):
+        option = 'none'             # the brief asks for a clip without singing (abstract, story only)
+    elif option == 'auto' and is_music(p) and SING_REQUEST.search(data.brief or ''):
         option = 'speakers'         # 9.3: the brief asks the singer to sing
     return lipsync_plan(grid.parts, cast, option, pb.config['lipsync_default'], is_music(p), load_coverage(p),
                         data.options.lipsync_amount)
@@ -41,10 +43,12 @@ class TimingStep(PlanStep):
         coverage = load_coverage(p)
         lines = timeline(p)
         lipsync = plan_lipsync(p, grid, cast)
+        # keyframe: one drawn first frame per part, so a part is one continuous shot (no cuts inside it)
+        single = store.input_of(p).options.technique == 'keyframe'
         tables = []
         for part in grid.parts:
             ids = [l['id'] for l in gridding.part_lines(part.start, part.end, lines)]
-            table = timing.shot_table(part, shots_of(part, coverage.get(part.index, {}), pb),
+            table = timing.shot_table(part, 1 if single else shots_of(part, coverage.get(part.index, {}), pb),
                                       ids if len(ids) == len(part.lines) else None)
             if lipsync.get(part.index):
                 speaker = lipsync[part.index][1]

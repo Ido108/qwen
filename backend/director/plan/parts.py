@@ -6,6 +6,9 @@ from ..schemas import Cast, Character, GridPart
 
 LIPSYNC_SHARE = 0.5            # the lip-sync character speaks more than half of the part's voiced seconds
 REAL = ('real_person',)
+# The brief asks for a clip without singing (checked first: "no lip sync" also holds the words "lip sync").
+NO_SING_REQUEST = re.compile(r'\b(no|without|not) (any |a )?(lip[- ]?sync\w*|singing|performance)\b|\babstract\b|'
+                             r'\b(no ?one|nobody) sings\b|(בלי|ללא) (ליפ ?סינק|שירה)|אבסטרקט|אף אחד לא שר', re.I)
 SING_REQUEST = re.compile(r'\b(lip[- ]?sync\w*|sings? to (the )?camera|singing to (the )?camera)\b|'
                           r'ליפ ?סינק|שר(ה)? למצלמה', re.I)
 

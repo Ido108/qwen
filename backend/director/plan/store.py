@@ -40,7 +40,7 @@ def save(p, rel: str, data) -> Path:
 
 
 # Options only the render reads: changing the video model must not plan the piece again (cast, design, story).
-RENDER_ONLY = ('ref_model', 't2v_model', 'quality', 'steps')
+RENDER_ONLY = ('ref_model', 't2v_model', 'image_model', 'quality', 'steps')
 LEGACY = {'on': False}      # pipeline.py compares a stored hash made before RENDER_ONLY existed
 
 
@@ -49,6 +49,8 @@ def file_hash(p, rel: str) -> str:
         return sha256_file(path(p, rel))
     data = load(p, rel)
     options = {k: v for k, v in (data.get('options') or {}).items() if k not in RENDER_ONLY}
+    if options.get('technique') == 'reference':
+        del options['technique']    # the default: a project saved before the option existed keeps its plan
     return sha256_bytes(canonical_json({**data, 'options': options}).encode())
 
 

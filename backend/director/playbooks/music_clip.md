@@ -1,5 +1,5 @@
 <!--config
-{"name": "music_clip", "version": 3,
+{"name": "music_clip", "version": 4,
  "grid": {"mode": "music", "min_part": 5.0, "split_over": 11.0, "split_bars": [5, 4]},
  "shots_from": "length",
  "shots_by_length": [[0, 4.5, 1, 2], [4.5, 7.5, 2, 2], [7.5, 10.5, 2, 3], [10.5, 99, 3, 4]],
@@ -12,6 +12,13 @@
 
 ## What this format is
 A music clip: scenes that hold long enough to read, cut on the lyric lines, with lots of characters.
+- The brief decides the kind of clip: performance (the singer sings the lines), story (the characters live the
+  song's story), concept or abstract (images, symbols, light, color, textures, nature, objects, dancers, no plot), or
+  a mix. A brief that says nothing about it gets a mix of story and performance.
+- In a story, concept or abstract clip nobody sings to the camera and every mouth stays closed, unless the brief asks
+  for singing.
+- A concept or abstract part may hold no person at all: one strong image that follows the meaning or the mood of its
+  line, moving with the beat (a slow push, a drift, a morph, the light changing).
 
 ## Story and structure
 - The story order follows the song. Each section of the structure gets its story beat.
@@ -45,7 +52,8 @@ A music clip: scenes that hold long enough to read, cut on the lyric lines, with
   shots that hold the singer's lines) is "<name> sings with clear lip movements, medium close-up, steady camera"
   (to the camera, or to the other singer in a duet); every other
   shot says "mouth closed".
-- Every part shows at least one lead in at least one shot.
+- Every part shows at least one lead in at least one shot, unless the kind of clip the brief asks for leaves the
+  leads out of that part (an abstract or concept image, a landscape, an object).
 
 ## Checklist
 - Shots ordered by the sung lines; choir lines are group shots; lead lines show one character alone.

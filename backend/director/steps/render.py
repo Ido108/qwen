@@ -41,7 +41,7 @@ class RenderStep:
         o = files.options(p)
         return {**file_hashes(p, 'plan/script.json', 'plan/grid.json', 'plan/cast.json', 'plan/edits.json'),
                 'options': [o.width, o.height, o.ref_model, o.t2v_model, o.quality, o.steps, o.reference_mode,
-                            o.voice_mode, files.seed_base(p)]}
+                            o.voice_mode, files.seed_base(p)] + ([o.technique, o.image_model] if o.technique == 'keyframe' else [])}
 
     def run(self, p, ctx) -> dict[str, Path]:
         wait.poll_once(p, ctx)          # adopt cut-off submissions and see Ido's cancels before deciding

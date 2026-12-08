@@ -14,7 +14,7 @@ class PlaybookTests(unittest.TestCase):
             pb = load(name)
             for section in SECTIONS:
                 self.assertTrue(pb.sections.get(section), (name, section))
-            self.assertEqual(pb.versions, {'general': 1, name: 3 if name == 'music_clip' else 1})
+            self.assertEqual(pb.versions, {'general': 1, name: 4 if name == 'music_clip' else 1})
             self.assertIn(pb.config['grid']['mode'], ('music', 'speech'))
             self.assertLess(pb.config['words']['min'], pb.config['words']['max'])
 

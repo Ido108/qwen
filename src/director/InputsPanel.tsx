@@ -3,7 +3,7 @@ import {AudioGuide} from '../AudioGuide';
 import {VideoImageLibrary,type VideoLibraryData} from '../VideoImageLibrary';
 import {inputImage} from '../Gallery';
 import type {Api,ModelState} from '../ModelSettings';
-import {videoModelsFor,modelLabel} from '../videoModels';
+import {videoModelsFor,modelLabel,createModes} from '../videoModels';
 import {modeLabel} from '../VideoModelSettings';
 import type {AudioInput,DirectorSettings,ExactWords,FormatChoice,Options,ReferenceInput} from './directorTypes';
 import {LlmPicker} from '../llm/LlmPicker';
@@ -11,6 +11,12 @@ import {saveSelection,type LlmSelection} from '../llm/authService';
 
 /** The form of a project: what Ido gives (design 3.3, 15.2). */
 export type Draft={title:string;brief:string;audio:AudioInput|null;exact_words:ExactWords;references:ReferenceInput[];format:FormatChoice;options:Partial<Options>};
+/** The models the chosen technique needs that are not chosen yet (none is chosen by default). */
+export function missingModels(options:Partial<Options>):string[]{
+  const need:[keyof Options,string][]=options.technique==='keyframe'?[['image_model','the image model'],['t2v_model','the video model']]:
+    [['ref_model','the video model with characters'],['t2v_model','the video model without characters']];
+  return need.filter(([key])=>!options[key]).map(([,label])=>label);
+}
 export const EMPTY_DRAFT:Draft={title:'',brief:'',audio:null,exact_words:{kind:'none',value:''},references:[],format:'auto',options:{}};
 
 const KINDS:[FormatChoice,string][]=[['auto','Automatic'],['music_clip','Music clip'],['podcast_interview','Podcast or interview'],['dialogue_scene','Dialogue scene'],['cartoon_scene','Cartoon scene'],['story_ad','Story or ad']];
@@ -29,8 +35,19 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
   const options=form.options;
   const option=<K extends keyof Options>(name:K,value:Options[K])=>onChange({options:{...options,[name]:value}});
   const stopAfter=options.stop_after??'never';
+  const keyframe=options.technique==='keyframe';
   const refModels=videoModelsFor(models?.models,'references').filter(m=>m.family==='minimax-h3-ref2va');
-  const refModel=refModels.find(m=>m.id===(options.ref_model??'h3-ref-base-int8'));const refProfiles=refModel?.generation_defaults?.profiles||{};
+  const videoModels=videoModelsFor(models?.models,'create').filter(m=>!keyframe||createModes(m).includes('image'));
+  const imageModels=(models?.models||[]).filter(m=>m.kind==='image');
+  // The generation modes belong to the model that renders the characters.
+  const modeModel=keyframe?videoModels.find(m=>m.id===options.t2v_model):refModels.find(m=>m.id===options.ref_model);
+  const modeProfiles=modeModel?.generation_defaults?.profiles||{};
+  const modelSelect=(name:'ref_model'|'t2v_model'|'image_model',label:string,list:{id:string;title:string}[])=>
+    <label className="dr-field"><span>{label}</span><select value={options[name]??''} disabled={readOnly}
+      onChange={e=>onChange({options:{...options,[name]:e.target.value||null,...(name!=='image_model'?{quality:null}:{})}})}>
+      <option value="">Choose a model</option>
+      {options[name]&&!list.some(m=>m.id===options[name])?<option value={options[name]!}>{options[name]}</option>:null}
+      {list.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}</option>)}</select></label>;
   useEffect(()=>{if(!keyFocus)return;setMore(true);requestAnimationFrame(()=>keyField.current?.focus());},[keyFocus]);
   const lockedInputs=readOnly||created;
   function addReference(image:{id:string;subjectLabel?:string;personId?:string;name?:string}){
@@ -67,6 +84,15 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
       placeholder="anime, 3D cartoon, claymation" onChange={e=>option('character_style',e.target.value)}/></label>:null}
     <label className="dr-field"><span>Kind</span><select value={form.format} disabled={readOnly||created} onChange={e=>onChange({format:e.target.value as FormatChoice})}>
       {KINDS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+    <div className="dr-grid2">
+      <label className="dr-field"><span>Technique</span><select value={options.technique??'reference'} disabled={readOnly}
+        onChange={e=>onChange({options:{...options,technique:e.target.value as Options['technique'],quality:null}})}>
+        <option value="reference">Pictures to the video model</option><option value="keyframe">First frame for each part</option></select></label>
+      {keyframe?modelSelect('image_model','Image model',imageModels):modelSelect('ref_model','Video model with characters',refModels)}
+      {modelSelect('t2v_model',keyframe?'Video model':'Video model without characters',videoModels)}
+      {Object.keys(modeProfiles).length>1?<label className="dr-field"><span>Generation mode</span><select value={options.quality&&modeProfiles[options.quality]?options.quality:modeModel?.generation_defaults?.quality||'standard'} disabled={readOnly} onChange={e=>onChange({options:{...options,quality:e.target.value}})}>
+        {Object.entries(modeProfiles).map(([key,profile])=><option key={key} value={key}>{modeLabel(key,profile)}</option>)}</select></label>:null}
+    </div>
     <label className="checkbox-label"><input type="checkbox" checked={stopAfter!=='never'} disabled={readOnly}
       onChange={e=>option('stop_after',e.target.checked?'plan':'never')}/>Show me the plan before rendering</label>
     <details className="disclosure" open={more} onToggle={e=>setMore((e.target as HTMLDetailsElement).open)}><summary>More</summary><div className="details-body dr-refs">
@@ -87,11 +113,6 @@ export function InputsPanel({api,library,models,form,onChange,readOnly,created,s
           <option value="auto">Automatic</option><option value="leads_lineup">One picture of the leads</option><option value="part_cast_lineup">One picture per part</option><option value="separate">Separate faces</option></select></label>
         <label className="dr-field"><span>Voices when there is no audio</span><select value={options.voice_mode??'tts'} disabled={readOnly} onChange={e=>option('voice_mode',e.target.value as Options['voice_mode'])}>
           <option value="tts">Text to speech</option><option value="model">The video model's sound</option></select></label>
-        <label className="dr-field"><span>Model</span><select value={options.ref_model??'h3-ref-base-int8'} disabled={readOnly} onChange={e=>onChange({options:{...options,ref_model:e.target.value,quality:null}})}>
-          {!refModels.some(m=>m.id===(options.ref_model??'h3-ref-base-int8'))?<option value={options.ref_model??'h3-ref-base-int8'}>{options.ref_model??'h3-ref-base-int8'}</option>:null}
-          {refModels.map(m=><option key={m.id} value={m.id}>{modelLabel(m.title)}</option>)}</select></label>
-        {Object.keys(refProfiles).length>1?<label className="dr-field"><span>Generation mode</span><select value={options.quality&&refProfiles[options.quality]?options.quality:refModel?.generation_defaults?.quality||'standard'} disabled={readOnly} onChange={e=>onChange({options:{...options,quality:e.target.value}})}>
-          {Object.entries(refProfiles).map(([key,profile])=><option key={key} value={key}>{modeLabel(key,profile)}</option>)}</select></label>:null}
         <label className="dr-field"><span>Size</span><select value={`${options.width??1344}x${options.height??768}`} disabled={readOnly}
           onChange={e=>{const [width,height]=e.target.value.split('x').map(Number);onChange({options:{...options,width,height}});}}>
           {SIZES.map(([w,h])=><option key={`${w}x${h}`} value={`${w}x${h}`}>{w} × {h}</option>)}</select></label>

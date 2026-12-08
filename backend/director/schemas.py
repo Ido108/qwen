@@ -15,7 +15,7 @@ SCHEMA_VERSION = 1
 
 ProjectState = Literal['draft', 'running', 'waiting', 'blocked', 'paused', 'done', 'failed', 'cancelled']
 Gate = Literal['review_cast', 'design_pick', 'approve_render']
-BlockedReason = Literal['connect_llm', 'elevenlabs_key', 'disk_space', 'app_rendering_cloud']
+BlockedReason = Literal['connect_llm', 'elevenlabs_key', 'disk_space', 'app_rendering_cloud', 'choose_model']
 StepStatus = Literal['pending', 'running', 'done', 'failed', 'skipped']
 StepName = Literal['ingest', 'transcribe', 'diarize', 'beats', 'voice_traits', 'duet', 'script_write',
                    'voice_cast', 'tts', 'refs_analysis', 'classify', 'structure', 'cast', 'design', 'grid', 'coverage',
@@ -44,6 +44,7 @@ SectionLabel = Literal['intro', 'verse', 'pre_chorus', 'chorus', 'bridge', 'solo
 PartKind = Literal['instrumental', 'sung', 'speech', 'silent']
 CutReason = Literal['start', 'section', 'line', 'bar', 'candidate', 'border']
 Engine = Literal['ref2va', 't2v']
+Technique = Literal['reference', 'keyframe']
 PartReferenceMode = Literal['leads_lineup', 'part_cast_lineup', 'separate']
 TakeStatus = Literal['submitting', 'queued', 'running', 'succeeded', 'failed', 'cancelled']
 JobKind = Literal['multi-reference', 'video', 'image']
@@ -91,8 +92,13 @@ class Options(_Model):
     width: int = Field(default=1344, ge=256, le=1344, multiple_of=32)
     height: int = Field(default=768, ge=256, le=1344, multiple_of=32)
     fps: Literal[24] = 24
-    ref_model: str = 'h3-ref-base-int8'
-    t2v_model: str = 'h3-int8'
+    # Ido chooses every model; a render that needs one that is not chosen stops and asks (BlockedReason choose_model).
+    # reference: the video model gets the character pictures; keyframe: an image model draws the first frame of each
+    # part from the pictures, and the video model starts from it.
+    technique: Technique = 'reference'
+    ref_model: str | None = None
+    t2v_model: str | None = None
+    image_model: str | None = None
     quality: str | None = Field(default=None, pattern=r'^[a-z0-9-]{1,40}$')
     steps: int | None = Field(default=None, ge=1, le=60)
     reference_mode: ReferenceMode = 'auto'

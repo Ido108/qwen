@@ -166,10 +166,10 @@ def compose(part: ScriptPart, cast: Cast, style: dict, refs: RefSet) -> tuple[st
     return f'{prefix}{body}'.strip(), list(refs.labels)
 
 
-def prompt_hash(final_prompt: str, model: str, width: int, height: int, refs: RefSet, audio: str) -> str:
+def prompt_hash(final_prompt: str, model: str | None, width: int, height: int, refs: RefSet, audio: str) -> str:
     """sha256 of the final prompt + model + size + reference hash + audio guide (its source here; the render package
     adds the piece content)."""
-    text = '\n'.join([final_prompt, model, f'{width}x{height}', refs.hash, audio])
+    text = '\n'.join([final_prompt, model or '', f'{width}x{height}', refs.hash, audio])
     return 'sha256:' + hashlib.sha256(text.encode()).hexdigest()
 
 

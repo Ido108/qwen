@@ -168,7 +168,8 @@ class Fixture:
             'title': f'{self.kind} test', 'brief': brief, 'format': fmt,
             'audio': {'upload_id': self.upload_id, 'name': f'{self.kind}.wav', 'start': 0, 'end': self.seconds},
             'references': [{'image_id': image_id, 'name': name} for name, image_id in self.images.items()],
-            'options': {'width': 448, 'height': 256, **options}})
+            'options': {'width': 448, 'height': 256, 'ref_model': 'h3-ref-base-int8', 't2v_model': 'h3-int8',
+                        **options}})
 
 
 class IntegrationCase(unittest.TestCase):

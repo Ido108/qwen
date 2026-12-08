@@ -267,7 +267,8 @@ def write_render_project(root: Path, parts: list[dict], options: dict | None = N
     audio_source, locked, pinned_take, validation_ok. Ref2VA parts use one prepared lineup in refs/."""
     from PIL import Image
     p = FakeProject(root)
-    options = {'width': 256, 'height': 256, 'seed_base': 20261206, **(options or {})}
+    options = {'width': 256, 'height': 256, 'seed_base': 20261206, 'ref_model': 'h3-ref-base-int8',
+               't2v_model': 'h3-int8', **(options or {})}
     total = sum(part['keep'] for part in parts)
     write_json(p.root / 'input.json', {
         'id': p.id, 'created_at': 1765029000.0, 'title': title, 'brief': 'Two friends sing on a rooftop.',

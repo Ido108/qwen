@@ -27,6 +27,11 @@ def pictures(part, cast, mode: str) -> list:
     return sorted(own, key=lambda c: order.index(c.id) if c.id in order else 99)[:MAX_PICTURES]
 
 
+def models_of(options) -> list:
+    models = [options.ref_model, options.t2v_model]
+    return models + [options.technique, options.image_model] if options.technique == 'keyframe' else models
+
+
 class ComposeStep(PlanStep):
     name = 'compose'
     code_version = 3
@@ -38,7 +43,7 @@ class ComposeStep(PlanStep):
         edits = store.edits_of(p)
         return {**edit_inputs(p), 'cast_edits': {k: v.model_dump(exclude_unset=True) for k, v in edits.cast.items()},
                 'part_edits': {k: v.model_dump(exclude_unset=True) for k, v in edits.parts.items()},
-                'models': [store.input_of(p).options.ref_model, store.input_of(p).options.t2v_model]}
+                'models': models_of(store.input_of(p).options)}
 
     def run(self, p, ctx):
         data = PlanData(p)
@@ -70,7 +75,7 @@ class ComposeStep(PlanStep):
                                                    for c in chars]) if chars else composer.RefSet(mode)
             if new.validation.ok:
                 spoken = new
-                if new.engine == 'ref2va' and new.audio_source != 'silence':
+                if new.audio_source != 'silence':     # the video model hears the music on every engine
                     part = plan_ctx.grid_part
                     few = composer.few_words(part.lines, part.end - part.start, part.sung_seconds) if new.lipsync else []
                     mouth = composer.mouth_sentence(len(part.lines), bool(new.lipsync), few)
@@ -85,7 +90,8 @@ class ComposeStep(PlanStep):
                     new.needs_rewrite = True
                     parts.append(new)
                     continue
-                model = options.ref_model if new.engine == 'ref2va' else options.t2v_model
+                model = (f'{options.image_model}+{options.t2v_model}' if options.technique == 'keyframe'
+                         else options.ref_model if new.engine == 'ref2va' else options.t2v_model)
                 new.final_prompt = final
                 new.final_prompt_hash = composer.prompt_hash(final, model, options.width, options.height, refset,
                                                              new.audio_source)

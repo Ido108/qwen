@@ -34,6 +34,9 @@ def eventually(check, timeout=20.0):
     raise AssertionError('condition not reached')
 
 
+MODELS = {'ref_model': 'h3-ref-base-int8', 't2v_model': 'h3-int8'}
+
+
 class RouteCase(unittest.TestCase):
     def setUp(self):
         # The orchestrator is tested on the stub steps (small plans, no fixture answers); the real steps run end to
@@ -61,7 +64,7 @@ class RouteCase(unittest.TestCase):
 
     def create(self, **options) -> str:
         answer = self.client.post('/api/director/projects', json={'title': 'Night', 'brief': 'a night out', 'audio': AUDIO,
-                                                                  'options': options})
+                                                                  'options': {**MODELS, **options}})
         self.assertEqual(answer.status_code, 201, answer.text)
         return answer.json()['id']
 

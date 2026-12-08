@@ -45,6 +45,7 @@ export const BLOCKED:Record<BlockedReason,{text:string;action:string}>={
   elevenlabs_key:{text:'Add your ElevenLabs key so the words can be read.',action:'Add the ElevenLabs key'},
   disk_space:{text:'There is not enough free space for the videos.',action:'Try again'},
   app_rendering_cloud:{text:'The app renders on RunPod. Director videos render on this PC.',action:'Switch to local rendering'},
+  choose_model:{text:'Choose the models, then continue.',action:'Continue'},
 };
 
 export function pageState(view:ProjectView|null,connected:boolean|null):PageState{

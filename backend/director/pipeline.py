@@ -226,6 +226,8 @@ def _stub_render(p: Project, ctx: Ctx) -> dict:
     script = {s['index']: s for s in (p.read('plan/script.json') or {}).get('parts', [])}
     grid = (p.read('plan/grid.json') or {}).get('parts', [])
     options = p.options
+    if not options.t2v_model:
+        raise StepBlocked('choose_model', 'Choose the video model, then continue.')
     requests = p.state().get('rerender') or {}
     for g in grid:
         if ctx.cancelled():

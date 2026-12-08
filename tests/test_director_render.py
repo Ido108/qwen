@@ -18,7 +18,7 @@ import numpy as np
 from scipy.io import wavfile
 from backend.director import schemas
 from backend.director.job_api import JobApiError, LoopbackJobApi
-from backend.director.render import RenderBlocked, estimate, files, pieces, status, submit, wait
+from backend.director.render import RenderBlocked, estimate, files, keyframes, pieces, status, submit, wait
 from backend.director.steps import assemble as assemble_step, captions, deliver, qa as qa_step, redo, render
 from backend.director.steps.base import Ctx, input_hash
 from tests.director_fakes import FakeJobApi, FakeLlm, set_prompt, write_json, write_render_project
@@ -39,9 +39,10 @@ class RenderCase(unittest.TestCase):
                                    else (lambda r=self.root: r / '.speed.json'))
             patcher.start()
             self.addCleanup(patcher.stop)
-        sleeper = patch.object(wait, 'sleep', self.jobs.tick)
-        sleeper.start()
-        self.addCleanup(sleeper.stop)
+        for module in (wait, keyframes):
+            sleeper = patch.object(module, 'sleep', self.jobs.tick)
+            sleeper.start()
+            self.addCleanup(sleeper.stop)
 
     def tearDown(self):
         self.folder.cleanup()
@@ -138,6 +139,79 @@ class PayloadTests(RenderCase):
         p = self.project(PARTS[:1], options={'voice_mode': 'model'}, audio=False)
         submit.submit_take(p, self.ctx(), 0, 'first')
         self.assertIsNone(self.history(p, 0)[0]['payload']['audio_guide'])
+
+
+class ModelChoiceTests(RenderCase):
+    def test_no_model_is_chosen_for_ido_and_the_render_asks(self):
+        p = self.project(options={'ref_model': None, 't2v_model': None})
+        with self.assertRaises(RenderBlocked) as caught:
+            submit.submit_wave(p, self.ctx())
+        self.assertEqual(caught.exception.reason, 'choose_model')
+        self.assertIn('the video model for the parts with characters', caught.exception.message)
+        self.assertIn('the video model for the parts without characters', caught.exception.message)
+        self.assertEqual(self.jobs.jobs, {})
+
+    def test_only_character_parts_need_only_the_reference_model(self):
+        p = self.project(parts=PARTS[:3], options={'t2v_model': None})
+        submit.submit_wave(p, self.ctx())
+        self.assertEqual(len(self.jobs.jobs), 3)
+
+    def test_keyframe_needs_the_image_and_the_video_model(self):
+        p = self.project(options={'technique': 'keyframe', 'ref_model': None})
+        with self.assertRaises(RenderBlocked) as caught:
+            submit.submit_wave(p, self.ctx())
+        self.assertEqual(caught.exception.message,
+                         'Choose the image model for the first frames, then continue.')
+
+
+class KeyframeTests(RenderCase):
+    def test_each_part_starts_from_a_frame_the_image_model_drew_from_its_pictures(self):
+        p = self.project(options={'technique': 'keyframe', 'image_model': 'uc-int8-convrot', 'ref_model': None})
+        render.STEP.run(p, self.ctx())
+        kinds = [self.jobs.jobs[j]['kind'] for j in self.jobs.order]
+        self.assertEqual(kinds, ['image'] * 4 + ['video'] * 4)     # every frame first: the image model loads once
+        images = {j: self.jobs.jobs[j]['request'] for j in self.jobs.order[:4]}
+        drawn = keyframes._entries(p)
+        for index in range(4):
+            [take] = self.history(p, index)
+            self.assertEqual(take['status'], 'succeeded')
+            frame = drawn[str(index)]
+            self.assertEqual(take['payload']['first_frame'], f'job-{frame["job_id"]}.png')
+            self.assertEqual((take['payload']['mode'], take['payload']['model_id']), ('image', 'h3-int8'))
+            self.assertNotIn('@Image', take['payload']['prompt'])
+            request = images[frame['job_id']]
+            self.assertEqual((request['model_id'], request['width'], request['height']), ('uc-int8-convrot', 256, 256))
+            self.assertEqual(len(request['images']), 0 if index == 3 else 1)    # part 3 has no characters
+        render.STEP.run(p, self.ctx())
+        self.assertEqual(len(self.jobs.jobs), 8)                    # nothing is drawn or submitted twice
+
+    def test_render_again_draws_a_new_frame(self):
+        p = self.project(options={'technique': 'keyframe', 'image_model': 'uc-int8-convrot'})
+        ctx = self.ctx()
+        submit.submit_take(p, ctx, 0, 'first')
+        first = keyframes._entries(p)['0']['job_id']
+        submit.rerender(p, ctx, 0)
+        second = keyframes._entries(p)['0']['job_id']
+        self.assertNotEqual(first, second)
+        self.assertEqual([t['payload']['first_frame'] for t in self.history(p, 0)],
+                         [f'job-{first}.png', f'job-{second}.png'])
+
+    def test_a_frame_that_fails_waits_for_ido_and_the_others_go_on(self):
+        p = self.project(options={'technique': 'keyframe', 'image_model': 'uc-int8-convrot'})
+        self.jobs.inject = ['failed']
+        ctx = self.ctx()
+        submit.submit_take(p, ctx, 0, 'first')
+        self.assertEqual(self.history(p, 0), [])
+        self.assertIn('needs_you', files.part_state(files.state(p), 0))
+        submit.submit_take(p, ctx, 1, 'first')
+        self.assertEqual(len(self.history(p, 1)), 1)
+
+    def test_the_video_prompt_points_at_the_first_frame(self):
+        text = ('Everyone is in the same style as the reference picture (@Image1). Shot 1: Lead Singer (number 1 in '
+                '@Image1, the man with dark hair) walks. The woman from @Image1 waves.')
+        self.assertEqual(keyframes.video_prompt(text),
+                         'Everyone is in the same style as the first frame. Shot 1: Lead Singer (the man with dark '
+                         'hair) walks. The woman from the first frame waves.')
 
 
 class WaveTests(RenderCase):

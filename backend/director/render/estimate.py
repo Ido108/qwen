@@ -53,5 +53,6 @@ def learn(take: dict, job: dict, file: Path | None = None) -> float | None:
 
 def estimate(grid: Grid, options: Options, file: Path | None = None) -> dict:
     frames = sum(part.render for part in grid.parts)
-    spf = seconds_per_frame(options.ref_model, options.quality, options.width, options.height, file)
+    model = options.t2v_model if options.technique == 'keyframe' else options.ref_model or options.t2v_model
+    spf = seconds_per_frame(model or '', options.quality, options.width, options.height, file)
     return {'render_frames': frames, 'gpu_seconds': round(frames * spf)}

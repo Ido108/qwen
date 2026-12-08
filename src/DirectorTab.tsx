@@ -4,7 +4,7 @@ import type {QueueState} from './JobQueue';
 import type {VideoLibraryData} from './VideoImageLibrary';
 import type {CharacterPatch,CreatedProject,DirectorSettings,PartBody,ProjectState,ProjectSummary,ProjectView,Section,SpeakersBody} from './director/directorTypes';
 import {DRAFT_KEY,changedSinceFilm,clock,pageState,pollDelay,type PanelKey} from './director/directorState';
-import {EMPTY_DRAFT,InputsPanel,type Draft} from './director/InputsPanel';
+import {EMPTY_DRAFT,InputsPanel,missingModels,type Draft} from './director/InputsPanel';
 import {StepList} from './director/StepList';
 import {AnalysisPanel} from './director/AnalysisView';
 import {CastTable} from './director/CastTable';
@@ -85,6 +85,8 @@ export function DirectorTab({api,visible,models,queue,onQueued,library,openProje
   const url=`/api/director/projects/${projectId}`;
 
   async function make(){
+    const missing=missingModels(draft.options);
+    if(missing.length)throw new Error(`Choose ${missing.join(' and ')}.`);
     const body={...draft,title:draft.title.trim()||draft.brief.trim().slice(0,60)};
     const created:CreatedProject=await api('/api/director/projects',json(body));
     await api(`/api/director/projects/${created.id}/run`,json({}));
@@ -103,7 +105,11 @@ export function DirectorTab({api,visible,models,queue,onQueued,library,openProje
     const button=page.main;if(!button)return;
     if(button.action==='connect')return onConnect();
     if(button.action==='unblock')return unblock();
-    if(button.action==='make')return void act(()=>view?.state==='draft'?api(`${url}/run`,json({})):make());
+    if(button.action==='make'){
+      const missing=view?.state==='draft'?missingModels((form??fromView(view)).options):[];
+      if(missing.length)return setError(`Choose ${missing.join(' and ')}.`);
+      return void act(()=>view?.state==='draft'?api(`${url}/run`,json({})):make());
+    }
     if(button.action==='pause')return void act(()=>api(`${url}/pause`,json({})));
     if(button.action==='approve')return void act(()=>api(`${url}/approve`,json({gate:button.gate})));
     return void act(()=>api(`${url}/run`,json({})));
