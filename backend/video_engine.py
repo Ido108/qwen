@@ -86,7 +86,8 @@ def generate(request, prompt, images, progress, preview_directory=None):
         from .camera_warp import build_camera_guide
         images['warp_video']=build_camera_guide(images['source_video'],request,progress)
         release()
-    fast = selected['family'] == 'fasth3'
+    # FastH3 and FastH3 Omni (a reference model) are trained with video sparse attention (VSA)
+    fast = selected['family'] == 'fasth3' or selected.get('sparse_attention') == 'vsa'
     from .video_sampling import video_sampling
     sampling = request.get('sampling') or request.get('sampling_profile') or video_sampling(selected, request.get('quality'), request.get('steps'))
     from .res4lyf_runtime import ensure_sampler
@@ -426,7 +427,7 @@ def _load_model(selected, fast, read_weights):
         from qwen_video_gguf.nodes import GGUFModelPatcher
         weights, extra = gguf_sd_loader(str(local_path(selected, selected['files'][0])))
         if fast and not any('to_gate_compress.weight' in name for name in weights):
-            raise RuntimeError('This FastH3 file is missing its required sparse attention weights.')
+            raise RuntimeError(f'This {selected["title"]} file is missing its required sparse attention weights.')
         for name, tensor in list(weights.items()):
             if len(tensor.shape) == 1 and is_quantized(tensor):
                 weights[name] = dequantize_tensor(tensor, dtype=torch.float32)
@@ -440,7 +441,7 @@ def _load_model(selected, fast, read_weights):
     else:
         weights, metadata = read_weights(selected['id'])
         if fast and not any('to_gate_compress.weight' in name for name in weights):
-            raise RuntimeError('This FastH3 file is missing its required sparse attention weights.')
+            raise RuntimeError(f'This {selected["title"]} file is missing its required sparse attention weights.')
         model = comfy.sd.load_diffusion_model_state_dict(weights, model_options={'dtype': torch.bfloat16}, metadata=metadata, disable_dynamic=True)
     if model is None:
         raise RuntimeError('This file is not a compatible MiniMax H3 video model.')
@@ -468,10 +469,10 @@ def _sample_and_decode(request, selected, fast, sampling, steps, cfg, model, pos
     if fast:
         import comfy_kitchen as ck
         if not ck.sol_attn_is_available(torch.device('cuda')):
-            raise RuntimeError('FastH3 requires the CUDA sparse attention kernel. Run Start Qwen.bat to repair the runtime.')
+            raise RuntimeError(f'{selected["title"]} requires the CUDA sparse attention kernel. Run Start Qwen.bat to repair the runtime.')
         model = BlockSparseAttention.execute(model, {'selection': 'vsa', 'keep_percent': 10.0},
             0.2, 1.0, min_tokens=12288, extra_tokens=256, verbose=True)[0]
-        progress(attention='VSA-H3', sparse_kernel_available=True, video_sigma_shift=10.0, audio_sigma_shift=3.0)
+        progress(attention='VSA-H3', sparse_kernel_available=True, video_sigma_shift=video_shift, audio_sigma_shift=audio_shift)
     release()
     samples = latent['samples']
     streams=samples.unbind() if samples.is_nested else [samples]

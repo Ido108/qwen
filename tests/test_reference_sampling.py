@@ -48,16 +48,23 @@ class ReferenceSamplingTests(unittest.TestCase):
 
     def test_every_reference_quantization_uses_its_own_schedule(self):
         items = [item for item in catalog() if item.get('family') == 'minimax-h3-ref2va']
-        self.assertEqual(len(items), 25)
+        self.assertEqual(len(items), 26)
         for item in items:
             with self.subTest(model=item['id']):
-                expected = 8 if item['id'] == 'h3-ref-turbo-int8' else 50 if item['id'] in ('h3-ref-tiny-17b-int8', 'h3-ref-tiny-14b-okd-int8') else (
+                expected = 8 if item['id'] in ('h3-ref-turbo-int8', 'h3-ref-fasth3-omni-int8') else 50 if item['id'] in ('h3-ref-tiny-17b-int8', 'h3-ref-tiny-14b-okd-int8') else (
                     25 if item['id'].startswith(('h3-ref-full-', 'h3-ref-eros-')) else 20)
                 profile = reference_sampling(item)
                 self.assertEqual(profile['steps'], expected)
                 self.assertEqual(item['generation_defaults']['steps'], expected)
                 self.assertTrue(profile['source'].startswith('https://'))
                 self.assertEqual(reference_sampling(item, steps=11)['steps'], 11)
+
+    def test_fasth3_omni_runs_the_reference_path_with_sparse_attention(self):
+        item = next(i for i in catalog() if i['id'] == 'h3-ref-fasth3-omni-int8')
+        self.assertEqual((item['family'], item['sparse_attention'], len(item['revision'])), ('minimax-h3-ref2va', 'vsa', 40))
+        profile = reference_sampling(item)
+        self.assertEqual((profile['steps'], profile['video_shift'], profile['audio_shift'], profile['guidance']),
+                         (8, 12.0, 3.0, 1.0))
 
     def test_new_gguf_variants_are_pinned_with_shared_companions(self):
         added=[item for item in catalog() if item['id'].startswith(('h3-ref-pruned-','h3-ref-full-'))]

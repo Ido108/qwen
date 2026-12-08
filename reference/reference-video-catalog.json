@@ -186,6 +186,57 @@
     "model_group": "MiniMax H3 · INT8"
   },
   {
+    "id": "h3-ref-fasth3-omni-int8",
+    "title": "FastH3 Omni 8-Step · INT8",
+    "kind": "reference-video",
+    "family": "minimax-h3-ref2va",
+    "format": "INT8",
+    "repo": "FastVideo/FastH3-Omni-Comfy",
+    "revision": "82eff2a6eee6c962846879f4bab52610a4df24d3",
+    "directory": "video/FastVideo-FastH3-Omni-Comfy",
+    "files": [
+      {
+        "path": "diffusion_models/fasth3_omniref_8step_pruned_int8_convrot.safetensors",
+        "bytes": 22213723064,
+        "sha256": "851b2dc9670ed864b7f1e951ac9da047d83b1c04ded9bfcc1a9e5bba0ee33f80"
+      }
+    ],
+    "bytes": 22213723064,
+    "dependencies": [
+      "h3-encoder",
+      "h3-video-vae",
+      "h3-audio-vae"
+    ],
+    "sparse_attention": "vsa",
+    "generation_defaults": {
+      "steps": 8,
+      "max_frames": 362,
+      "source": "https://huggingface.co/FastVideo/FastH3-Omni-Comfy",
+      "note": "Distilled 8-step reference model with video sparse attention (VSA, 10% of the tiles kept) and PDD output heads.",
+      "quality": "turbo",
+      "profiles": {
+        "turbo": {
+          "steps": 8,
+          "sampler": "res_multistep",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12.0,
+          "audio_shift": 3.0,
+          "source": "https://huggingface.co/FastVideo/FastH3-Omni-Comfy",
+          "field_sources": {
+            "steps": "model",
+            "cfg": "model",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "model",
+            "audio_shift": "model"
+          }
+        }
+      }
+    },
+    "model_group": "MiniMax H3 · INT8"
+  },
+  {
     "id": "h3-ref-eros-q4",
     "title": "10Eros-Max Ref2VA · Q4_K_M",
     "kind": "reference-video",
