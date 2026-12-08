@@ -20,7 +20,7 @@ from .schemas import (ApproveBody, BorderBody, BorderEdit, CancelBody, CancelRes
                       CreateProjectBody, CreatedProject, DirectorSettings, DirectorSettingsBody, EventsResponse, Grid,
                       MessageBody, MessageRef, MessageResponse, Options, PartBody, PartEdit, PartResponse,
                       PatchProjectBody, PickBody, ProjectList, ProjectView, RerenderBody, RerenderResponse,
-                      RewriteBody, RunBody, SectionsBody, SpeakersBody, StateResponse, TakeBody)
+                      RewriteBody, RunBody, SectionsBody, SpeakersBody, StateResponse, SwapBody, SwapResponse, TakeBody)
 
 router = APIRouter(prefix='/api/director')
 NOT_SAVED = 'This project is not saved.'
@@ -288,7 +288,10 @@ def pick_design(project_id: str, char_id: str, body: PickBody):
     project = _project(project_id)
     if char_id not in {c['id'] for c in (project.read('plan/cast.json') or {}).get('characters', [])}:
         raise HTTPException(404, 'This character is not in the cast.')
-    if not re.fullmatch(r'[0-9a-f]{32}', body.job_id):
+    if body.image_id is not None:
+        _upload_path(body.image_id)
+        return _set_picture(project, char_id, body.image_id, None)
+    if not re.fullmatch(r'[0-9a-f]{32}', body.job_id or ''):
         raise HTTPException(400, 'This design is not saved.')
     status = common.read_json(common.JOBS_DIR / body.job_id / 'status.json') if (common.JOBS_DIR / body.job_id / 'status.json').is_file() else {}
     image = Path(status.get('output_path') or '')
@@ -297,15 +300,70 @@ def pick_design(project_id: str, char_id: str, body: PickBody):
     # Created characters keep the design reference, so the People person no longer drives the render (store.cast_of).
     image_id = (f'design:{body.job_id}' if project.input.options.create_characters
                 else runner.base_ctx(project).jobs.upload_image(image)['id'])
+    return _set_picture(project, char_id, image_id, body.job_id)
 
+
+def _upload_path(image_id: str) -> Path:
+    try:
+        path = common.resolve_image(image_id)
+    except (ValueError, OSError):
+        path = None
+    if not path or not Path(path).is_file():
+        raise HTTPException(400, 'This picture is not saved.')
+    return Path(path)
+
+
+def _set_picture(project: Project, char_id: str, image_id: str, job_id: str | None) -> ProjectView:
     def change(edits, extra):
         old = edits.cast[char_id].model_dump(exclude_unset=True) if char_id in edits.cast else {}
         edits.cast[char_id] = CastEdit.model_validate({**old, 'image_ids': [image_id]})
     project.update_edits(change)
-    project.update_state(lambda s: {**s, 'picks': {**(s.get('picks') or {}), char_id: body.job_id}})
+    project.update_state(lambda s: {**s, 'picks': {**(s.get('picks') or {}), char_id: job_id}})
     script = (project.view('plan/script.json') or {}).get('parts', [])
     _mark(project, [p['index'] for p in script if char_id in p.get('cast', [])], 'outdated')
     return _view(project)
+
+
+@router.post('/projects/{project_id}/cast/{char_id}/swap', response_model=SwapResponse, response_model_by_alias=True)
+def swap_person(project_id: str, char_id: str, body: SwapBody):
+    """Head swap on the character's own picture: the pose, outfit, framing and background stay, the person changes.
+    The result is a normal image job; picking it (POST .../pick with its job id) makes it the character's picture."""
+    from PIL import Image
+    from ..image_people import analyze_image
+    from .plan import store
+    from .plan.stepkit import ANIME, CARTOON, ending_of
+    project = _project(project_id)
+    cast = store.cast_of(project)
+    character = next((c for c in (cast.characters if cast else []) if c.id == char_id), None)
+    if character is None:
+        raise HTTPException(404, 'This character is not in the cast.')
+    if not character.reference.image_ids:
+        raise HTTPException(400, 'This character has no picture yet.')
+    head = body.image_id
+    _upload_path(head)
+    current = character.reference.image_ids[0]
+    jobs = runner.base_ctx(project).jobs
+    # a design is read from its job's saved output (job-<id>.png), as a result used as an input
+    scene = f'job-{current[7:]}.png' if current.startswith('design:') else current
+    scene_path = _upload_path(scene)
+    faces = analyze_image(scene_path)
+    if not faces['faces']:
+        raise HTTPException(400, 'No face found in the character picture.')
+    face = max(faces['faces'], key=lambda f: f['box'][2] * f['box'][3])
+    with Image.open(scene_path) as picture:
+        width, height = picture.size
+    fit = min(1.0, 2688 / max(width, height))
+    size = lambda v: max(256, int(v * fit) // 16 * 16)
+    ending = ending_of(project)
+    drawn = ending in (ANIME, CARTOON) or 'look like the reference characters' in ending
+    job_id = jobs.submit_image({
+        'tool_id': 'head-swap', 'images': [scene, head], 'image_labels': ['person', 'person'],
+        'swap_selection': {'scene_image': scene, 'scene_revision': faces['revision'], 'assignments': {face['id']: '2'}},
+        'swap_style_mode': 'non-realistic' if drawn else 'realistic',
+        'custom_size': True, 'width': size(width), 'height': size(height),
+        'seed': body.seed or 0, 'randomize_seed': body.seed is None,
+        'source': f'Director: {character.name}'})
+    return {'job_id': job_id}
 
 
 # ---- parts ------------------------------------------------------------------------------------------------------

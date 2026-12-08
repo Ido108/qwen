@@ -13,7 +13,9 @@ export function LibraryPopover({open,onClose,anchor,children}:{open:boolean;onCl
       if(vw<760||(vw<=1000&&matchMedia('(pointer:coarse)').matches)){setStyle({});return;}
       // Wide windows: open to the right of the controls, over the result. Narrow windows: open below the input panel.
       if(vw-r.right>=420+gap+edge)setStyle({left:r.right+gap,top:Math.max(edge,Math.min(r.top,vh-maxHeight-edge)),width:Math.min(620,vw-r.right-gap-edge),maxHeight});
-      else{const top=Math.max(edge,Math.min(r.bottom+6,vh-maxHeight-edge));setStyle({left:Math.max(edge,r.left),top,width:Math.min(r.width,vw-2*edge),maxHeight});}
+      else{const top=Math.max(edge,Math.min(r.bottom+6,vh-maxHeight-edge)),width=Math.min(Math.max(r.width,420),vw-2*edge);
+        // a small text-button anchor still gets a usable picker
+        setStyle({left:Math.max(edge,Math.min(r.left,vw-edge-width)),top,width,maxHeight});}
     }
     place();box.current?.showModal();window.addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);
     return()=>{window.removeEventListener('resize',place);window.visualViewport?.removeEventListener('resize',place);box.current?.close();previous?.focus({preventScroll:true});};

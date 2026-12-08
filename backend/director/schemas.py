@@ -743,6 +743,18 @@ class CastBody(_Model):
 
 
 class PickBody(_Model):
+    """A finished image job (a design or a swap), or a picture from the uploads."""
+    job_id: str | None = None
+    image_id: str | None = None
+
+
+class SwapBody(_Model):
+    """The picture (an upload id) whose person goes into the character's picture."""
+    image_id: str
+    seed: int | None = Field(default=None, ge=0, le=2147483647)
+
+
+class SwapResponse(_Model):
     job_id: str
 
 

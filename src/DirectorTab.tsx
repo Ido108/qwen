@@ -162,7 +162,7 @@ export function DirectorTab({api,visible,models,queue,onQueued,library,openProje
           onSpeakers={(body:SpeakersBody)=>put('/speakers',body).catch(e=>setError((e as Error).message))}
           onSections={(sections:Section[])=>put('/sections',{sections}).catch(e=>setError((e as Error).message))}
           onSpeakerMap={(speaker,character)=>put('/cast',{characters:[],speaker_map:{[speaker]:character}}).catch(e=>setError((e as Error).message))}/>
-      :shown==='cast'?<CastTable view={view} editable={editable} onSave={(patch:CharacterPatch)=>put('/cast',{characters:[patch]})}/>
+      :shown==='cast'?<CastTable view={view} editable={editable} onSave={(patch:CharacterPatch)=>put('/cast',{characters:[patch]})} picture={{api,url,library,onPicked:refresh}}/>
       :shown==='plan'?<>
           <PartsTable view={view} editable={editable} busy={busy} actions={actions} selected={selected} onSelect={setSelected}
             onBorder={(index,end)=>post(`/parts/${index}/border`,{end})} onRewrite={(note,keepLocked)=>post('/plan/rewrite',{note,keep_locked:keepLocked})}/>

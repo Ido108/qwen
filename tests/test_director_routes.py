@@ -315,6 +315,34 @@ class EditRouteTests(RouteCase):
         self.assertEqual(self.client.put(f'/api/director/projects/{project_id}/sections',
                                          json={'sections': [{'label': 'intro', 'start': 5, 'end': 1}]}).status_code, 400)
 
+    def test_a_character_takes_another_picture_or_a_new_person_in_its_own_picture(self):
+        from unittest import mock
+        from PIL import Image
+        from backend import common
+        project_id = self.done_project()
+        import uuid
+        scene, head, missing = (uuid.uuid4().hex + '.png' for _ in range(3))
+        Image.new('RGB', (1024, 1536), 'gray').save(common.UPLOADS_DIR / scene)
+        Image.new('RGB', (512, 512), 'white').save(common.UPLOADS_DIR / head)
+        url = f'/api/director/projects/{project_id}/cast/C1'
+        self.assertEqual(self.client.post(url + '/pick', json={'image_id': missing}).status_code, 400)
+        view = self.client.post(url + '/pick', json={'image_id': scene}).json()
+        self.assertEqual(view['cast']['characters'][0]['reference']['image_ids'], [scene])
+        self.assertTrue(all(p['outdated'] for p in self.view(project_id)['parts'] if 'C1' in p['cast']))
+        faces = {'faces': [{'id': 'face-1', 'box': [0.4, 0.1, 0.1, 0.1]}, {'id': 'face-2', 'box': [0.1, 0.1, 0.3, 0.3]}],
+                 'revision': 'f' * 24}
+        with mock.patch('backend.image_people.analyze_image', return_value=faces):
+            answer = self.client.post(url + '/swap', json={'image_id': head, 'seed': 7})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        request = self.jobs.jobs[answer.json()['job_id']]['request']
+        self.assertEqual((request['tool_id'], request['images'], request['width'], request['height'], request['seed']),
+                         ('head-swap', [scene, head], 1024, 1536, 7))
+        # the biggest face is the character; the picture keeps its size, so the lineup keeps its frame
+        self.assertEqual(request['swap_selection']['assignments'], {'face-2': '2'})
+        with mock.patch('backend.image_people.analyze_image', return_value={'faces': [], 'revision': 'f' * 24}):
+            self.assertEqual(self.client.post(url + '/swap', json={'image_id': head}).status_code, 400)
+        self.assertEqual(self.client.post(f'/api/director/projects/{project_id}/cast/C9/swap', json={'image_id': head}).status_code, 404)
+
     def test_rewrite_releases_held_steps_and_drops_unlocked_prompt_edits(self):
         project_id = self.done_project()
         self.client.put(f'/api/director/projects/{project_id}/parts/0', json={'writer_prompt': 'Shot 1: kept.', 'locked': True})

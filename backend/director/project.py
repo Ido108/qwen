@@ -283,7 +283,14 @@ class Project:
             return None
         edits = self.edits()
         if rel == 'plan/cast.json':
+            # the picked design shows as the character's picture, as store.cast_of renders it
+            designs = (self.read('plan/designs.json') or {}).get('characters', {})
+            create = bool(((self.read('input.json') or {}).get('options') or {}).get('create_characters'))
             for character in data.get('characters', []):
+                picked = (designs.get(character.get('id')) or {}).get('picked')
+                reference = character.setdefault('reference', {})
+                if picked and (create or not reference.get('image_ids')):
+                    reference['image_ids'] = [f"design:{picked['job_id']}"]
                 patch = edits.cast.get(character.get('id'))
                 if not patch:
                     continue
