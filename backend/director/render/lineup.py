@@ -32,13 +32,21 @@ def _font(size: int = 64):
         return ImageFont.load_default()
 
 
+def flat(image: Image.Image) -> bool:
+    """True when the border is one plain color; a textured backdrop (a studio photo) cannot be cut out by color."""
+    a = np.asarray(image.convert('RGB')).astype(int)
+    border = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]])
+    return (np.abs(border - a[5, 5]).sum(-1) <= 40).mean() >= 0.95
+
+
 def trimmed(image: Image.Image, height: int) -> Image.Image:
-    """A design cut out of its background: border-connected background painted off-white, cropped, scaled."""
+    """A design cut out of its background: border-connected background painted off-white, cropped, scaled.
+    A picture on a textured backdrop keeps its backdrop whole."""
     from scipy.ndimage import label
     im = image.convert('RGB')
     a = np.asarray(im).astype(int)
     mask = np.abs(a - a[5, 5]).sum(-1) > 40
-    if not mask.any():
+    if not mask.any() or not flat(im):
         return im.resize((round(im.width * height / im.height), height), Image.LANCZOS)
     ys, xs = np.where(mask)
     lab, _ = label(~mask)
@@ -74,7 +82,14 @@ def lineup(cast_refs: list[CastRef], heights: list[int], stamps: list[str], logo
            folder: Path = Path('.')) -> Path:
     """<folder>/lineup_<hash>.png: the pictures bottom-aligned on off-white, each under a red stamp with its label.
     Cached by content (pictures, heights, stamps, logo), never by cast names (clip3 caching gotcha)."""
-    out = Path(folder) / _cache_name('lineup', cast_refs, [heights, stamps, file_hash(logo) if logo else None])
+    extra = [heights, stamps, file_hash(logo) if logo else None]
+    framed = []
+    for ref in cast_refs:
+        with Image.open(ref.image) as source:
+            framed.append(not ref.real_photo and not flat(source))
+    if any(framed):
+        extra.append(framed)
+    out = Path(folder) / _cache_name('lineup', cast_refs, extra)
     if out.is_file():
         return out
     pieces = []

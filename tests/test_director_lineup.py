@@ -72,6 +72,17 @@ class LineupTests(unittest.TestCase):
         self.assertTrue((np.abs(a.astype(int) - (10, 200, 10)).sum(-1) < 30).any())    # its background is kept
         self.assertGreater(a.shape[0], 600 + 2 * 60 + 150)
 
+    def test_a_design_on_a_textured_backdrop_keeps_the_backdrop_whole(self):
+        rng = np.random.default_rng(1)
+        a = rng.integers(10, 90, (600, 400, 3)).astype(np.uint8)     # a mottled studio backdrop
+        a[100:560, 120:280] = (200, 90, 20)
+        Image.fromarray(a).save(self.root / 'studio.png')
+        out = lineup.lineup([lineup.CastRef(self.root / 'studio.png')], [600], ['1  KAI'], folder=self.root)
+        sheet = np.asarray(Image.open(out).convert('RGB')).astype(int)
+        y0, x0 = 150 + 60, (sheet.shape[1] - 400) // 2
+        picture = sheet[y0:y0 + 600, x0:x0 + 400]
+        self.assertFalse((np.abs(picture - 250).sum(-1) < 10).any())  # no off-white blotches in the picture
+
     def test_faces_are_one_picture_per_reference_at_1024(self):
         photo = design(self.root / 'photo.png', (200, 90, 20), size=(512, 768))
         [face] = lineup.faces([lineup.CastRef(photo, real_photo=True)], folder=self.root)

@@ -135,6 +135,7 @@ class CreateCharactersTests(unittest.TestCase):
         self.assertEqual(cast['C1'].reference.image_ids, ['other.png'])
         self.assertEqual(cast['C1'].reference.person_id, 'p1')
         self.assertEqual(cast['C1'].reference.stamp, 1)      # a picked picture stays in the numbered lineup
+        self.assertEqual([c.id for c in design.candidates(self.p)], ['C2'])   # and is not designed again
 
     def test_a_design_is_drawn_in_the_render_not_a_real_photo(self):
         designs = self.run_design(create_characters=True, character_style='anime')

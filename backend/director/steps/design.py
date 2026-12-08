@@ -33,10 +33,12 @@ def photo_of(character) -> str | None:
 
 def candidates(p) -> list:
     """On-screen cartoon or invented characters with a voice and no reference, when the piece is not realistic. With
-    create_characters: every on-screen character, with the picture it was given."""
+    create_characters: every on-screen character, with the picture it was given, except one whose picture Ido picked in
+    the cast table (that picture is the reference as it is)."""
     if store.input_of(p).options.create_characters:
         cast = store.cast_of(p, picks=False)
-        return [c for c in cast.characters if c.on_screen] if cast else []
+        by_hand = {cid for cid, e in store.edits_of(p).cast.items() if 'image_ids' in e.model_fields_set and e.image_ids}
+        return [c for c in cast.characters if c.on_screen and c.id not in by_hand] if cast else []
     cast = store.cast_of(p)
     if cast is None or ending_of(p) == REALISTIC:
         return []
@@ -124,7 +126,8 @@ class DesignStep(PlanStep):
         pb = playbook_of(p)
         create = store.input_of(p).options.create_characters
         cast = {c.id: c for c in store.cast_of(p, picks=not create).characters}
-        for cid, entry in designs['characters'].items():
+        wanted = {c.id for c in candidates(p)}
+        for cid, entry in ((cid, e) for cid, e in designs['characters'].items() if cid in wanted):
             ready = [(job_id, image_path(ctx, states[job_id])) for job_id in entry['jobs']
                      if states[job_id]['status'] == 'succeeded']
             ready = [(job_id, path) for job_id, path in ready if path]
