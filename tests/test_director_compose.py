@@ -99,6 +99,14 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(composer.mouth_sentence(0, False), composer.QUIET)
         self.assertEqual(composer.mouth_sentence(2, True), composer.BETWEEN)
         self.assertEqual(composer.mouth_sentence(1, False), composer.OFF_SCREEN)
+        # a few short shouts over a long beat: name the moments and drop "clear lip movements"
+        from types import SimpleNamespace as L
+        shouts = [L(at=0.29, dur=0.16), L(at=0.45, dur=0.02), L(at=1.61, dur=0.36), L(at=7.95, dur=0.16)]
+        self.assertEqual(composer.few_words(shouts, 8.1, 0.7), [0.29, 1.61, 7.95])
+        self.assertEqual(composer.few_words(shouts, 8.1, 5.0), [])                  # a part mostly sung
+        self.assertIn('0.3, 1.6 and 8.0 seconds', composer.mouth_sentence(4, True, [0.29, 1.61, 7.95]))
+        self.assertEqual(composer.sparse_singing('Kai sings with clear lip movements, medium close-up'),
+                         'Kai sings only the few short words, medium close-up')
         prompt = f'Shot 1: A street, mouth closed. {REALISTIC}'
         self.assertEqual(composer.with_mouth(prompt, REALISTIC, composer.QUIET),
                          f'Shot 1: A street, mouth closed. {composer.QUIET} {REALISTIC}')

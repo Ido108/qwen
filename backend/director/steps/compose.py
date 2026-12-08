@@ -29,7 +29,7 @@ def pictures(part, cast, mode: str) -> list:
 
 class ComposeStep(PlanStep):
     name = 'compose'
-    code_version = 2
+    code_version = 3
     needs = ('fix',)
     reads = READS + ('plan/fixed.json', 'plan/rewrites.json', 'plan/designs.json', 'analysis/refs.json',
                      'analysis/words.json', 'plan/script_text.json')
@@ -71,9 +71,11 @@ class ComposeStep(PlanStep):
             if new.validation.ok:
                 spoken = new
                 if new.engine == 'ref2va' and new.audio_source != 'silence':
-                    mouth = composer.mouth_sentence(len(plan_ctx.grid_part.lines), bool(new.lipsync))
-                    spoken = new.model_copy(update={'writer_prompt': composer.with_mouth(new.writer_prompt, data.ending,
-                                                                                         mouth)})
+                    part = plan_ctx.grid_part
+                    few = composer.few_words(part.lines, part.end - part.start, part.sung_seconds) if new.lipsync else []
+                    mouth = composer.mouth_sentence(len(part.lines), bool(new.lipsync), few)
+                    said = composer.sparse_singing(new.writer_prompt) if few else new.writer_prompt
+                    spoken = new.model_copy(update={'writer_prompt': composer.with_mouth(said, data.ending, mouth)})
                 final, image_labels = composer.compose(spoken, cast, {'prefix': prefix if mode == 'leads_lineup'
                                                                       else ''}, refset)
                 # the cast descriptions and the style prefix join the prompt here, so the policy runs again

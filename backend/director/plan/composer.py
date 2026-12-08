@@ -110,9 +110,40 @@ OFF_SCREEN = ('The voice is heard off screen: every mouth on screen stays closed
               'music or the beat.')
 
 
-def mouth_sentence(lines: int, lipsync: bool) -> str:
+SPARSE = ('Only a few short words are sung in this part, at about {times}: the lips open only on those words and stay '
+          'closed and still the rest of the time, with no mouthing along to the music or the beat.')
+SING, SING_FEW = 'sings with clear lip movements', 'sings only the few short words'
+FEW_SHARE = 0.4      # below this share of the part sung, "clear lip movements" makes the model sing all the time
+
+
+def _seconds(moments: list[float]) -> str:
+    marks = [f'{m:.1f}' for m in moments]
+    return (f'{", ".join(marks[:-1])} and {marks[-1]}' if len(marks) > 1 else marks[0]) + ' seconds'
+
+
+def few_words(lines: list, seconds: float, sung: float) -> list[float]:
+    """The starts of the sung moments (lines closer than half a second merged) when little of the part is sung."""
+    if not lines or seconds <= 0 or sung / seconds >= FEW_SHARE:
+        return []
+    starts = []
+    for line in sorted(lines, key=lambda l: l.at):
+        if not starts or line.at - starts[-1] >= 0.5:
+            starts.append(line.at)
+    return starts
+
+
+def mouth_sentence(lines: int, lipsync: bool, few: list[float] = ()) -> str:
     """The audio guide carries the whole song, so the model moves lips on the beat unless told when nobody sings."""
-    return QUIET if not lines else BETWEEN if lipsync else OFF_SCREEN
+    if not lines:
+        return QUIET
+    if not lipsync:
+        return OFF_SCREEN
+    return SPARSE.format(times=_seconds(list(few))) if few else BETWEEN
+
+
+def sparse_singing(prompt: str) -> str:
+    """A part with a few short sung words: the singers sing only those words, not a whole line."""
+    return prompt.replace(SING, SING_FEW)
 
 
 def with_mouth(prompt: str, ending: str, mouth: str) -> str:
