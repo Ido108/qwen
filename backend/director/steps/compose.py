@@ -2,7 +2,7 @@
 and the rewrites of fix.rewrite() are applied here and checked again, so an edit changes only its own part."""
 from __future__ import annotations
 from ..plan import composer, store
-from ..plan.parts import reference_mode, referenced
+from ..plan.parts import reference_mode, referenced, with_pictures
 from ..plan.stepkit import PlanData, PlanStep, load_script
 from ..plan.validators import TOKEN, policy_problems, validate_part
 from ..plan.writing import Writing
@@ -70,7 +70,8 @@ class ComposeStep(PlanStep):
             new.needs_rewrite = bool(issues) and (part.needs_rewrite or new.writer_prompt != part.writer_prompt)
             mode = reference_mode(new.cast, cast, options.reference_mode, data.playbook.config['reference_mode'],
                                   real_photos)
-            chars = pictures(new, cast, mode) if new.engine == 'ref2va' else []
+            seen = with_pictures(cast, new.pictures)        # this part's own pictures of a character, if any
+            chars = pictures(new, seen, mode) if new.engine == 'ref2va' else []
             refset = composer.refset(mode, chars, [labels.get((c.reference.image_ids or [''])[0]) or composer.noun(c)
                                                    for c in chars]) if chars else composer.RefSet(mode)
             if new.validation.ok:
@@ -83,7 +84,8 @@ class ComposeStep(PlanStep):
                         [l for l in part.lines if l.voice in ('lead', 'both')] or part.lines))
                     said = composer.sparse_singing(new.writer_prompt) if few else new.writer_prompt
                     spoken = new.model_copy(update={'writer_prompt': composer.with_mouth(said, data.ending, mouth)})
-                final, image_labels = composer.compose(spoken, cast, {'prefix': prefix if mode == 'leads_lineup'
+                own = composer.style_prefix(seen, refset) if new.pictures else prefix
+                final, image_labels = composer.compose(spoken, seen, {'prefix': own if mode == 'leads_lineup'
                                                                       else ''}, refset)
                 final = composer.unsung(final, cast)
                 # the cast descriptions and the style prefix join the prompt here, so the policy runs again

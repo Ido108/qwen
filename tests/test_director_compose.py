@@ -94,6 +94,21 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(labels, [])
         self.assertNotIn('@Image', no_refs.replace('(@Image', ''))
 
+    def test_a_part_with_its_own_picture_of_a_character(self):
+        from backend.director.plan.parts import with_pictures
+        from backend.director.schemas import PartPicture
+        cast = Cast.model_validate({'characters': [
+            {'id': 'C1', 'name': 'Kai', 'kind': 'invented', 'gender': 'male', 'identity_marks': ['a dark beard'],
+             'wardrobe': 'A red jacket.', 'reference': {'image_ids': ['a.png'], 'stamp': 1}},
+            {'id': 'C2', 'name': 'Tal', 'kind': 'invented', 'gender': 'male', 'reference': {'image_ids': ['b.png'], 'stamp': 2}}]})
+        seen = with_pictures(cast, {'C1': PartPicture(image_id='z.png', identity_marks=['grey zombie skin', 'a dark beard'])})
+        kai, tal = seen.characters
+        self.assertEqual((kai.reference.image_ids, kai.reference.stamp, kai.wardrobe), (['z.png'], 1, 'A red jacket.'))
+        self.assertIn('grey zombie skin', composer.short_description(kai))
+        self.assertEqual(tal, cast.characters[1])
+        self.assertNotEqual(refset('leads_lineup', seen.characters).hash, refset('leads_lineup', cast.characters).hash)
+        self.assertIs(with_pictures(cast, {}), cast)
+
     def test_a_name_or_genre_that_means_singing_leaves_the_prompt(self):
         cast = Cast.model_validate({'characters': [{'id': 'C1', 'name': 'Lead Singer', 'kind': 'invented',
                                                     'gender': 'male'}]})

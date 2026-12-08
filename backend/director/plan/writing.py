@@ -116,6 +116,8 @@ class Writing:
             values['audio_source'] = edit.audio_source
         if 'engine' in sent and edit.engine:
             values['engine'] = edit.engine
+        if 'pictures' in sent:
+            values['pictures'] = edit.pictures or {}
         if values['lipsync'] is None:
             values['lipsync_shot'] = None
             values['lipsync_shots'] = []

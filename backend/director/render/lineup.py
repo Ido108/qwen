@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from ..plan.composer import unsung
-from ..plan.parts import designed
+from ..plan.parts import designed, with_pictures
 from ..schemas import Cast, Character, Options, PartReference, ScriptPart
 from ..steps.base import canonical_json, sha256_bytes
 from .files import edits, path, project_input
@@ -177,6 +177,7 @@ def part_reference(p, part: ScriptPart, cast: Cast, options: Options) -> PartRef
     leads_lineup: every on-screen character with a picture and a stamp number, by stamp ("1  KAI").
     part_cast_lineup: the part's referenced cast in ScriptPart.cast order, numbered 1..4.
     separate: one face per referenced character of the part, in the order of first mention, labels man/woman/person."""
+    cast = with_pictures(cast, part.pictures)         # this part's own pictures of a character, if any
     mode = mode_for(part, cast, options)
     referenced = _referenced(cast)
     heights = {cid: (edit.height_px or 1000) for cid, edit in edits(p).cast.items()}

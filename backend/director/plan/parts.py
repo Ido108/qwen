@@ -13,6 +13,25 @@ SING_REQUEST = re.compile(r'\b(lip[- ]?sync\w*|sings? to (the )?camera|singing t
                           r'ליפ ?סינק|שר(ה)? למצלמה', re.I)
 
 
+def with_pictures(cast: Cast, pictures: dict) -> Cast:
+    """The cast as one part shows it: a character with a picture of its own in this part (ScriptPart.pictures)
+    uses that picture, and its wardrobe and identity marks when the picture changes them."""
+    if not pictures:
+        return cast
+    characters = []
+    for c in cast.characters:
+        own = pictures.get(c.id)
+        if own:
+            update = {'reference': c.reference.model_copy(update={'image_ids': [own.image_id], 'person_id': None})}
+            if own.wardrobe is not None:
+                update['wardrobe'] = own.wardrobe
+            if own.identity_marks is not None:
+                update['identity_marks'] = own.identity_marks
+            c = c.model_copy(update=update)
+        characters.append(c)
+    return cast.model_copy(update={'characters': characters})
+
+
 def referenced(character: Character) -> bool:
     return bool(character.reference.image_ids or character.reference.person_id)
 

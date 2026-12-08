@@ -547,6 +547,7 @@ class ScriptPart(_Model):
     final_prompt: str = ''
     final_prompt_hash: str = ''
     reference: PartReference | None = None
+    pictures: dict[str, PartPicture] = Field(default_factory=dict)
     locked: bool = False
     pinned_take: int | None = None
     needs_rewrite: bool = False
@@ -655,6 +656,14 @@ class SpeakerEdits(_Model):
     merges_accepted: list[AcceptedMerge] = Field(default_factory=list)
 
 
+class PartPicture(_Model):
+    """Another picture of a character for one part (a close-up, another place, a zombie make-up), and what it
+    shows when that differs from the cast entry; the cast entry stays as it is for the other parts."""
+    image_id: str
+    wardrobe: str | None = None
+    identity_marks: list[str] | None = None
+
+
 class CastEdit(_Model):
     name: str | None = None
     kind: CharacterKind | None = None
@@ -679,6 +688,7 @@ class PartEdit(_Model):
     engine: Engine | None = None
     locked: bool | None = None
     pinned_take: int | None = None
+    pictures: dict[str, PartPicture] | None = None
 
 
 class BorderEdit(_Model):
