@@ -81,7 +81,7 @@ export type PartView={
   index:number;start:number;end:number;keep:number;render:number;kind:PartKind;section:string|null;cast:string[];
   lipsync:string|null;audio_source:AudioSource;engine:Engine;shots:number;timing:ShotSpan[];writer_prompt:string;
   validation:Validation|null;state:PartState;queue_position:number|null;step:number|null;total_steps:number|null;
-  needs_rewrite:boolean;outdated:boolean;takes:TakeView[];locked:boolean;first_frame:string|null;
+  needs_rewrite:boolean;outdated:boolean;takes:TakeView[];locked:boolean;opening_picture:string|null;
 };
 export type ChatView={id:string;role:'user'|'director';text:string;parts:number[]|null;applied:boolean};
 export type Estimate={render_frames:number;gpu_seconds:number};
@@ -128,7 +128,7 @@ export type CharacterPatch={
 };
 export type CastBody={characters:CharacterPatch[];speaker_map?:Record<string,string>};
 export type PickBody={job_id:string};
-export type PartBody={writer_prompt?:string;lipsync?:string|null;cast?:string[];audio_source?:AudioSource;engine?:Engine;locked?:boolean;pinned_take?:number|null;first_frame?:string|null};
+export type PartBody={writer_prompt?:string;lipsync?:string|null;cast?:string[];audio_source?:AudioSource;engine?:Engine;locked?:boolean;pinned_take?:number|null;opening_picture?:string|null};
 export type BorderBody={end:number};
 export type RerenderBody={reason?:string};
 export type TakeBody={take:number};

@@ -692,7 +692,8 @@ class PartEdit(_Model):
     locked: bool | None = None
     pinned_take: int | None = None
     pictures: dict[str, PartPicture] | None = None
-    first_frame: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_.-]{1,120}$')
+    # The part's own opening picture (an upload id); kept on the script part as first_frame.
+    opening_picture: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_.-]{1,120}$')
 
 
 class BorderEdit(_Model):
@@ -928,7 +929,7 @@ class PartView(_Model):
     outdated: bool = False
     takes: list[TakeView] = Field(default_factory=list)
     locked: bool = False
-    first_frame: str | None = None
+    opening_picture: str | None = None  # not first_frame: on a grid part that is a frame number
 
 
 class ChatView(_Model):

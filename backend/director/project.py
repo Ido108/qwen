@@ -497,7 +497,7 @@ def parts_view(project: Project, queue: dict | None = None) -> list[PartView]:
             total_steps=running.get('total_steps') if running else None,
             needs_rewrite=bool(written.get('needs_rewrite') or mark.get('needs_rewrite')),
             outdated=bool(written.get('outdated') or mark.get('outdated')),
-            takes=take_views, locked=bool(written.get('locked')), first_frame=written.get('first_frame')))
+            takes=take_views, locked=bool(written.get('locked')), opening_picture=written.get('first_frame')))
     return views
 
 

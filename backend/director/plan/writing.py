@@ -118,8 +118,8 @@ class Writing:
             values['engine'] = edit.engine
         if 'pictures' in sent:
             values['pictures'] = edit.pictures or {}
-        if 'first_frame' in sent:
-            values['first_frame'] = edit.first_frame
+        if 'opening_picture' in sent:
+            values['first_frame'] = edit.opening_picture
         if values['lipsync'] is None:
             values['lipsync_shot'] = None
             values['lipsync_shots'] = []
