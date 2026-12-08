@@ -29,6 +29,7 @@ def pictures(part, cast, mode: str) -> list:
 
 class ComposeStep(PlanStep):
     name = 'compose'
+    code_version = 2
     needs = ('fix',)
     reads = READS + ('plan/fixed.json', 'plan/rewrites.json', 'plan/designs.json', 'analysis/refs.json',
                      'analysis/words.json', 'plan/script_text.json')
@@ -68,8 +69,13 @@ class ComposeStep(PlanStep):
             refset = composer.refset(mode, chars, [labels.get((c.reference.image_ids or [''])[0]) or composer.noun(c)
                                                    for c in chars]) if chars else composer.RefSet(mode)
             if new.validation.ok:
-                final, image_labels = composer.compose(new, cast, {'prefix': prefix if mode == 'leads_lineup'
-                                                                   else ''}, refset)
+                spoken = new
+                if new.engine == 'ref2va' and new.audio_source != 'silence':
+                    mouth = composer.mouth_sentence(len(plan_ctx.grid_part.lines), bool(new.lipsync))
+                    spoken = new.model_copy(update={'writer_prompt': composer.with_mouth(new.writer_prompt, data.ending,
+                                                                                         mouth)})
+                final, image_labels = composer.compose(spoken, cast, {'prefix': prefix if mode == 'leads_lineup'
+                                                                      else ''}, refset)
                 # the cast descriptions and the style prefix join the prompt here, so the policy runs again
                 late = [Issue(rule=8, detail=d) for d in policy_problems(final, new, plan_ctx)]
                 if late:

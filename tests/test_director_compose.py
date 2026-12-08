@@ -94,6 +94,17 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(labels, [])
         self.assertNotIn('@Image', no_refs.replace('(@Image', ''))
 
+    def test_the_mouth_sentence_says_when_nobody_sings(self):
+        # the guide carries the whole song: without it the lips follow the beat in a part with no words
+        self.assertEqual(composer.mouth_sentence(0, False), composer.QUIET)
+        self.assertEqual(composer.mouth_sentence(2, True), composer.BETWEEN)
+        self.assertEqual(composer.mouth_sentence(1, False), composer.OFF_SCREEN)
+        prompt = f'Shot 1: A street, mouth closed. {REALISTIC}'
+        self.assertEqual(composer.with_mouth(prompt, REALISTIC, composer.QUIET),
+                         f'Shot 1: A street, mouth closed. {composer.QUIET} {REALISTIC}')
+        self.assertEqual(composer.with_mouth('Shot 1: A street.', REALISTIC, composer.QUIET),
+                         f'Shot 1: A street. {composer.QUIET}')
+
     def test_hash_is_stable_and_changes_with_each_input(self):
         refs = refset('leads_lineup', [KAI, DANA])
         final, _ = compose(part(), CAST, {}, refs)

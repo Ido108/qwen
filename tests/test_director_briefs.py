@@ -14,7 +14,7 @@ class PlaybookTests(unittest.TestCase):
             pb = load(name)
             for section in SECTIONS:
                 self.assertTrue(pb.sections.get(section), (name, section))
-            self.assertEqual(pb.versions, {'general': 1, name: 4 if name == 'music_clip' else 1})
+            self.assertEqual(pb.versions, {'general': 1, name: 3 if name == 'music_clip' else 1})
             self.assertIn(pb.config['grid']['mode'], ('music', 'speech'))
             self.assertLess(pb.config['words']['min'], pb.config['words']['max'])
 
@@ -23,11 +23,12 @@ class PlaybookTests(unittest.TestCase):
         self.assertNotEqual(general.sections['What this format is'], music.sections['What this format is'])
         self.assertEqual(general.sections['Hard limits'], music.sections['Hard limits'])
         self.assertEqual(music.config['grid']['mode'], 'music')
-        self.assertEqual(music.config['grid']['min_part'], general.config['grid']['min_part'])
+        self.assertEqual(music.config['grid']['line_gap'], general.config['grid']['line_gap'])
+        self.assertEqual(music.config['grid']['min_part'], 5.0)
 
     def test_shots_by_length(self):
         music = load('music_clip')
-        self.assertEqual([music.shots_for(s) for s in (2.6, 4.0, 5.7, 120)], [(3, 3), (4, 4), (4, 5), (4, 5)])
+        self.assertEqual([music.shots_for(s) for s in (2.6, 4.0, 5.7, 120)], [(1, 2), (1, 2), (2, 2), (3, 4)])
 
     def test_unknown_format(self):
         with self.assertRaises(ValueError):

@@ -102,6 +102,26 @@ def replace_tokens(prompt: str, cast: Cast, refs: RefSet) -> str:
     return TOKEN.sub(token, prompt)
 
 
+QUIET = ('No one sings or speaks in this part: every mouth stays closed and still the whole time, and no lips move '
+         'to the music or the beat.')
+BETWEEN = ('Lips move only on the sung or spoken words; in the pauses between lines and on the instrumental beats '
+           'every mouth stays closed and still.')
+OFF_SCREEN = ('The voice is heard off screen: every mouth on screen stays closed and still, and no lips move to the '
+              'music or the beat.')
+
+
+def mouth_sentence(lines: int, lipsync: bool) -> str:
+    """The audio guide carries the whole song, so the model moves lips on the beat unless told when nobody sings."""
+    return QUIET if not lines else BETWEEN if lipsync else OFF_SCREEN
+
+
+def with_mouth(prompt: str, ending: str, mouth: str) -> str:
+    """The mouth sentence just before the fixed ending (or at the end when the ending is not there)."""
+    if ending and prompt.rstrip().endswith(ending):
+        return f'{prompt.rstrip()[:-len(ending)].rstrip()} {mouth} {ending}'
+    return f'{prompt.rstrip()} {mouth}'
+
+
 def compose(part: ScriptPart, cast: Cast, style: dict, refs: RefSet) -> tuple[str, list[str]]:
     """(final prompt, image_labels). `style['prefix']` is used in the lineup modes when set (Script.style.prefix);
     otherwise the prefix is composed from the cast."""
