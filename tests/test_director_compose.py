@@ -94,6 +94,14 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(labels, [])
         self.assertNotIn('@Image', no_refs.replace('(@Image', ''))
 
+    def test_a_name_or_genre_that_means_singing_leaves_the_prompt(self):
+        cast = Cast.model_validate({'characters': [{'id': 'C1', 'name': 'Lead Singer', 'kind': 'invented',
+                                                    'gender': 'male'}]})
+        self.assertEqual(composer.unsung('The slim Lead Singer turns. 1983 horror-musical film still.', cast),
+                         'The slim Lead Man turns. 1983 horror film still.')
+        self.assertEqual(composer.unsung('The bearded singer waves to two singers.', cast),
+                         'The bearded man waves to two men.')
+
     def test_the_mouth_sentence_says_when_nobody_sings(self):
         # the guide carries the whole song: without it the lips follow the beat in a part with no words
         self.assertEqual(composer.mouth_sentence(0, False), composer.QUIET)
@@ -105,6 +113,13 @@ class ComposeTests(unittest.TestCase):
         self.assertEqual(composer.few_words(shouts, 8.1, 0.7), [0.29, 1.61, 7.95])
         self.assertEqual(composer.few_words(shouts, 8.1, 5.0), [])                  # a part mostly sung
         self.assertIn('0.3, 1.6 and 8.0 seconds', composer.mouth_sentence(4, True, [0.29, 1.61, 7.95]))
+        # a part sung most of the time: the stretches of words are named, so the pauses stay silent
+        lines = [L(at=0.2, dur=2.0), L(at=2.5, dur=1.0), L(at=5.0, dur=2.4)]
+        self.assertEqual(composer.word_spans(lines), [(0.2, 3.5), (5.0, 7.4)])
+        self.assertIn('at about 0.2 to 3.5 and 5.0 to 7.4 seconds',
+                      composer.mouth_sentence(3, True, [], composer.word_spans(lines)))
+        for sentence in (composer.QUIET, composer.OFF_SCREEN, composer.BETWEEN, composer.TIMED, composer.SPARSE):
+            self.assertNotRegex(sentence, r'(?i)(sing\w*|lips?|music|beat)')
         self.assertEqual(composer.sparse_singing('Kai sings with clear lip movements, medium close-up'),
                          'Kai sings only the few short words, medium close-up')
         prompt = f'Shot 1: A street, mouth closed. {REALISTIC}'

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from ..plan.composer import unsung
 from ..plan.parts import designed
 from ..schemas import Cast, Character, Options, PartReference, ScriptPart
 from ..steps.base import canonical_json, sha256_bytes
@@ -197,6 +198,6 @@ def part_reference(p, part: ScriptPart, cast: Cast, options: Options) -> PartRef
             numbers = list(range(1, len(chosen) + 1))
         refs = [CastRef(_image(c.reference.image_ids[0]), _real(c)) for c in chosen]
         files = [lineup(refs, [heights.get(c.id, 1000) for c in chosen],
-                        [f'{n}  {c.name.upper()}' for n, c in zip(numbers, chosen)], folder=folder)] if chosen else []
+                        [f'{n}  {unsung(c.name, Cast(characters=[c])).upper()}' for n, c in zip(numbers, chosen)], folder=folder)] if chosen else []
         labels = ['characters'] if chosen else []
     return PartReference(mode=mode, files=[f.relative_to(Path(p.root)).as_posix() for f in files], image_labels=labels)

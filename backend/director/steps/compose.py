@@ -34,7 +34,7 @@ def models_of(options) -> list:
 
 class ComposeStep(PlanStep):
     name = 'compose'
-    code_version = 3
+    code_version = 4
     needs = ('fix',)
     reads = READS + ('plan/fixed.json', 'plan/rewrites.json', 'plan/designs.json', 'analysis/refs.json',
                      'analysis/words.json', 'plan/script_text.json')
@@ -78,11 +78,14 @@ class ComposeStep(PlanStep):
                 if new.audio_source != 'silence':     # the video model hears the music on every engine
                     part = plan_ctx.grid_part
                     few = composer.few_words(part.lines, part.end - part.start, part.sung_seconds) if new.lipsync else []
-                    mouth = composer.mouth_sentence(len(part.lines), bool(new.lipsync), few)
+                    mouth = composer.mouth_sentence(len(part.lines), bool(new.lipsync), few,
+                                                    composer.word_spans(
+                        [l for l in part.lines if l.voice in ('lead', 'both')] or part.lines))
                     said = composer.sparse_singing(new.writer_prompt) if few else new.writer_prompt
                     spoken = new.model_copy(update={'writer_prompt': composer.with_mouth(said, data.ending, mouth)})
                 final, image_labels = composer.compose(spoken, cast, {'prefix': prefix if mode == 'leads_lineup'
                                                                       else ''}, refset)
+                final = composer.unsung(final, cast)
                 # the cast descriptions and the style prefix join the prompt here, so the policy runs again
                 late = [Issue(rule=8, detail=d) for d in policy_problems(final, new, plan_ctx)]
                 if late:

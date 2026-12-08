@@ -102,18 +102,22 @@ def replace_tokens(prompt: str, cast: Cast, refs: RefSet) -> str:
     return TOKEN.sub(token, prompt)
 
 
-QUIET = ('No one sings or speaks in this part: every mouth stays closed and still the whole time, and no lips move '
-         'to the music or the beat.')
-BETWEEN = ('Lips move only on the sung or spoken words; in the pauses between lines and on the instrumental beats '
-           'every mouth stays closed and still.')
-OFF_SCREEN = ('The voice is heard off screen: every mouth on screen stays closed and still, and no lips move to the '
-              'music or the beat.')
+# These sentences avoid the words that make the video model sing (sing, lips, music, beat): naming them, even to
+# forbid them, pulls the mouths toward the song the audio guide carries.
+QUIET = 'Nobody in this part says a word: every mouth stays closed and still from the first frame to the last.'
+BETWEEN = ('The mouth opens only on the words; in the pauses between lines and in the instrumental moments every '
+           'mouth stays closed and still.')
+TIMED = ('The words are heard only at about {spans}: the mouth moves only then, and before, between and after those '
+         'moments every mouth stays closed and still.')
+OFF_SCREEN = ('The voice comes from off screen: every mouth on screen stays closed and still from the first frame to '
+              'the last.')
 
 
-SPARSE = ('Only a few short words are sung in this part, at about {times}: the lips open only on those words and stay '
-          'closed and still the rest of the time, with no mouthing along to the music or the beat.')
+SPARSE = ('Only a few short words are heard in this part, at about {times}: the mouth opens only on those words and '
+          'stays closed and still the rest of the time.')
 SING, SING_FEW = 'sings with clear lip movements', 'sings only the few short words'
 FEW_SHARE = 0.4      # below this share of the part sung, "clear lip movements" makes the model sing all the time
+GAP = 0.6            # lines closer than this are one stretch of words
 
 
 def _seconds(moments: list[float]) -> str:
@@ -132,13 +136,51 @@ def few_words(lines: list, seconds: float, sung: float) -> list[float]:
     return starts
 
 
-def mouth_sentence(lines: int, lipsync: bool, few: list[float] = ()) -> str:
-    """The audio guide carries the whole song, so the model moves lips on the beat unless told when nobody sings."""
+def word_spans(lines: list) -> list[tuple[float, float]]:
+    """The stretches of the part (seconds from its start) where words are heard, lines close together merged."""
+    spans: list[list[float]] = []
+    for line in sorted(lines, key=lambda l: l.at):
+        if spans and line.at - spans[-1][1] < GAP:
+            spans[-1][1] = max(spans[-1][1], line.at + line.dur)
+        else:
+            spans.append([line.at, line.at + line.dur])
+    return [(a, b) for a, b in spans]
+
+
+def _spans(spans: list[tuple[float, float]]) -> str:
+    marks = [f'{a:.1f} to {b:.1f}' for a, b in spans]
+    return (f'{", ".join(marks[:-1])} and {marks[-1]}' if len(marks) > 1 else marks[0]) + ' seconds'
+
+
+def mouth_sentence(lines: int, lipsync: bool, few: list[float] = (), spans: list[tuple[float, float]] = ()) -> str:
+    """The audio guide carries the whole song, so the model moves the mouths on the beat unless told when nobody
+    sings; with the stretches of words known, the sentence names them so the silences between them stay silent."""
     if not lines:
         return QUIET
     if not lipsync:
         return OFF_SCREEN
-    return SPARSE.format(times=_seconds(list(few))) if few else BETWEEN
+    if few:
+        return SPARSE.format(times=_seconds(list(few)))
+    return TIMED.format(spans=_spans(list(spans))) if spans else BETWEEN
+
+
+SINGING_NAME = re.compile(r'\b(singer|vocalist|crooner|chanteuse)\b', re.I)
+SINGING_GENRE = re.compile(r'-musical\b|\bmusical (?=(film|movie|scene|number)\b)', re.I)
+NOUN = {'male': 'Man', 'female': 'Woman'}
+PLAIN = {'male': ('man', 'men'), 'female': ('woman', 'women')}
+
+
+def unsung(text: str, cast: Cast) -> str:
+    """A character named for singing ("Lead Singer") is named by a plain noun in the prompt ("Lead Man"), and a
+    "horror-musical film" is a "horror film": those words alone make every face on screen sing."""
+    for c in cast.characters:
+        if SINGING_NAME.search(c.name):
+            text = text.replace(c.name, SINGING_NAME.sub(NOUN.get(c.gender or '', 'Person'), c.name))
+    # "the bearded singer" as a description: the plain noun of the cast's gender (all the same), else "person"
+    genders = {c.gender for c in cast.characters if c.gender in NOUN}
+    one, many = PLAIN.get(genders.pop() if len(genders) == 1 else '', ('person', 'people'))
+    text = re.sub(r'\b(?:singer|vocalist|crooner)(s?)\b', lambda m: many if m[1] else one, text, flags=re.I)
+    return SINGING_GENRE.sub('', text)
 
 
 def sparse_singing(prompt: str) -> str:
