@@ -137,7 +137,7 @@ class PayloadTests(RenderCase):
         # a lip sync part hears the voice alone when the project has one, and the mix when it has none
         self.assertEqual(pieces.audio_piece(p, part, 'mix', voice_only=True), guide)
         from tests.director_fakes import write_wav
-        write_wav(p.root / 'audio' / 'vocals.wav', 154 / 24)
+        write_wav(p.root / 'audio' / 'lead_voice.wav', 154 / 24)
         alone = pieces.audio_piece(p, part, 'mix', voice_only=True)
         self.assertNotEqual(alone, guide)
         self.assertEqual(pieces.audio_piece(p, part, 'mix'), guide)
@@ -149,9 +149,9 @@ class PayloadTests(RenderCase):
         with patch.object(voice_track, 'tool', return_value=None):
             self.assertIsNone(voice_track.ensure(p))                  # no tool on this computer: the mix stays the guide
         from tests.director_fakes import write_wav
-        write_wav(p.root / 'audio' / 'vocals.wav', 1.0)
+        write_wav(p.root / 'audio' / 'lead_voice.wav', 1.0)
         with patch.object(voice_track, 'tool', side_effect=AssertionError('the project has its voice file')):
-            self.assertEqual(voice_track.ensure(p), p.root / 'audio' / 'vocals.wav')
+            self.assertEqual(voice_track.ensure(p), p.root / 'audio' / 'lead_voice.wav')
 
     def test_no_guide_when_the_video_model_makes_the_sound(self):
         p = self.project(PARTS[:1], options={'voice_mode': 'model'}, audio=False)

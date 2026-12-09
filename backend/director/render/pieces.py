@@ -8,7 +8,7 @@ from . import ffmpeg as ff
 from .files import path, read, write
 
 MIX = 'audio/mix44.wav'
-VOICE = 'audio/vocals.wav'
+VOICE = 'audio/lead_voice.wav'
 _hashes: dict[tuple, str] = {}
 
 
@@ -23,7 +23,7 @@ def file_hash(file: Path) -> str:
 def audio_piece(p, part: GridPart, source: str, ffmpeg: str | None = None, voice_only: bool = False) -> Path:
     """pieces/p<NN>_<hash>.wav: silence, or the full mix as it is for every other source (mix, music, speaker:<S>).
     Nothing in the song is lowered: Ido wants every guide to carry the whole song (who sings is told in the prompt).
-    `voice_only`: a lip sync part hears only the voice (audio/vocals.wav, when the project has it): with the music
+    `voice_only`: a lip sync part hears only the voice (audio/lead_voice.wav, when the project has it): with the music
     there the model keeps the lips talking through the pauses and misses the syllables. Parts without singing keep
     the mix."""
     src = None if source == 'silence' else path(p, MIX)
