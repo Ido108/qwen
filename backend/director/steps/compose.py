@@ -85,19 +85,19 @@ class ComposeStep(PlanStep):
                     few = composer.few_words(heard, part.end - part.start, sung) if new.lipsync else []
                     spans = composer.word_spans([l for l in heard if l.voice in ('lead', 'both')] or heard)
                     mouth = composer.mouth_sentence(len(heard), bool(new.lipsync), few, spans)
-                    if new.lipsync and heard:
-                        timeline = composer.word_timeline(data.words.words if data.words else [], part.start,
-                                                          part.render / 24)
-                        mouth = f'{mouth} {timeline}'.strip()
                     said = new.writer_prompt
-                    if new.lipsync and heard and data.words:
-                        table = [(t.from_, t.visible_to or t.to) for t in plan_ctx.timing.table]
+                    if new.lipsync and heard:
+                        words = data.words.words if data.words else []
                         voice = path(p, pieces.VOICE)
                         length = part.render / 24
-                        level = composer.heard_voice(data.words.words, voice_level.voiced(voice), part.start,
-                                                     length) if voice.is_file() else \
-                            composer.word_voice(data.words.words, part.start, length)
-                        said = composer.shot_mouths(said, table, *level)
+                        # where the voice is really heard, from its level; the word timings when there is no voice file
+                        level = composer.heard_voice(words, voice_level.voiced(voice), part.start, length)                             if voice.is_file() else None
+                        timeline = composer.voice_timeline(*level, length) if level else                             composer.word_timeline(words, part.start, length)
+                        mouth = f'{mouth} {timeline}'.strip()
+                        if words:
+                            table = [(t.from_, t.visible_to or t.to) for t in plan_ctx.timing.table]
+                            said = composer.shot_mouths(said, table, *(level or composer.word_voice(words, part.start,
+                                                                                                    length)))
                     said = composer.sparse_singing(said) if few else said
                     names = [c.name for c in cast.characters if c.id in new.cast and c.on_screen]
                     alone = composer.only_named(names, new.writer_prompt)

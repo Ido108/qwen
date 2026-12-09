@@ -134,6 +134,14 @@ class PayloadTests(RenderCase):
         for a, b in ((0.6, 1.4), (2.1, 2.5), (3.1, 3.9)):              # the voiced lines are as loud as the rest
             self.assertAlmostEqual(at(a, b) - at(4.5, 6.4), 0, delta=0.1, msg=(a, b))
         self.assertEqual(np.abs(wavfile.read(pieces.audio_piece(p, part, 'silence'))[1]).max(), 0)
+        # a lip sync part hears the voice alone when the project has one, and the mix when it has none
+        self.assertEqual(pieces.audio_piece(p, part, 'mix', voice_only=True), guide)
+        from tests.director_fakes import write_wav
+        write_wav(p.root / 'audio' / 'vocals.wav', 154 / 24)
+        alone = pieces.audio_piece(p, part, 'mix', voice_only=True)
+        self.assertNotEqual(alone, guide)
+        self.assertEqual(pieces.audio_piece(p, part, 'mix'), guide)
+        self.assertEqual(np.abs(wavfile.read(pieces.audio_piece(p, part, 'silence', voice_only=True))[1]).max(), 0)
 
     def test_no_guide_when_the_video_model_makes_the_sound(self):
         p = self.project(PARTS[:1], options={'voice_mode': 'model'}, audio=False)

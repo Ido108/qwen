@@ -311,6 +311,23 @@ def heard_voice(words: list, voiced: list, start: float, length: float) -> tuple
     return sung, held
 
 
+def voice_timeline(sung: list, held: list, length: float) -> str:
+    """The mouth timeline of a sung part from where the voice is really heard (heard_voice): the held notes, the
+    silent gaps and the silence after the last sound. '' when the part has none of them."""
+    if not sung:
+        return ''
+    parts = [f'at about {a:.1f} seconds one word is held long: the mouth opens once into one still open shape and '
+             f'keeps it, with no talking movement, until about {b:.1f} seconds, then closes' for a, b in held[:MOST]]
+    parts += [f'from about {x[1]:.1f} to {y[0]:.1f} seconds nothing is heard: the mouth is closed and still'
+              for x, y in zip(sung, sung[1:])]
+    if length - sung[-1][1] >= 0.5:
+        parts.append(f'after about {sung[-1][1]:.1f} seconds the mouth stays closed and still to the end, no talking')
+    if not parts:
+        return ''
+    spans = ', '.join(f'{a:.1f} to {b:.1f}' for a, b in sung)
+    return f'Mouth timing: the words are sung only at about {spans} seconds; ' + '; '.join(parts) + '.'
+
+
 def shot_mouths(prompt: str, shots: list[tuple[float, float]], sung: list, held: list) -> str:
     """Each shot that says someone sings says it by what is heard in that shot's own seconds: words throughout, one
     held note, words with held notes, a few words, or nothing. A prompt whose shots do not match the table stays as it is."""

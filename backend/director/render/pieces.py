@@ -20,16 +20,15 @@ def file_hash(file: Path) -> str:
     return _hashes[key]
 
 
-def audio_piece(p, part: GridPart, source: str, ffmpeg: str | None = None,
-                quiet: list[tuple[float, float]] = ()) -> Path:
+def audio_piece(p, part: GridPart, source: str, ffmpeg: str | None = None, voice_only: bool = False) -> Path:
     """pieces/p<NN>_<hash>.wav: silence, or the full mix as it is for every other source (mix, music, speaker:<S>).
     Nothing in the song is lowered: Ido wants every guide to carry the whole song (who sings is told in the prompt).
-    `quiet`: the pauses and held notes inside the singing (composer.word_pauses). A part that has them hears only the
-    voice (audio/vocals.wav, when the project has it): with the music there the model keeps the lips talking through
-    the pause, and with the pause muted it loses the song. Parts without them, and parts without singing, keep the mix."""
+    `voice_only`: a lip sync part hears only the voice (audio/vocals.wav, when the project has it): with the music
+    there the model keeps the lips talking through the pauses and misses the syllables. Parts without singing keep
+    the mix."""
     src = None if source == 'silence' else path(p, MIX)
     voice = path(p, VOICE)
-    if src is not None and quiet and voice.is_file():
+    if src is not None and voice_only and voice.is_file():
         src, kind = voice, 'voice'
     else:
         kind = 'silence' if src is None else 'mix'

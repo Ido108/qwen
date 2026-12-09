@@ -5,8 +5,7 @@ import math
 import shutil
 from pathlib import Path
 from ..job_api import JobApiError
-from ..plan import composer
-from ..schemas import Grid, ScriptPart, Words
+from ..schemas import Grid, ScriptPart
 from ..steps.base import canonical_json, sha256_bytes
 from . import RenderBlocked, files, keyframes, lineup, pieces
 
@@ -80,21 +79,14 @@ def other_audio(p, ctx, part: ScriptPart, history: list[dict]) -> str | None:
         return None
     if last.get('frames') != gpart.render:
         return 'prompt'
-    piece = pieces.audio_piece(p, gpart, part.audio_source, ctx.ffmpeg, quiet_of(p, part, gpart))
+    piece = pieces.audio_piece(p, gpart, part.audio_source, ctx.ffmpeg, voice_only(part))
     record = files.read(p, 'pieces/uploads.json', {}).get(pieces.file_hash(piece))
     return 'prompt' if not record or record.get('id') != last['audio_upload'] else None
 
 
-def quiet_of(p, part: ScriptPart, gpart) -> list[tuple[float, float]]:
-    """The pauses and held notes inside the singing of a lip sync part: such a part hears only the voice
-    (pieces.audio_piece, composer.word_pauses)."""
-    if not part.lipsync or part.audio_source in ('silence', 'music'):
-        return []
-    data = files.read(p, 'analysis/words.json', None)
-    if not data:
-        return []
-    words = Words.model_validate(data).words
-    return composer.word_pauses(words, gpart.start, gpart.render / 24)
+def voice_only(part: ScriptPart) -> bool:
+    """A lip sync part hears only the voice (pieces.audio_piece)."""
+    return bool(part.lipsync) and part.audio_source not in ('silence', 'music')
 
 
 def _filler_prompt(part: ScriptPart, prefix: str) -> str:
@@ -114,7 +106,7 @@ def payload_for(p, ctx, index: int, take: int, reason: str, first_frame: str | N
     guide = None
     if not (inp.audio is None and options.voice_mode == 'model'):
         piece = pieces.audio_piece(p, gpart, 'music' if filler else part.audio_source, ctx.ffmpeg,
-                                   [] if filler else quiet_of(p, part, gpart))
+                                   not filler and voice_only(part))
         guide = pieces.upload(p, ctx.jobs, piece, f'{inp.title or "Director"} part {index + 1:02d}.wav',
                               'pieces/uploads.json', 'audio')['id']
     common = {'prompt': prompt, 'width': options.width, 'height': options.height, 'frames': gpart.render,

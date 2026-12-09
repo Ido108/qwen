@@ -151,6 +151,13 @@ class ComposeTests(unittest.TestCase):
         said = [W(type='word', start=10.2), W(type='word', start=10.8), W(type='word', start=14.5)]
         self.assertEqual(composer.heard_voice(said, [(10.1, 13.6), (14.4, 15.0), (30, 31)], 10.0, 6.0),
                          ([(0.1, 3.6), (4.4, 5.0)], [(0.8, 3.6)]))
+        timeline = composer.voice_timeline([(0.1, 3.6), (4.4, 5.0)], [(0.8, 3.6)], 6.0)
+        self.assertIn('only at about 0.1 to 3.6, 4.4 to 5.0 seconds', timeline)
+        self.assertIn('at about 0.8 seconds one word is held long', timeline)
+        self.assertIn('from about 3.6 to 4.4 seconds nothing is heard', timeline)
+        self.assertIn('after about 5.0 seconds the mouth stays closed', timeline)
+        self.assertEqual(composer.voice_timeline([(0.0, 6.0)], [], 6.0), '')
+        self.assertEqual(composer.voice_timeline([], [], 6.0), '')
         self.assertNotRegex(composer.SILENT, r'(?i)(sing\w*|lips?|music|beat)')
         prompt = f'Shot 1: A street, mouth closed. {REALISTIC}'
         self.assertEqual(composer.with_mouth(prompt, REALISTIC, composer.QUIET),
