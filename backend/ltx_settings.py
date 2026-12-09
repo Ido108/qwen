@@ -52,7 +52,7 @@ class MultiReferenceRequest(ImageLabels):
     enhance: Literal[False] = False
     # MiniMax H3 Ref2VA only. None follows the model's documented profile.
     steps: int | None = Field(default=None, ge=1, le=60)
-    quality: Literal['standard', 'turbo'] | None = None
+    quality: str | None = Field(default=None, pattern=r'^[a-z0-9-]{1,40}$')
     loras: list[LoraChoice] = Field(default_factory=list)
     output_dir: str = str(VIDEOS_DIR)
 

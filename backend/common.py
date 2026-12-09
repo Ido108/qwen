@@ -59,7 +59,7 @@ def write_json(path: Path, data: dict) -> None:
 
 class LoraChoice(BaseModel):
     prompt_addition: str | None = Field(default=None, max_length=4000)
-    id: str = Field(min_length=1, max_length=80)
+    id: str = Field(min_length=1, max_length=200)
     strength: float = Field(default=1.0, ge=0, le=2)
 
 
