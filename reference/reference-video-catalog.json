@@ -462,6 +462,24 @@
             20,
             30
           ]
+        },
+        "turbo": {
+          "steps": 8,
+          "sampler": "euler",
+          "scheduler": "simple",
+          "guidance": 1.0,
+          "video_shift": 12,
+          "audio_shift": 3.0,
+          "source": "https://huggingface.co/lightx2v/Minimax-h3-Turbo/discussions/51",
+          "lora_id": "h3-ref-turbo-lora",
+          "field_sources": {
+            "steps": "model",
+            "cfg": "workflow",
+            "sampler": "workflow",
+            "scheduler": "workflow",
+            "video_shift": "workflow",
+            "audio_shift": "workflow"
+          }
         }
       },
       "recommended_steps": [
