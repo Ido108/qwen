@@ -6,6 +6,8 @@ from ..plan.parts import reference_mode, referenced, with_pictures
 from ..plan.stepkit import PlanData, PlanStep, load_script
 from ..plan.validators import TOKEN, policy_problems, validate_part
 from ..plan.writing import Writing
+from ..render import pieces, voice_level
+from ..render.files import path
 from ..schemas import Issue, PartReference, Refs, ScriptStyle, Validation
 from .story import READS
 from .write import edit_inputs
@@ -87,7 +89,16 @@ class ComposeStep(PlanStep):
                         timeline = composer.word_timeline(data.words.words if data.words else [], part.start,
                                                           part.render / 24)
                         mouth = f'{mouth} {timeline}'.strip()
-                    said = composer.sparse_singing(new.writer_prompt) if few else new.writer_prompt
+                    said = new.writer_prompt
+                    if new.lipsync and heard and data.words:
+                        table = [(t.from_, t.visible_to or t.to) for t in plan_ctx.timing.table]
+                        voice = path(p, pieces.VOICE)
+                        length = part.render / 24
+                        level = composer.heard_voice(data.words.words, voice_level.voiced(voice), part.start,
+                                                     length) if voice.is_file() else \
+                            composer.word_voice(data.words.words, part.start, length)
+                        said = composer.shot_mouths(said, table, *level)
+                    said = composer.sparse_singing(said) if few else said
                     names = [c.name for c in cast.characters if c.id in new.cast and c.on_screen]
                     alone = composer.only_named(names, new.writer_prompt)
                     spoken = new.model_copy(update={'writer_prompt': composer.with_mouth(

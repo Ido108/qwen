@@ -197,11 +197,16 @@ def word_pauses(words: list, start: float, length: float) -> list[tuple[float, f
     return _timeline(words, start, length)[1]
 
 
-def _timeline(words: list, start: float, length: float) -> tuple[str, list[tuple[float, float]]]:
+def word_voice(words: list, start: float, length: float) -> tuple[list, list]:
+    """(the stretches where words are sung, the stretches where one word is held long), seconds of the part."""
+    return _timeline(words, start, length)[2:]
+
+
+def _timeline(words: list, start: float, length: float) -> tuple[str, list[tuple[float, float]], list, list]:
     own = [w for w in words if w.type == 'word' and start <= w.start < start + length]
     if not own:
-        return '', []
-    marks, sung, quiet = [], [], []
+        return '', [], [], []
+    marks, sung, quiet, held = [], [], [], []
     for k, w in enumerate(own):
         a, b = w.start - start, max(w.end - start, w.start - start)
         nxt = own[k + 1].start - start if k + 1 < len(own) else length
@@ -218,6 +223,7 @@ def _timeline(words: list, start: float, length: float) -> tuple[str, list[tuple
                                         f'still open shape and keeps it, with no talking movement, until about '
                                         f'{hold:.1f} seconds, then closes'))
                 sung[-1][1] = hold
+                held.append((a, hold))
                 if nxt - hold >= PAUSE:
                     quiet.append((hold + 0.04, nxt - 0.04))
                 continue
@@ -232,9 +238,10 @@ def _timeline(words: list, start: float, length: float) -> tuple[str, list[tuple
     if length - tail >= 0.5:
         parts.append(f'after about {tail:.1f} seconds the mouth stays closed and still to the end, no talking')
     if not parts:
-        return '', quiet
+        return '', quiet, sung, held
     spans = ', '.join(f'{a:.1f} to {b:.1f}' for a, b in sung)
-    return f'Mouth timing: the words are sung only at about {spans} seconds; ' + '; '.join(parts) + '.', quiet
+    return (f'Mouth timing: the words are sung only at about {spans} seconds; ' + '; '.join(parts) + '.', quiet, sung,
+            held)
 
 
 def mouth_sentence(lines: int, lipsync: bool, few: list[float] = (), spans: list[tuple[float, float]] = ()) -> str:
@@ -266,6 +273,65 @@ def unsung(text: str, cast: Cast) -> str:
     one, many = PLAIN.get(genders.pop() if len(genders) == 1 else '', ('person', 'people'))
     text = re.sub(r'\b(?:singer|vocalist|crooner)(s?)\b', lambda m: many if m[1] else one, text, flags=re.I)
     return SINGING_GENRE.sub('', text)
+
+
+# The model follows what a shot says about its own mouth far more than a timeline in seconds at the end of the prompt:
+# a shot that says "sings with clear lip movements" talks from its first frame to its last, through every pause.
+SHOT_START = re.compile(r'(?=\bCut to shot \d+:)')
+SING_HELD = ('sings one long held note: the mouth opens once into one still open shape and keeps it, with no talking '
+             'movement')
+SING_PARTLY = ('sings only the few words heard in this shot: the mouth moves on them and stays closed and still the '
+               'rest of the shot')
+SING_AND_HOLD = ('sings the words clearly and holds the long notes: on a long note the mouth stays in one open shape, '
+                 'with no talking movement')
+SILENT = 'stays silent, mouth closed and still'
+HEARD = 0.25         # less sung time than this in a shot: nobody sings in it
+MOSTLY = 0.6         # words over at least this share of a shot: it sings throughout
+
+
+def _overlap(spans: list, a: float, b: float) -> float:
+    return sum(max(0.0, min(b, y) - max(a, x)) for x, y in spans)
+
+
+HOLD = 1.2           # the voice goes on this long after a word starts with no new word: one held note
+
+
+def heard_voice(words: list, voiced: list, start: float, length: float) -> tuple[list, list]:
+    """(sung, held) of a part from where the voice is really heard (`voiced`, seconds of the song): sung is the heard
+    stretches inside the part, held the stretches where one word goes on with no new word starting."""
+    sung = [(round(max(a, start) - start, 3), round(min(b, start + length) - start, 3)) for a, b in voiced
+            if b > start and a < start + length]
+    starts = sorted(round(w.start - start, 3) for w in words if w.type == 'word' and start <= w.start < start + length)
+    held = []
+    for a, b in sung:
+        inside = [t for t in starts if a - 0.3 <= t < b]
+        for t, nxt in zip(inside, inside[1:] + [b]):
+            if nxt - t >= HOLD:
+                held.append((t, nxt))
+    return sung, held
+
+
+def shot_mouths(prompt: str, shots: list[tuple[float, float]], sung: list, held: list) -> str:
+    """Each shot that says someone sings says it by what is heard in that shot's own seconds: words throughout, one
+    held note, words with held notes, a few words, or nothing. A prompt whose shots do not match the table stays as it is."""
+    pieces = SHOT_START.split(prompt)
+    if len(pieces) != len(shots):
+        return prompt
+    out = []
+    for piece, (a, b) in zip(pieces, shots):
+        words, long = _overlap(sung, a, b), _overlap(held, a, b)
+        if words < HEARD:
+            state = SILENT
+        elif long >= 0.6 and long >= 0.8 * words:
+            state = SING_HELD
+        elif long >= 0.6:
+            state = SING_AND_HOLD
+        elif words < MOSTLY * (b - a):
+            state = SING_PARTLY
+        else:
+            state = SING
+        out.append(piece.replace(SING, state))
+    return ''.join(out)
 
 
 def sparse_singing(prompt: str) -> str:

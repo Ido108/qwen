@@ -137,6 +137,21 @@ class ComposeTests(unittest.TestCase):
             self.assertNotRegex(sentence, r'(?i)(sing\w*|lips?|music|beat)')
         self.assertEqual(composer.sparse_singing('Kai sings with clear lip movements, medium close-up'),
                          'Kai sings only the few short words, medium close-up')
+        # each shot says what is heard in its own seconds: words, one held note, a few words, nothing
+        sing = 'Kai sings with clear lip movements, close-up.'
+        four = f'Shot 1: {sing} Cut to shot 2: {sing} Cut to shot 3: {sing} Cut to shot 4: {sing}'
+        told = composer.shot_mouths(four, [(0, 3), (3, 6), (6, 9), (9, 12)], [(0.2, 2.8), (3.1, 6.0), (6.2, 7.0)],
+                                    [(3.4, 6.0)])
+        self.assertEqual(told, f'Shot 1: {sing} Cut to shot 2: Kai {composer.SING_HELD}, close-up. Cut to shot 3: Kai '
+                               f'{composer.SING_PARTLY}, close-up. Cut to shot 4: Kai {composer.SILENT}, close-up.')
+        self.assertEqual(composer.shot_mouths(four, [(0, 6), (6, 12)], [(0.2, 2.8)], []), four)   # another shot count
+        self.assertIn(composer.SING_AND_HOLD, composer.shot_mouths(f'Shot 1: {sing}', [(0, 6)], [(0.2, 5.8)], [(4, 5.8)]))
+        # where the voice is heard decides, not the word ends: a word that goes on with no new word is a held note
+        from types import SimpleNamespace as W
+        said = [W(type='word', start=10.2), W(type='word', start=10.8), W(type='word', start=14.5)]
+        self.assertEqual(composer.heard_voice(said, [(10.1, 13.6), (14.4, 15.0), (30, 31)], 10.0, 6.0),
+                         ([(0.1, 3.6), (4.4, 5.0)], [(0.8, 3.6)]))
+        self.assertNotRegex(composer.SILENT, r'(?i)(sing\w*|lips?|music|beat)')
         prompt = f'Shot 1: A street, mouth closed. {REALISTIC}'
         self.assertEqual(composer.with_mouth(prompt, REALISTIC, composer.QUIET),
                          f'Shot 1: A street, mouth closed. {composer.QUIET} {REALISTIC}')
