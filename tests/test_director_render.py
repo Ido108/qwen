@@ -143,6 +143,16 @@ class PayloadTests(RenderCase):
         self.assertEqual(pieces.audio_piece(p, part, 'mix'), guide)
         self.assertEqual(np.abs(wavfile.read(pieces.audio_piece(p, part, 'silence', voice_only=True))[1]).max(), 0)
 
+    def test_the_voice_track_is_made_once_and_only_with_the_tool(self):
+        from backend.director.render import voice_track
+        p, _ = self.guided('music_clip')
+        with patch.object(voice_track, 'tool', return_value=None):
+            self.assertIsNone(voice_track.ensure(p))                  # no tool on this computer: the mix stays the guide
+        from tests.director_fakes import write_wav
+        write_wav(p.root / 'audio' / 'vocals.wav', 1.0)
+        with patch.object(voice_track, 'tool', side_effect=AssertionError('the project has its voice file')):
+            self.assertEqual(voice_track.ensure(p), p.root / 'audio' / 'vocals.wav')
+
     def test_no_guide_when_the_video_model_makes_the_sound(self):
         p = self.project(PARTS[:1], options={'voice_mode': 'model'}, audio=False)
         submit.submit_take(p, self.ctx(), 0, 'first')

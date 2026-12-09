@@ -6,7 +6,7 @@ from ..plan.parts import reference_mode, referenced, with_pictures
 from ..plan.stepkit import PlanData, PlanStep, load_script
 from ..plan.validators import TOKEN, policy_problems, validate_part
 from ..plan.writing import Writing
-from ..render import pieces, voice_level
+from ..render import pieces, voice_level, voice_track
 from ..render.files import path
 from ..schemas import Issue, PartReference, Refs, ScriptStyle, Validation
 from .story import READS
@@ -52,6 +52,8 @@ class ComposeStep(PlanStep):
         w = Writing(p, data)
         script = load_script(p, 'plan/fixed.json')
         rewrites = store.load(p, 'plan/rewrites.json') or {}
+        if any(part.lipsync for part in script.parts):
+            voice_track.ensure(p, ctx.log)       # lip sync parts are written and rendered against the voice alone
         options = data.input.options
         cast = data.cast
         refs = store.load(p, 'analysis/refs.json', Refs) or Refs()
