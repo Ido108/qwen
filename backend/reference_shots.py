@@ -174,7 +174,11 @@ def for_one_person(request, prompt, images, person_id, whole=None):
     if 'frame-of-part-1' in pictures:
         return request, prompt, images
     try:
-        base = build_reference_prompt(whole or request)
+        whole = whole or request
+        # A part of a long video starts later than the selection its prompt was built for (prompt_start_seconds):
+        # compared with the prompt of the part's own start, no part after the first matched and those parts ran
+        # with both identities (2026-12-10).
+        base = build_reference_prompt({**whole, 'source_start_seconds': whole.get('prompt_start_seconds', whole.get('source_start_seconds'))})
     except ValueError:
         return request, prompt, images
     if not prompt.startswith(base):

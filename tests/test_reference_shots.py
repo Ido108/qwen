@@ -190,3 +190,15 @@ class OnePersonShotTests(unittest.TestCase):
             swap_by_shot(request, build_reference_prompt(request), {'source_video': source, 'ref_image_1': 'A', 'ref_image_2': 'B',
                                                                     'chosen_faces': ['f1', 'f2']}, lambda **v: None, generate)
         self.assertEqual(calls, [(['b.png'], 'Faceswap', ['ref_image_1']), (['a.png'], 'Faceswap', ['ref_image_1'])])
+
+
+class LaterPartOnePersonTests(OnePersonShotTests):
+    def test_a_later_part_matches_the_prompt_of_the_selection(self):
+        from backend.reference_prompt import build_reference_prompt
+        from backend.reference_shots import for_one_person
+        request = {**self.request(), 'source_start_seconds': 100.0}
+        request['source_people'] = [{**person, 'time': person['time'] + 100} for person in request['source_people']]
+        prompt = build_reference_prompt(request)
+        part = {**request, 'source_start_seconds': 105.2, 'prompt_start_seconds': 100.0}
+        one, text, _ = for_one_person(part, prompt, {'ref_image_1': 'A', 'ref_image_2': 'B'}, 'person-2')
+        self.assertEqual((one['reference_images'], text), (['a.png'], 'Faceswap\n\nnight street'))

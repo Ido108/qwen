@@ -890,7 +890,9 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         # used_frames: where the part's own frames end. The read goes on to a 17k+5 length, up to 16 frames past the
         # part's end; a shot that starts there is not made (reference_shots.swap_by_shot).
         part = {**request, 'frames': length, 'source_start_seconds': part_start, 'source_end_seconds': part_end,
-                'used_frames': lead + plan[index][1] - plan[index][0]}
+                'used_frames': lead + plan[index][1] - plan[index][0],
+                # The prompt of every part names the people by their times from the start of the selection.
+                'prompt_start_seconds': clip_start}
         if index and 'frame' in current and same_scene.get(index, True):
             # The frame of part 1 is the second picture of the later parts.
             part['reference_images'] = [*request['reference_images'], 'frame-of-part-1']
