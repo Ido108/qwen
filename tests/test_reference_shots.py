@@ -213,3 +213,14 @@ class ShotSearchTests(unittest.TestCase):
         from backend.reference_shots import people_counted
         self.assertEqual([people_counted(found) for found in ([1, 30], [0, 0], [1, 0], [1, 1], [6, 30], [4, 30], [2, 3])],
                          [{1}, set(), {0}, {0, 1}, {0, 1}, {1}, {0, 1}])
+
+
+class CutAfterMotionTests(unittest.TestCase):
+    def test_a_change_twice_the_motion_before_it_into_a_still_picture_is_a_cut(self):
+        import torch
+        from backend.reference_shots import shot_bounds
+        frames, value = [torch.full((36, 64, 3), 0.15)], 0.15
+        for index, step in enumerate([0.025] * 12 + [0.062] + [0.01] * 12):
+            value += step if index % 2 else -step
+            frames.append(torch.full((36, 64, 3), value))
+        self.assertEqual(shot_bounds(torch.stack(frames)), [(0, 13), (13, 26)])
