@@ -136,6 +136,11 @@ class SongTests(unittest.TestCase):
         self.assertEqual([(l['voice'], l['method']) for l in speakers['song_lines']], [('lead', 'words')] * 4)
         self.assertEqual(read(project, 'analysis/song_listen.json'), {'lead_singers': None, 'lines': []})
         self.assertTrue(events)
+        unpaid = LlmError('PROVIDER_ERROR', 'Your prepayment credits are depleted.', 'gemini')
+        unpaid.status = 402             # the account of the audio model has no credit
+        project = self.song_project('unpaid')
+        DIARIZE.run(project, make_ctx(project, llm=FakeLlm(answers={'song_lines': unpaid})))
+        self.assertEqual(read(project, 'analysis/song_listen.json'), {'lead_singers': None, 'lines': []})
         with self.assertRaises(LlmError):           # any other model error stops the step
             DIARIZE.run(project, make_ctx(project, llm=FakeLlm(answers={'song_lines': LlmError('PROVIDER_ERROR')})))
 

@@ -14,6 +14,11 @@ LISTEN_PIECE = 180.0
 TEXT_ONLY_CONFIDENCE = 0.5
 NO_AUDIO_MODEL = ('UNSUPPORTED_ATTACHMENT', 'NOT_CONNECTED')
 
+
+def no_audio_model(failure: LlmError) -> bool:
+    """No model can take the audio: none is connected, or the account of the audio model has no credit (HTTP 402)."""
+    return failure.code in NO_AUDIO_MODEL or getattr(failure, 'status', None) == 402
+
 TRAITS_SYSTEM = """You listen to short clips of the speakers or singers of one recording and describe each voice.
 For every speaker id give: gender (male, female or unknown), age_range (for example "30-40"), role (host, guest,
 narrator, lead_singer, backing or character), tone (a few words), emotion_by_turn (turn id to one word, only for the
@@ -91,7 +96,7 @@ def traits(llm, clips: list[dict], speakers: dict, brief: str, song: bool) -> tu
             answer, result = llm.call_json('analyze_audio', 'voice_traits', TRAITS_SYSTEM, user, schema, attachments)
             return answer, result, False
         except LlmError as exc:
-            if exc.code not in NO_AUDIO_MODEL:
+            if not no_audio_model(exc):
                 raise
     answer, result = llm.call_json('plan', 'voice_traits', TEXT_SYSTEM, base, schema)
     for item in answer.get('speakers', []):
@@ -118,7 +123,7 @@ def listen_song_lines(llm, song: Path, line_list: list[dict], work_dir: Path, ff
         answer, _ = llm.call_json('analyze_audio', 'song_lines', LISTEN_SYSTEM, user, llm_schema('song_lines'),
                                   tuple(pieces))
     except LlmError as exc:
-        if exc.code in NO_AUDIO_MODEL:
+        if no_audio_model(exc):
             return None
         raise
     return answer
