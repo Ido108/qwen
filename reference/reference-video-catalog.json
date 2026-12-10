@@ -509,6 +509,38 @@
     "dependencies": []
   },
   {
+    "id": "h3-ref-turbo-4",
+    "title": "MiniMax H3 Ref2VA · 4-step LoRA v1.0",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "lightx2v/Minimax-h3-Turbo",
+    "revision": "ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e",
+    "directory": "video/lightx2v-Minimax-h3-Turbo",
+    "files": [
+      {
+        "path": "minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+        "bytes": 1956193000,
+        "sha256": "b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d"
+      }
+    ],
+    "bytes": 1956193000,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "turbo-4",
+      "label": "Turbo",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/lightx2v/Minimax-h3-Turbo"
+    },
+    "added_on": "2026-12-10"
+  },
+  {
     "id": "h3-ref-faceswap",
     "title": "MiniMax H3 · FaceSwap LoRA",
     "kind": "reference-support",
@@ -3176,6 +3208,39 @@
     "added_on": "2026-12-08"
   },
   {
+    "id": "h3-ref-fusion-8-full",
+    "title": "MiniMax H3 Ref2VA · Turbo Fusion 8 steps · full-size models",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "lightx2v/Minimax-H3-Turbo-Fusion",
+    "revision": "660ce29d8082a504bc14bf6b7299e60441c05633",
+    "directory": "video/lightx2v-Minimax-H3-Turbo-Fusion",
+    "files": [
+      {
+        "path": "minimax_h3_ref2v_turbo_fusion_8step_v1.0_comfyui.safetensors",
+        "bytes": 5209509820,
+        "sha256": "7ae8101c7c6d6576b4bc410e38e0a4bc4f21aa9108570d0f7394655a3700ce22"
+      }
+    ],
+    "bytes": 5209509820,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "fusion-8",
+      "label": "Turbo Fusion",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 8,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "size": "full",
+      "source": "https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion"
+    },
+    "added_on": "2026-12-10"
+  },
+  {
     "id": "h3-ref-fusion-8",
     "title": "MiniMax H3 Ref2VA · Turbo Fusion 8 steps",
     "kind": "reference-support",
@@ -3194,7 +3259,7 @@
     "dependencies": [],
     "speed_mode": {
       "quality": "fusion-8",
-      "label": "Turbo Fusion 8",
+      "label": "Turbo Fusion",
       "families": [
         "minimax-h3-ref2va"
       ],
@@ -3203,9 +3268,76 @@
       "scheduler": "simple",
       "video_shift": 12,
       "audio_shift": 3.0,
+      "size": "pruned",
       "source": "https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion"
     },
     "added_on": "2026-12-08"
+  },
+  {
+    "id": "h3-ref-fusion-4-full",
+    "title": "MiniMax H3 Ref2VA · Turbo Fusion 4 steps · full-size models",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "lightx2v/Minimax-H3-Turbo-Fusion",
+    "revision": "660ce29d8082a504bc14bf6b7299e60441c05633",
+    "directory": "video/lightx2v-Minimax-H3-Turbo-Fusion",
+    "files": [
+      {
+        "path": "minimax_h3_ref2v_turbo_fusion_4step_v1.0_comfyui.safetensors",
+        "bytes": 5209509820,
+        "sha256": "6ca1cd6e9bb227051f97e7dfd69184fe3b287f2e18abba3319b8174dfa916907"
+      }
+    ],
+    "bytes": 5209509820,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "fusion-4",
+      "label": "Turbo Fusion",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "size": "full",
+      "source": "https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion"
+    },
+    "added_on": "2026-12-10"
+  },
+  {
+    "id": "h3-ref-fusion-4",
+    "title": "MiniMax H3 Ref2VA · Turbo Fusion 4 steps",
+    "kind": "reference-support",
+    "format": "LoRA",
+    "repo": "lightx2v/Minimax-H3-Turbo-Fusion",
+    "revision": "660ce29d8082a504bc14bf6b7299e60441c05633",
+    "directory": "video/lightx2v-Minimax-H3-Turbo-Fusion",
+    "files": [
+      {
+        "path": "pruned/minimax_h3_ref2v_turbo_fusion_4step_v1.0_pruned_comfyui.safetensors",
+        "bytes": 5220193444,
+        "sha256": "86449d1d3604d6e0562bdf059b9225ca0bb07b69ca1f595e86f72647e51860cc"
+      }
+    ],
+    "bytes": 5220193444,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "fusion-4",
+      "label": "Turbo Fusion",
+      "families": [
+        "minimax-h3-ref2va"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "size": "pruned",
+      "source": "https://huggingface.co/lightx2v/Minimax-H3-Turbo-Fusion"
+    },
+    "added_on": "2026-12-10"
   },
   {
     "id": "h3-ref-pika-turbo-hd",
@@ -3371,6 +3503,38 @@
       "source": "https://huggingface.co/alibaba-pai/MiniMax-H3-Acc-LoRAs"
     },
     "added_on": "2026-12-08"
+  },
+  {
+    "id": "h3-turbo-4",
+    "title": "MiniMax H3 Turbo v1.3 · 4 steps",
+    "kind": "video-support",
+    "format": "LoRA",
+    "repo": "lightx2v/Minimax-h3-Turbo",
+    "revision": "ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e",
+    "directory": "video/lightx2v-Minimax-h3-Turbo",
+    "files": [
+      {
+        "path": "minimax_h3_fl2v_turbo_4step_v1.3_768p_comfyui_bf16.safetensors",
+        "bytes": 1956193000,
+        "sha256": "70103fd0d80a947ed4e7fe6f88915863d54ef22c5cab03bd5d2fd649385ffe1e"
+      }
+    ],
+    "bytes": 1956193000,
+    "dependencies": [],
+    "speed_mode": {
+      "quality": "turbo-4",
+      "label": "Turbo",
+      "families": [
+        "minimax-h3"
+      ],
+      "steps": 4,
+      "sampler": "euler",
+      "scheduler": "simple",
+      "video_shift": 12,
+      "audio_shift": 3.0,
+      "source": "https://huggingface.co/lightx2v/Minimax-h3-Turbo"
+    },
+    "added_on": "2026-12-10"
   },
   {
     "id": "h3-pika-flex",

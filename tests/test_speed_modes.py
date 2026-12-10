@@ -39,3 +39,27 @@ class SpeedModeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TurboStepModesTests(unittest.TestCase):
+    def test_the_four_step_lora_is_a_mode_of_every_model_that_takes_a_speed_lora(self):
+        from backend.models import catalog
+        for item in catalog():
+            profiles = (item.get('generation_defaults') or {}).get('profiles') or {}
+            if item.get('family') == 'minimax-h3-ref2va' and 'turbo' in profiles and profiles['turbo'].get('lora_id'):
+                self.assertEqual((profiles['turbo-4']['lora_id'], profiles['turbo-4']['steps']), ('h3-ref-turbo-4', 4), item['id'])
+            if item.get('family') == 'minimax-h3' and 'pika-turbo' in profiles:
+                self.assertEqual((profiles['turbo-4']['lora_id'], profiles['turbo-4']['steps']), ('h3-turbo-4', 4), item['id'])
+        for model in ('h3-ref-turbo-int8', 'h3-ref-eros-q8', 'h3-tiny-17b-int8'):
+            self.assertNotIn('turbo-4', entry(model)['generation_defaults'].get('profiles') or {})
+
+    def test_a_fusion_mode_takes_the_file_made_for_the_size_of_the_model(self):
+        from backend.models import accelerated, catalog, size_class
+        loras = [item for item in catalog() if item.get('speed_mode')]
+        base = entry('h3-ref-base-int8')
+        full = {**base, 'id': 'full', 'files': [{**base['files'][0], 'bytes': 34 * 1024 ** 3}]}
+        self.assertEqual((size_class(base), size_class(full)), ('pruned', 'full'))
+        small, large = (item['generation_defaults']['profiles'] for item in accelerated([base, full, *loras])[:2])
+        self.assertEqual((small['fusion-8']['lora_id'], small['fusion-4']['lora_id']), ('h3-ref-fusion-8', 'h3-ref-fusion-4'))
+        self.assertEqual((large['fusion-8']['lora_id'], large['fusion-4']['lora_id']), ('h3-ref-fusion-8-full', 'h3-ref-fusion-4-full'))
+        self.assertEqual(large['turbo-4']['lora_id'], 'h3-ref-turbo-4')

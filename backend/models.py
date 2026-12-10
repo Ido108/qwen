@@ -47,6 +47,13 @@ def takes_accelerator(item):
         return False
     return item['family']=='minimax-h3' or 'turbo' in (defaults.get('profiles') or {})
 
+def size_class(item):
+    """'full' for a checkpoint with every layer of MiniMax H3 (34 GB as INT8 or FP8), 'pruned' for the smaller
+    release (21 GB). A speed LoRA made for one size does not load on the other, so its mode names the size."""
+    size=(item.get('files') or [{}])[0].get('bytes') or item.get('bytes') or 0
+    scale={'BF16':2,'FP16':2,'FP32':4}.get(str(item.get('format','')).upper(),1)
+    return 'full' if size>=28*1024**3*scale else 'pruned'
+
 def accelerated(items):
     """Every speed LoRA (an entry with `speed_mode`) becomes a generation mode of each checkpoint of its
     families: its own steps, sampler, scheduler, shifts or sigmas, with the LoRA at strength 1."""
@@ -59,7 +66,7 @@ def accelerated(items):
             extra={}
             for lora in accelerators:
                 spec=lora['speed_mode']
-                if item['family'] in spec['families'] and item['id'] in spec.get('only',[item['id']]):
+                if item['family'] in spec['families'] and item['id'] in spec.get('only',[item['id']]) and spec.get('size',size_class(item))==size_class(item):
                     extra[spec['quality']]={**{k:spec[k] for k in PROFILE_FIELDS if k in spec},'guidance':1.0,
                         'lora_id':lora['id'],'field_sources':{'steps':'model','sampler':'model','scheduler':'model'}}
             if extra:
