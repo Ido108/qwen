@@ -146,3 +146,47 @@ class DarkSceneCutTests(unittest.TestCase):
         frames = torch.full((60, 72, 128, 3), 0.10) + torch.rand(60, 72, 128, 3) * 0.01
         frames[30:] += 0.015
         self.assertEqual(shot_bounds(frames), [(0, 60)])
+
+
+class OnePersonShotTests(unittest.TestCase):
+    def request(self):
+        return {'workflow': 'faceswap', 'prompt': 'night street', 'reference_images': ['a.png', 'b.png'],
+                'reference_people': [{'id': 'ref-a', 'images': ['a.png']}, {'id': 'ref-b', 'images': ['b.png']}],
+                'source_people': [{'id': 'person-1', 'time': 0.2, 'box': [0.4, 0.2, 0.1, 0.1]},
+                                  {'id': 'person-2', 'time': 2.2, 'box': [0.4, 0.3, 0.2, 0.3]},
+                                  {'id': 'person-3', 'time': 7.0, 'box': [0.0, 0.5, 0.1, 0.1]}],
+                'person_assignments': {'person-1': 'ref-b', 'person-2': 'ref-a', 'person-3': None},
+                'steps': 8, 'frames': 80, 'width': 64, 'height': 36}
+
+    def test_a_shot_of_one_chosen_person_gets_that_person_only(self):
+        from backend.reference_prompt import build_reference_prompt
+        from backend.reference_shots import chosen_ids, for_one_person
+        request = self.request()
+        self.assertEqual(chosen_ids(request), ['person-1', 'person-2'])
+        prompt = build_reference_prompt(request) + ' TAIL'
+        one, text, images = for_one_person(request, prompt, {'ref_image_1': 'A', 'ref_image_2': 'B', 'source_video': 'V'}, 'person-1')
+        self.assertEqual((one['reference_images'], one['person_assignments']), (['b.png'], {'person-1': 'ref-b'}))
+        self.assertEqual(images, {'ref_image_1': 'B', 'source_video': 'V'})
+        self.assertEqual(text, 'Faceswap\n\nnight street TAIL')
+        self.assertNotIn('Picture 2', text)
+
+    def test_another_prompt_is_left_as_it_is(self):
+        from backend.reference_shots import for_one_person
+        request, images = self.request(), {'ref_image_1': 'A', 'ref_image_2': 'B'}
+        self.assertEqual(for_one_person(request, 'enhanced text', images, 'person-1'), (request, 'enhanced text', images))
+
+    def test_each_shot_runs_with_the_person_it_shows(self):
+        from backend.reference_prompt import build_reference_prompt
+        request = self.request()
+        source = clip((40, 0.1), (40, 0.8))
+        calls = []
+        def generate(shot_request, prompt, images, progress, preview_directory=None):
+            calls.append((shot_request['reference_images'], prompt.splitlines()[0], sorted(n for n in images if n.startswith('ref_image_'))))
+            return torch.zeros(shot_request['frames'], 36, 64, 3), None
+        seen = iter([{0}, {1}])
+        with mock.patch.object(reference_shots, 'has_face', lambda frames: True), \
+                mock.patch.object(reference_shots, 'has_person', lambda frames, faces: True), \
+                mock.patch.object(reference_shots, 'people_seen', lambda frames, faces: next(seen)):
+            swap_by_shot(request, build_reference_prompt(request), {'source_video': source, 'ref_image_1': 'A', 'ref_image_2': 'B',
+                                                                    'chosen_faces': ['f1', 'f2']}, lambda **v: None, generate)
+        self.assertEqual(calls, [(['b.png'], 'Faceswap', ['ref_image_1']), (['a.png'], 'Faceswap', ['ref_image_1'])])

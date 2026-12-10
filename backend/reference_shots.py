@@ -133,6 +133,69 @@ def has_person(frames, faces, count=8) -> bool:
     return False
 
 
+def people_seen(frames, faces, count=8) -> set[int]:
+    """Indexes of the chosen faces (chosen_faces) that are in one of count evenly spaced frames of the shot."""
+    import cv2
+    import numpy as np
+    from .reference_people import ensure_recognizer, face_detector
+    recognizer, detector = cv2.FaceRecognizerSF.create(str(ensure_recognizer()), ''), face_detector()
+    total, seen = frames.shape[0], set()
+    for index in sorted({round(i * (total - 1) / max(1, count - 1)) for i in range(count)}):
+        bgr = np.ascontiguousarray((frames[index].numpy() * 255).astype(np.uint8)[..., ::-1])
+        detector.setInputSize((bgr.shape[1], bgr.shape[0]))
+        _, detected = detector.detect(bgr)
+        for face in detected if detected is not None else []:
+            if face[2] < 16 or face[3] < 16:
+                continue
+            embedding = recognizer.feature(recognizer.alignCrop(bgr, face)).flatten().astype(np.float32)
+            norm = np.linalg.norm(embedding)
+            if norm:
+                seen.update(i for i, chosen in enumerate(faces) if float(np.dot(embedding / norm, chosen)) > SAME_PERSON)
+    return seen
+
+
+def chosen_ids(request) -> list[str]:
+    """The ids of the source people chosen for replacement, in the order of chosen_faces (by time)."""
+    chosen = {name for name, reference in (request.get('person_assignments') or {}).items() if reference}
+    people = [person for person in request.get('source_people') or [] if person.get('id') in chosen and person.get('box')]
+    return [person['id'] for person in sorted(people, key=lambda item: item['time'])]
+
+
+def for_one_person(request, prompt, images, person_id, whole=None):
+    """The request, prompt and pictures of a shot that shows one of several chosen people: that person and that
+    person's pictures only, which is the plain 'Faceswap' request of one identity. With both identities and the
+    assignment text in every shot, a shot of one person changed between the two faces (2026-12-10: the person
+    chosen for the first shot came out as the other reference after 1 s, and the close-up of the second person
+    showed both references in turn). (request, prompt, images) unchanged when the prompt is not the one this
+    request builds (an enhanced prompt) or a part follows a frame of part 1. whole: the request the prompt was
+    built from, when the shot's own request starts at another time."""
+    from .reference_prompt import build_reference_prompt
+    pictures = request.get('reference_images') or []
+    if 'frame-of-part-1' in pictures:
+        return request, prompt, images
+    try:
+        base = build_reference_prompt(whole or request)
+    except ValueError:
+        return request, prompt, images
+    if not prompt.startswith(base):
+        return request, prompt, images
+    reference = request['person_assignments'][person_id]
+    group = next((person for person in request.get('reference_people') or [] if person['id'] == reference), None)
+    kept = list(group['images']) if group else [reference]
+    if any(name not in pictures or f'ref_image_{pictures.index(name) + 1}' not in images for name in kept):
+        return request, prompt, images
+    one = {**request, 'reference_images': kept, 'reference_people': [group] if group else [],
+           'person_assignments': {person_id: reference}}
+    try:
+        text = build_reference_prompt(one)
+    except ValueError:
+        return request, prompt, images
+    shown = {name: value for name, value in images.items() if not name.startswith('ref_image_')}
+    for index, name in enumerate(kept):
+        shown[f'ref_image_{index + 1}'] = images[f'ref_image_{pictures.index(name) + 1}']
+    return one, text + prompt[len(base):], shown
+
+
 def frames_with_person(source_path, clip_start: float, total_frames: int, faces, every=6) -> list[int]:
     """Frame indexes (from the clip start, at FPS) where a chosen face (chosen_faces) is seen, looking at every
     sixth frame of the clip."""
@@ -238,11 +301,23 @@ def swap_by_shot(request, prompt, images, progress, generate, preview_directory=
     # A part of a long video is read to a 17k+5 length, up to 16 frames past its own end (used_frames). A shot that
     # starts there is not in the video: it keeps its source frames and gets no pass (it took a 22-frame pass).
     used = int(request.get('used_frames') or 0)
+    # Which chosen people each shot shows (people_seen); a shot with one of several gets that person only.
     plan = [(start, end, (not used or start < used) and end - start >= 5 and has_face(source[start:end])
              and (not chosen or has_person(source[start:end], chosen)))
             for start, end in shots]
     swapped = [shot for shot in plan if shot[2]]
+    ids = chosen_ids(request) if len(chosen) > 1 else []
+    whole = request
+    seen = {(start, end): people_seen(source[start:end], chosen) if ids and (swap or len(shots) == 1) else set()
+            for start, end, swap in plan}
+    def narrowed(start, end, shot_request, shot_images):
+        here = seen[(start, end)]
+        if len(ids) == len(chosen) and len(here) == 1:
+            return for_one_person(shot_request, prompt, shot_images, ids[next(iter(here))], whole)
+        return shot_request, prompt, shot_images
     if (len(shots) == 1 or not swapped) and not (chosen and len(swapped) < len(shots)):
+        if len(shots) == 1:
+            request, prompt, images = narrowed(*shots[0], request, images)
         return generate(request, prompt, images, progress, preview_directory=preview_directory)
     steps = request['steps']
     progress(shots=[{'start': start, 'end': end, 'swap': swap} for start, end, swap in plan])
@@ -280,7 +355,8 @@ def swap_by_shot(request, prompt, images, progress, generate, preview_directory=
         shot_request = {**request, 'frames': length, 'source_start_seconds': clip_start + start / FPS,
                         'source_end_seconds': clip_start + end / FPS}
         progress(shot=swapped.index((start, end, swap)) + 1, total_shots=len(swapped))
-        pixels, audio = generate(shot_request, prompt, shot_images, relay, preview_directory=preview_directory)
+        shot_request, shot_prompt, shot_images = narrowed(start, end, shot_request, shot_images)
+        pixels, audio = generate(shot_request, shot_prompt, shot_images, relay, preview_directory=preview_directory)
         parts.append(resample_frames(pixels[:length], end - start))
         sounds.append(resample_audio(audio, (end - start) / FPS) if audio is not None else None)
     frames = torch.cat(parts)
