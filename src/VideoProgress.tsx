@@ -56,9 +56,17 @@ function stagePlan(job:SavedJob):Step[]{
 
 /** The steps of the pass that runs now. A part with several face shots makes each shot in its own pass, and Replace
  *  subjects first runs two passes; the worker counts the steps of all of them as one (2 shots of 8 steps: 16). */
+/** The shots of the part that is made now, or 0. The shot numbers a job holds can be those of a part prepared
+ *  earlier: a part made shot by shot counts the steps of all its shots (2 shots of 20 steps: 40), so shot numbers
+ *  with another step count belong to another part. */
+export function shotCount(job:SavedJob){
+  const shots=job.total_shots>1&&job.shot?job.total_shots:0,own=Number(job.request?.steps)||0,steps=job.total_steps||0;
+  return shots&&own&&steps&&steps!==own*shots?0:shots;
+}
+
 export function passSteps(job:SavedJob){
   const step=job.step||0,steps=job.total_steps||0;
-  const shots=job.total_shots>1&&job.shot?job.total_shots:0;
+  const shots=shotCount(job);
   const pass=typeof job.phase==='string'&&job.phase?(job.phase==='Changing camera view'?2:1):0;
   const passes=shots||(pass?2:1),index=shots?job.shot-1:pass?pass-1:0;
   if(passes<2||!steps||steps%passes)return {step,steps,label:''};
@@ -140,7 +148,7 @@ export function VideoProgress({job,clock}:{job:SavedJob;clock:number}){
   const left=perStep&&counter&&counter.done<counter.total?perStep*(counter.total-counter.done):0;
   const offloaded=Number(job.model_offloaded_weight_gb)||0;
   const onGpu=Number(job.model_gpu_weight_gb)||0;
-  const chunk=upscale&&job.total_chunks>1&&job.chunk?`Clip ${job.chunk} of ${job.total_chunks}`:job.total_parts>1&&job.part?`Part ${job.part} of ${job.total_parts}${job.total_shots>1&&job.shot?` · Shot ${job.shot} of ${job.total_shots}`:''}`:job.total_shots>1&&job.shot?`Shot ${job.shot} of ${job.total_shots}`:'';
+  const chunk=upscale&&job.total_chunks>1&&job.chunk?`Clip ${job.chunk} of ${job.total_chunks}`:job.total_parts>1&&job.part?`Part ${job.part} of ${job.total_parts}${shotCount(job)?` · Shot ${job.shot} of ${job.total_shots}`:''}`:shotCount(job)?`Shot ${job.shot} of ${job.total_shots}`:'';
   if(view){
     // A long video runs in parts; every part goes through all the stages, so the part leads and the stage is secondary.
     // Preparing parts is the first step of the part that is made next (partView).
