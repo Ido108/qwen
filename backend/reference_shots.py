@@ -19,6 +19,9 @@ def shot_bounds(frames) -> list[tuple[int, int]]:
     the next two changes) is a cut too: on 2026-12-02 a cut of 0.186 after motion of 0.068 was missed, the part
     was swapped as one shot, the model slowed the action around the cut and the part ended 13 frames behind the
     source, a jump at the seam to the next part.
+    The smallest change that counts follows the brightness of the two frames (0.1 from a brightness of 0.45 up):
+    in a night scene (brightness 0.12 to 0.24) 17 of 31 cuts changed 0.06 to 0.098 and were missed with a fixed
+    0.1, so a 15 s part with two shots and two chosen people ran as one pass (2026-12-10).
     """
     import torch
     count = frames.shape[0]
@@ -27,10 +30,12 @@ def shot_bounds(frames) -> list[tuple[int, int]]:
     small = torch.nn.functional.interpolate(frames.permute(0, 3, 1, 2), size=(64, 36), mode='area')
     change = (small[1:] - small[:-1]).abs().mean(dim=(1, 2, 3)).tolist()
     typical = sorted(change)[len(change) // 2]
+    level = small.mean(dim=(1, 2, 3)).tolist()
     def cut(index, value):
         before = max(change[max(0, index - 3):index] + [typical])
         after = change[index + 1:index + 3]
-        return value >= 0.1 and (value >= 3 * before or (value >= 2.5 * before and bool(after) and value >= 4 * max(after)))
+        least = min(0.1, max(0.02, 0.22 * max(level[index], level[index + 1])))
+        return value >= least and (value >= 3 * before or (value >= 2.5 * before and bool(after) and value >= 4 * max(after)))
     cuts = [index + 1 for index, value in enumerate(change) if cut(index, value)]
     edges = [0] + cuts + [count]
     return [(start, end) for start, end in zip(edges, edges[1:])]

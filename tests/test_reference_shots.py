@@ -128,3 +128,21 @@ class ResampleTests(unittest.TestCase):
         sound = {'waveform': torch.ones(1, 2, 1000), 'sample_rate': 1000}
         self.assertEqual(resample_audio(sound, 1.5)['waveform'].shape[-1], 1500)
 
+
+
+class DarkSceneCutTests(unittest.TestCase):
+    def test_a_cut_in_a_night_scene_is_found(self):
+        import torch
+        from backend.reference_shots import shot_bounds
+        torch.manual_seed(3)
+        first = torch.full((40, 72, 128, 3), 0.10) + torch.rand(40, 72, 128, 3) * 0.01
+        second = torch.full((40, 72, 128, 3), 0.17) + torch.rand(40, 72, 128, 3) * 0.01
+        self.assertEqual(shot_bounds(torch.cat([first, second])), [(0, 40), (40, 80)])
+
+    def test_noise_in_a_dark_still_shot_is_not_a_cut(self):
+        import torch
+        from backend.reference_shots import shot_bounds
+        torch.manual_seed(3)
+        frames = torch.full((60, 72, 128, 3), 0.10) + torch.rand(60, 72, 128, 3) * 0.01
+        frames[30:] += 0.015
+        self.assertEqual(shot_bounds(frames), [(0, 60)])

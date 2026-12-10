@@ -983,7 +983,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         lead, length, part_start, part_end = bounds(index)
         # The source of the part is read by now (source_parts). A part kept from the original video is only saved.
         update(part=index + 1, total_parts=len(plan), stage='saving_part' if index < first_new else 'decoding_source',
-               parts_phase='generate',
+               parts_phase='generate', shot=0, total_shots=0, shots=[],
                part_start_seconds=round(clip_start + start / FPS, 3), part_end_seconds=round(clip_start + end / FPS, 3),
                message=f"{'Saving' if index < first_new else 'Starting'} part {index + 1} of {len(plan)}…")
         if index < first_new:
