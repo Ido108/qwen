@@ -202,3 +202,14 @@ class LaterPartOnePersonTests(OnePersonShotTests):
         part = {**request, 'source_start_seconds': 105.2, 'prompt_start_seconds': 100.0}
         one, text, _ = for_one_person(part, prompt, {'ref_image_1': 'A', 'ref_image_2': 'B'}, 'person-2')
         self.assertEqual((one['reference_images'], text), (['a.png'], 'Faceswap\n\nnight street'))
+
+
+class ShotSearchTests(unittest.TestCase):
+    def test_a_shot_is_searched_every_third_frame_between_8_and_48_frames(self):
+        from backend.reference_shots import sample_count
+        self.assertEqual([sample_count(total) for total in (5, 24, 49, 120, 400)], [8, 8, 16, 40, 48])
+
+    def test_a_person_found_in_one_frame_beside_a_person_found_in_many_does_not_count(self):
+        from backend.reference_shots import people_counted
+        self.assertEqual([people_counted(found) for found in ([1, 30], [0, 0], [1, 0], [1, 1], [6, 30], [4, 30], [2, 3])],
+                         [{1}, set(), {0}, {0, 1}, {0, 1}, {1}, {0, 1}])

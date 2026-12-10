@@ -112,13 +112,21 @@ def chosen_faces(request, source_path):
     return found if len(found) == len(people) else []
 
 
-def has_person(frames, faces, count=8) -> bool:
+def sample_count(total: int) -> int:
+    """How many evenly spaced frames of a shot are searched for the chosen people: every third frame, 8 to 48.
+    With 8 frames a shot, 2 of 36 shots of one video that show a chosen person were left as the source, a close-up
+    among them: the person was recognized in other frames of those shots (2026-12-10)."""
+    return min(48, max(8, total // 3))
+
+
+def has_person(frames, faces, count=None) -> bool:
     """True when one of the chosen faces (chosen_faces) is in one of count evenly spaced frames of the shot."""
     import cv2
     import numpy as np
     from .reference_people import ensure_recognizer, face_detector
     recognizer, detector = cv2.FaceRecognizerSF.create(str(ensure_recognizer()), ''), face_detector()
     total = frames.shape[0]
+    count = count or sample_count(total)
     for index in sorted({round(i * (total - 1) / max(1, count - 1)) for i in range(count)}):
         bgr = np.ascontiguousarray((frames[index].numpy() * 255).astype(np.uint8)[..., ::-1])
         detector.setInputSize((bgr.shape[1], bgr.shape[0]))
@@ -133,25 +141,40 @@ def has_person(frames, faces, count=8) -> bool:
     return False
 
 
-def people_seen(frames, faces, count=8) -> set[int]:
-    """Indexes of the chosen faces (chosen_faces) that are in one of count evenly spaced frames of the shot."""
+def people_seen(frames, faces, count=None) -> set[int]:
+    """Indexes of the chosen faces (chosen_faces) that are in the shot, from count evenly spaced frames. One face of
+    the crowd behind a chosen person was as alike to the other chosen person as the line asks (0.37, in 1 of 40
+    frames), and the shot ran with both people (2026-12-10): a person counts when found in two frames or more and in
+    at least a sixth of the frames of the person found most. With nobody found twice, everybody found counts."""
     import cv2
     import numpy as np
     from .reference_people import ensure_recognizer, face_detector
     recognizer, detector = cv2.FaceRecognizerSF.create(str(ensure_recognizer()), ''), face_detector()
-    total, seen = frames.shape[0], set()
+    total, found = frames.shape[0], [0] * len(faces)
+    count = count or sample_count(total)
     for index in sorted({round(i * (total - 1) / max(1, count - 1)) for i in range(count)}):
         bgr = np.ascontiguousarray((frames[index].numpy() * 255).astype(np.uint8)[..., ::-1])
         detector.setInputSize((bgr.shape[1], bgr.shape[0]))
         _, detected = detector.detect(bgr)
+        here = set()
         for face in detected if detected is not None else []:
             if face[2] < 16 or face[3] < 16:
                 continue
             embedding = recognizer.feature(recognizer.alignCrop(bgr, face)).flatten().astype(np.float32)
             norm = np.linalg.norm(embedding)
             if norm:
-                seen.update(i for i, chosen in enumerate(faces) if float(np.dot(embedding / norm, chosen)) > SAME_PERSON)
-    return seen
+                here.update(i for i, chosen in enumerate(faces) if float(np.dot(embedding / norm, chosen)) > SAME_PERSON)
+        for i in here:
+            found[i] += 1
+    return people_counted(found)
+
+
+def people_counted(found: list[int]) -> set[int]:
+    """The people that count as seen, from the number of searched frames each was found in (people_seen)."""
+    most = max(found, default=0)
+    if most < 2:
+        return {i for i, frames in enumerate(found) if frames} if most else set()
+    return {i for i, frames in enumerate(found) if frames >= 2 and frames * 6 >= most}
 
 
 def chosen_ids(request) -> list[str]:

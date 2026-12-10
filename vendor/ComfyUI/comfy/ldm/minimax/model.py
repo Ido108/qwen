@@ -320,10 +320,18 @@ class FinalLayer(nn.Module):
             a, b, row = seg
             return (self.norm(x[a:b]) * (1.0 + _mod_row(scale, row, scale.dtype)) + _mod_row(shift, row, shift.dtype)).to(torch.float32)
 
-        n = self.pdd_steps
-        if n == 1:
-            return self.video_out(mod(video_seg)), self.audio_out(mod(audio_seg))
+        # The bank size is read from the weight in use: a PDD LoRA (Ref2VA Acc) pads a one-head layer to a bank, so
+        # the size this layer was built with says nothing then (2026-12-10: its 32 heads were added as one output).
+        dims = (self.video_out.out_features // self.pdd_steps, self.audio_out.out_features // self.pdd_steps)
+        return (_pdd_head(self.video_out, mod(video_seg), dims[0], sigma, sample_sigmas, shifts, shifts[0]),
+                _pdd_head(self.audio_out, mod(audio_seg), dims[1], sigma, sample_sigmas, shifts, shifts[1]))
 
+
+def _pdd_head(head, h, dim, sigma, sample_sigmas, shifts, flow_shift):
+    with comfy.ops.CastBiasWeightContext(head, h, offloadable=True) as (weight, bias):
+        n = weight.shape[0] // dim
+        if n == 1:
+            return nn.functional.linear(h, weight, bias)
         # PDD head bank: row block 0 is a full head, later blocks are offsets from it;
         # a step consumes the dt-weighted mean of the heads it spans.
         if sample_sigmas is None:
@@ -333,15 +341,9 @@ class FinalLayer(nn.Module):
         start, stop = (round(float(1.0 - time_shift_sigma(s, shifts[0], 1.0)) * n) for s in (sigma, sigma_next))
         start = min(start, n - 1)
         stop = max(stop, start + 1)
-        return (_pdd_head(self.video_out, mod(video_seg), n, start, stop, shifts[0]),
-                _pdd_head(self.audio_out, mod(audio_seg), n, start, stop, shifts[1]))
-
-
-def _pdd_head(head, h, n, start, stop, flow_shift):
-    grid = torch.linspace(1.0, 0.0, n + 1, dtype=torch.float64)
-    dt = (1.0 - flow_shift * grid / (1.0 + (flow_shift - 1.0) * grid)).diff()[start:stop]
-    w = (dt / dt.sum()).to(h)
-    with comfy.ops.CastBiasWeightContext(head, h, offloadable=True) as (weight, bias):
+        grid = torch.linspace(1.0, 0.0, n + 1, dtype=torch.float64)
+        dt = (1.0 - flow_shift * grid / (1.0 + (flow_shift - 1.0) * grid)).diff()[start:stop]
+        w = (dt / dt.sum()).to(h)
         rows = weight.reshape(n, -1, weight.shape[1])
         brows = bias.reshape(n, -1)
         first = max(start, 1)

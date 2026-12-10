@@ -771,6 +771,12 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
     follow = (mode in (None, 'follow', 'continue') and request['workflow'] != 'crossview'
               and len(request.get('reference_images') or []) == 1 and len(plan) > 1)
     continued = mode in (None, 'continue') and follow
+    # Replace subjects with several input images: a part that starts inside a shot starts from the last frames of
+    # the part before as well. Made on its own, such a part came out in the clothing of the input image where the
+    # parts around it kept the source clothing: a jump at 15.08 s and back at 20.04 s of one video (2026-12-10).
+    # Parts that start at a cut have no such frames, so rows stay short.
+    joined = (mode in (None, 'continue') and request['workflow'] == 'faceswap'
+              and len(request.get('reference_images') or []) > 1 and len(plan) > 1)
     run_limit = int(request.get('continue_run', CONTINUE_RUN))
     # Parts made since the last part that was made on its own, that part included.
     in_a_row = 0
@@ -1040,7 +1046,7 @@ def swap_long(request, prompt, references, source_path, update, generate, destin
         # A part of another scene that does not start at a cut continues the part before it in that scene too, and so
         # does a part without a frame of part 1 (no face found in part 1's stillest frames): the face and scene
         # checks below cover it as well.
-        starts_from_before = continued and (not run_limit or in_a_row < run_limit)
+        starts_from_before = (continued or joined) and (not run_limit or in_a_row < run_limit)
         if tail is not None and lead and request['workflow'] != 'crossview' and (
                 starts_from_before or ('frame' not in followed and not independent)):
             images['continuity_guide'] = tail
