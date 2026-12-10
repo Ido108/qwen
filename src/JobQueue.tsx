@@ -23,7 +23,11 @@ export function useQueue(api:Api,enabled:boolean){
 export function jobSettings(job:SavedJob,modelTitle:(id:string)=>string=id=>id){
   const model=job.kind==='kie-video'?job.request.title:job.request.model_id?modelTitle(job.request.model_id):portraitModel(job);
   const unit=job.kind==='upscale'?'batches':job.kind==='captioning'?'images':PORTRAIT_KINDS.includes(job.kind||'')?'frames':'steps';
-  return `${model||''}${job.total_steps?` · ${job.total_steps} ${unit}`:''}${job.width?` · ${job.width} × ${job.height}`:''}`;
+  // A part made shot by shot, or in two passes, counts the steps of all of them (2 shots of 20 steps: 40); the
+  // setting of the job is the steps of one pass.
+  const own=Number(job.request.steps)||0;
+  const count=unit==='steps'&&own&&job.total_steps%own===0?own:job.total_steps;
+  return `${model||''}${count?` · ${count} ${unit}`:''}${job.width?` · ${job.width} × ${job.height}`:''}`;
 }
 
 /** The settings line of a running job above its live preview, the same words as in the queue. */
