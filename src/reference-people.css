@@ -10,3 +10,9 @@
 @media(max-width:760px){.reference-person-add{width:36px;height:36px;top:44px}.reference-person-new{min-height:108px}}
 .reference-person-adder{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:108px;flex:none;border-radius:8px}.reference-person-adder>.reference-person-new{width:100%}.reference-person-adder>.capture-button{font-size:11px;min-height:28px;justify-content:center;text-align:center;white-space:nowrap}
 .reference-person-images .reference-person-adder>.reference-person-new{width:100%}
+.edit-pictures figure{margin:0;position:relative;width:108px;height:108px;flex:none;border:1px solid #dcd3e8;border-radius:8px;overflow:hidden;background:#fff}
+.edit-pictures figure>img{width:100%;height:100%;object-fit:contain;display:block}
+.edit-pictures figure>button{position:absolute;right:4px;top:4px;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:5px;background:#fff;color:#3c3350;border:1px solid #dcd3e8;font-size:14px;line-height:1}
+.edit-video .field{margin-top:10px}.edit-video-hint{display:block;margin-top:6px;font-size:11px;line-height:1.45;color:#655f78}
+main.video-studio .edit-video .reference-prompt-heading{margin:16px 0 8px}main.video-studio .edit-video .reference-prompt-heading>label.edit-video-label{font-size:12px;font-weight:600;color:#2c2540}
+.edit-video .prompt-mention-tools{display:none}.edit-video .edit-pictures{margin-top:14px}

@@ -31,3 +31,17 @@ export function ReferencePeople({api,library,people,busy,onAdd,onChange}:{api:Ap
     </div>)}
   </section>;
 }
+
+/** Pictures of an Edit video job: one picture per entry, in the order the model reads them. */
+export function EditPictures({api,library,people,busy,onAdd,onChange,title,limit}:{api:Api;library:VideoLibraryData;people:ReferencePerson[];busy:boolean;onAdd:(files:File[],personId:string|null,index?:number)=>void;onChange:(people:ReferencePerson[])=>void;title:string;limit:number}){
+  const total=people.reduce((count,person)=>count+person.images.length,0),full=busy||total>=limit;
+  const drop=useFileDrop(files=>onAdd(files.slice(0,limit-total),null),full);
+  const add=(image:InputImage)=>{if(total<limit)onChange([...people,{id:'ref-person-'+crypto.randomUUID(),images:[image.id]}]);};
+  return <section className="reference-people edit-pictures" aria-label={title}>
+    <div className="reference-people-heading"><strong>{title}</strong><small>{limit===1?(total?'1 picture':'Needed'):`${total} of ${limit}`}</small></div>
+    <div className="reference-people-cards">{people.flatMap(person=>person.images.map((image,index)=><figure key={person.id+index}>
+      <img src={inputImage(image).url} alt=""/>
+      <button type="button" disabled={busy} aria-label="Remove picture" onClick={()=>onChange(people.map(p=>p.id===person.id?{...p,images:p.images.filter((_,i)=>i!==index)}:p).filter(p=>p.images.length))}>×</button>
+    </figure>))}{total<limit?<div className={`reference-person-adder drop-target${drop.dragging?' dragging':''}`} {...drop.bind}><VideoImageLibrary api={api} library={library} value={null} className="reference-person-new" label="Add picture from Library or your computer" disabled={full} onChoose={add} onUpload={files=>onAdd(files.slice(0,limit-total),null)}><span>{limit===1?'Add frame':'Add picture'}</span></VideoImageLibrary><CaptureButton kind="photo" disabled={full} onFile={file=>onAdd([file],null)}/></div>:null}</div>
+  </section>;
+}

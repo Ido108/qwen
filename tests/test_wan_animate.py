@@ -102,6 +102,36 @@ class BerniniTests(unittest.TestCase):
         self.assertTrue(edit_text('Wear this.', 1).startswith('You are a helpful assistant specialized in video editing with reference.'))
         self.assertEqual(build_reference_prompt({'workflow': 'edit', 'prompt': 'Put @Ref1  on him.'}), 'Put on him.')
 
+    def test_each_edit_type_has_its_own_system_line(self):
+        from backend.bernini_engine import edit_text, SYSTEM
+        self.assertEqual(set(SYSTEM), {'general', 'style', 'action', 'reference', 'insert', 'propagate'})
+        self.assertTrue(edit_text('Add the bottle.', 1, 'insert').startswith('You are a helpful assistant specialized in ads insertion.'))
+        self.assertTrue(edit_text('Follow it.', 1, 'propagate').startswith('You are a helpful assistant specialized in video editing on content propagation.'))
+        self.assertTrue(edit_text('Anime.', 0, 'style').startswith("You are a helpful assistant for editing. You might need to adjust the video's style"))
+        self.assertTrue(edit_text('Wave.', 0, 'action').startswith("You are a helpful assistant for editing. You may need to adjust the subject's action"))
+        self.assertEqual(edit_text('Snow.', 0, 'auto'), edit_text('Snow.', 0, 'general'))
+
+    def test_an_edit_type_takes_the_pictures_it_needs(self):
+        request = ReferenceVideoRequest(workflow='edit', model_id='bernini-r-int8', source_video='source.mp4',
+                                        prompt='Wear this.', width=832, height=480)
+        for kind in ('reference', 'insert'):
+            with self.assertRaisesRegex(ValueError, 'at least one picture'):
+                required_reference(request.model_copy(update={'edit_type': kind}))
+            required_reference(request.model_copy(update={'edit_type': kind, 'reference_images': ['a.png', 'b.png']}))
+        with self.assertRaisesRegex(ValueError, 'one picture'):
+            required_reference(request.model_copy(update={'edit_type': 'propagate', 'reference_images': ['a.png', 'b.png']}))
+        required_reference(request.model_copy(update={'edit_type': 'propagate', 'reference_images': ['a.png']}))
+        with self.assertRaisesRegex(ValueError, 'takes no pictures'):
+            required_reference(request.model_copy(update={'edit_type': 'style', 'reference_images': ['a.png']}))
+
+    def test_every_precision_names_its_own_low_noise_expert(self):
+        from backend.bernini_engine import low_expert
+        for key in ('int8', 'fp8', 'mxfp8', 'fp16'):
+            item = entry(f'bernini-r-{key}')
+            self.assertEqual((item['family'], low_expert(item)), ('bernini-r', f'bernini-r-low-{key}'))
+            self.assertEqual(entry(low_expert(item))['kind'], 'reference-support')
+            self.assertEqual(reference_sampling(item)['steps'], 6)
+
 
 class Ref2vaFirstFrameTests(unittest.TestCase):
     def test_a_first_frame_is_one_guide_frame_of_the_video_shape(self):

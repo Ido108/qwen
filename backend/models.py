@@ -349,6 +349,13 @@ def required_reference(request):
             raise ValueError('Describe the edit.')
         if len(request.reference_images)>8:
             raise ValueError('Use at most 8 reference pictures.')
+        pictures=len(request.reference_images)
+        if request.edit_type in ('reference','insert') and not pictures:
+            raise ValueError('Add at least one picture for this edit.')
+        if request.edit_type=='propagate' and pictures!=1:
+            raise ValueError('Add one picture: the first frame of the video after the edit.')
+        if request.edit_type in ('general','style','action') and pictures:
+            raise ValueError('This edit takes no pictures.')
         if request.width%16 or request.height%16:
             raise ValueError('For Bernini-R the width and height must be multiples of 16.')
         if request.width*request.height>1344*768:

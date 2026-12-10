@@ -9,15 +9,24 @@ from __future__ import annotations
 from .models import entry
 from .wan_engine import NEGATIVE, _grid, load_loras
 
-LOW_EXPERT = 'bernini-r-low-int8'
-# The template's system lines (its RegexExtract list) for the two tasks this page runs.
-SYSTEM = {'edit': 'You are a helpful assistant specialized in video editing.',
-          'edit_reference': 'You are a helpful assistant specialized in video editing with reference.'}
+# The system line of each edit task (the template's RegexExtract list; the authors' bernini/prompt_enhancer.py).
+SYSTEM = {'general': 'You are a helpful assistant specialized in video editing.',
+          'propagate': 'You are a helpful assistant specialized in video editing on content propagation.',
+          'reference': 'You are a helpful assistant specialized in video editing with reference.',
+          'insert': 'You are a helpful assistant specialized in ads insertion.',
+          'action': "You are a helpful assistant for editing. You may need to adjust the subject's action or position.",
+          'style': "You are a helpful assistant for editing. You might need to adjust the video's style, lighting, colors, "
+                   "textures, and the subject's pose or action."}
 
 
-def edit_text(prompt: str, references: int) -> str:
+def edit_text(prompt: str, references: int, edit_type: str = 'auto') -> str:
     """The template joins the system line and the user's text with an empty delimiter."""
-    return SYSTEM['edit_reference' if references else 'edit'] + prompt
+    return SYSTEM[edit_type if edit_type in SYSTEM else 'reference' if references else 'general'] + prompt
+
+
+def low_expert(item: dict) -> str:
+    """The low-noise expert of a high-noise checkpoint: the first file it depends on."""
+    return item['dependencies'][0]
 
 
 def edit(request, prompt, images, progress, preview_directory=None):
@@ -42,9 +51,9 @@ def edit(request, prompt, images, progress, preview_directory=None):
     source = torch.cat([source, source[-1:].expand(length - len(source), -1, -1, -1)]) if len(source) < length else source
     pictures = {f'reference_image_{i}': torch.from_numpy(np.asarray(images[key].convert('RGB'), dtype=np.float32) / 255).unsqueeze(0)
                 for i, key in enumerate(sorted((k for k in images if k.startswith('ref_image_')), key=lambda k: int(k.rsplit('_', 1)[1])))}
-    experts = [(selected['id'], 'high'), (LOW_EXPERT, 'low')]
+    experts = [(selected['id'], 'high'), (low_expert(selected), 'low')]
     from .file_prefetch import prefetch
-    prefetch(*(path_of(i) for i in ('wan-umt5-fp8', 'wan21-vae', selected['id'], LOW_EXPERT,
+    prefetch(*(path_of(i) for i in ('wan-umt5-fp8', 'wan21-vae', selected['id'], low_expert(selected),
                                     *(lora for lora, _ in profile_loras(sampling)))))
 
     with torch.no_grad():
@@ -57,7 +66,7 @@ def edit(request, prompt, images, progress, preview_directory=None):
         with gpu_load_stage(memory, progress, torch.cuda.synchronize, 'loading_encoder_gpu', 'Moving text encoder to GPU…',
                             'encoding_prompt', 'Encoding prompt…'):
             progress(stage='encoding_prompt', message='Encoding prompt…')
-            positive = clip.encode_from_tokens_scheduled(clip.tokenize(edit_text(prompt, len(pictures))))
+            positive = clip.encode_from_tokens_scheduled(clip.tokenize(edit_text(prompt, len(pictures), request.get('edit_type') or 'auto')))
             negative = clip.encode_from_tokens_scheduled(clip.tokenize(NEGATIVE))
         del clip
         release()

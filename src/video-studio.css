@@ -125,8 +125,8 @@ main.video-studio .history-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 
 /* Video to video tab. */
-main.video-studio .reference-modes{margin:0 0 2px;width:100%;padding:3px}
-main.video-studio .reference-modes button{flex:1;padding:7px 6px;font-size:12px}
+main.video-studio .reference-modes{margin:0 0 2px;width:100%;padding:3px;flex-wrap:wrap}
+main.video-studio .reference-modes button{flex:1 1 auto;padding:7px 6px;font-size:12px}
 main.video-studio .reference-next{margin-top:10px}
 main.video-studio .reference-inputs>progress{display:block;width:100%;height:5px;margin-top:8px}
 main.video-studio .reference-output-settings{padding:12px;max-height:none;overflow:visible;border-top:1px solid var(--line);background:#fff}

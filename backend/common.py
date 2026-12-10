@@ -209,6 +209,8 @@ class ReferencePerson(BaseModel):
 
 class ReferenceVideoRequest(BaseModel):
     workflow: Literal['faceswap', 'crossview', 'reference', 'animate', 'edit'] = 'faceswap'
+    # Edit video (Bernini-R): the task the model is told to do. 'auto' is by the pictures: with them 'reference', without 'general'.
+    edit_type: Literal['auto', 'general', 'style', 'action', 'reference', 'insert', 'propagate'] = 'auto'
     replace_person: bool = False  # Motion transfer on SCAIL-2: put the character in place of the person in the video
     model_id: str = 'h3-ref-turbo-int8'
     source_video: str
