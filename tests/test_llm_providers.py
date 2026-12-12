@@ -120,6 +120,15 @@ class CodexTests(LlmTestCase):
         self.assertNotIn('max_output_tokens', body)
         self.assertEqual(body['input'][0]['content'][0], {'type': 'input_image', 'detail': 'auto', 'image_url': 'data:image/png;base64,iVBORy1ieXRlcw=='})
 
+    def test_gpt_6_3_astra_on_the_account_connection(self):
+        self.wire.on('POST', 'chatgpt.com/backend-api/codex/responses', sse_answer(
+            {'type': 'response.completed', 'response': {'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': '{}'}]}]}}))
+        self.assertEqual(codex.generate(call('openai', 'gpt-6.3-astra', 'oauth', params={'reasoningEffort': 'max'})).text, '{}')
+        body = self.wire.json(self.wire.requests[0])
+        self.assertEqual((body['model'], body['reasoning']), ('gpt-6.3-astra', {'effort': 'max'}))
+        self.assertNotIn('temperature', body)
+        self.assertNotIn('text', body)
+
     def test_401_refreshes_then_marks_reconnect(self):
         fresh = jwt({'https://api.openai.com/auth': {'chatgpt_account_id': 'acct-8'}})
         self.wire.on('POST', 'codex/responses', httpx.Response(401, text='no'))
@@ -240,6 +249,10 @@ class ChatKeyTests(LlmTestCase):
         self.assertEqual(chat.generate_kimi(call('kimi', 'kimi-k2.5', 'apiKey')).text, 'kimi says')
         self.assertEqual(self.wire.json(self.wire.requests[2]), {'model': 'kimi-k2.5', 'messages': [
             {'role': 'system', 'content': 'SYS'}, {'role': 'user', 'content': 'USER'}], 'max_tokens': 16384, 'temperature': 0.2})
+        chat.generate_openai(call('openai', 'gpt-6.3-astra', 'apiKey', params={'reasoningEffort': 'low'}))
+        body = self.wire.json(self.wire.requests[3])
+        self.assertEqual((body['model'], body['reasoning_effort']), ('gpt-6.3-astra', 'low'))
+        self.assertNotIn('temperature', body)
 
 
 class AttachmentTests(LlmTestCase):

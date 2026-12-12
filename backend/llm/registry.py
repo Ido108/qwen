@@ -43,6 +43,7 @@ BUILTIN_MODELS: dict[str, list[dict]] = {
         _m('gemini-2.5-flash-lite', 'Gemini 2.5 Flash Lite', ['apiKey'], max_out=65536),
     ],
     'openai': [
+        _m('gpt-6.3-astra', 'GPT 6.3 Astra'),
         _m('gpt-6.2-astra', 'GPT 6.2 Astra'),
         _m('gpt-6.2-sol', 'GPT 6.2 Sol'),
         _m('gpt-6.1-sol', 'GPT 6.1 Sol'),
@@ -190,7 +191,7 @@ def get_model_reasoning_levels(model_id: str, auth_mode: str | None = None) -> l
     m = model_id or ''
     if m == 'gpt-4.1':
         return ['off']
-    if m in ('gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-astra'):
+    if m in ('gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-astra'):
         return ['low', 'medium', 'high', 'xhigh', 'max']
     if m.startswith('gpt-6'):
         return ['off', 'low', 'medium', 'high', 'xhigh', 'max']

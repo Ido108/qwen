@@ -38,6 +38,8 @@ class FilterTests(unittest.TestCase):
         self.assertIn('grok-4.7-build-fast', self.ids('xai', 'oauth'))
         self.assertNotIn('grok-4.7-build-fast', self.ids('xai', 'apiKey'))
         self.assertNotIn('gpt-5.5', self.ids('openai', 'oauth'))
+        for auth_mode in registry.AUTH_MODES:
+            self.assertEqual(self.ids('openai', auth_mode)[:2], ['gpt-6.3-astra', 'gpt-6.2-astra'], auth_mode)
 
     def test_defaults_and_auto_pick(self):
         self.assertEqual((registry.DEFAULT_PROVIDER, registry.DEFAULT_MODEL), ('gemini', 'gemini-3.8-flash'))
@@ -46,9 +48,10 @@ class FilterTests(unittest.TestCase):
         pick = lambda p, a, r=None: registry.pick_auto_selected_model_id(p, registry.get_models_for_auth_mode(p, a), r)  # noqa: E731
         self.assertEqual([pick('gemini', 'oauth'), pick('openai', 'oauth'), pick('anthropic', 'oauth'), pick('anthropic', 'apiKey'),
                           pick('xai', 'apiKey'), pick('kimi', 'apiKey')],
-                         ['gemini-3.8-flash', 'gpt-6.2-astra', 'claude-fable-5-2', 'claude-fable-5-2', 'grok-4.7', 'kimi-k2.5'])
+                         ['gemini-3.8-flash', 'gpt-6.3-astra', 'claude-fable-5-2', 'claude-fable-5-2', 'grok-4.7', 'kimi-k2.5'])
         self.assertEqual(pick('openai', 'oauth', 'gpt-6-luna'), 'gpt-6-luna')
-        self.assertEqual(pick('openai', 'oauth', 'gpt-5.5'), 'gpt-6.2-astra')
+        self.assertEqual(pick('openai', 'oauth', 'gpt-5.5'), 'gpt-6.3-astra')
+        self.assertEqual(pick('openai', 'apiKey', 'gpt-6.2-astra'), 'gpt-6.2-astra')
         self.assertEqual(registry.remembered_text_model({'openai:apiKey': 'gpt-5.5', 'openai': 'gpt-6-sol'}, 'openai', 'apiKey'), 'gpt-5.5')
 
 
@@ -57,6 +60,8 @@ class ReasoningTests(unittest.TestCase):
         cases = {('gemini-3.8-flash', 'oauth'): (['low', 'medium', 'high'], 'medium'),
                  ('gemini-4-hydrogen', 'oauth'): (['low', 'medium', 'high', 'xhigh'], 'medium'),
                  ('gemini-2.5-flash', 'apiKey'): (['off', 'low', 'medium', 'high', 'max'], 'off'),
+                 ('gpt-6.3-astra', 'oauth'): (['low', 'medium', 'high', 'xhigh', 'max'], 'low'),
+                 ('gpt-6.3-astra', 'apiKey'): (['low', 'medium', 'high', 'xhigh', 'max'], 'low'),
                  ('gpt-6.2-astra', 'oauth'): (['low', 'medium', 'high', 'xhigh', 'max'], 'medium'),
                  ('gpt-6-luna', 'oauth'): (['off', 'low', 'medium', 'high', 'xhigh', 'max'], 'off'),
                  ('gpt-5-mini', 'apiKey'): (['minimal', 'low', 'medium', 'high'], 'minimal'),
@@ -75,6 +80,8 @@ class ReasoningTests(unittest.TestCase):
                          {'maxOutputTokens': 32768, 'reasoning': 'off', 'temperature': 0.2})
         self.assertEqual(registry.normalize_model_params_for_model('gemini-4-hydrogen', {'reasoning': 'max'})['reasoning'], 'xhigh')
         self.assertEqual(registry.get_model_max_output_tokens('gemini-2.5-flash-lite'), 65536)
+        self.assertEqual(registry.get_model_max_output_tokens('gpt-6.3-astra'), 128000)
+        self.assertEqual(registry.normalize_model_params_for_model('gpt-6.3-astra', {'reasoning': 'off'}, 'oauth')['reasoning'], 'low')
 
     def test_wire_parameters(self):
         self.assertEqual(gemini_thinking_config('gemini-4-hydrogen', 'max'), {'thinkingLevel': 'xhigh'})
@@ -85,6 +92,9 @@ class ReasoningTests(unittest.TestCase):
                           openai_reasoning_effort('gpt-5.2', 'max'), openai_reasoning_effort('gpt-5.6-sol', 'max'),
                           openai_reasoning_effort('gpt-5-mini', 'minimal')], ['none', None, 'xhigh', 'max', 'minimal'])
         self.assertFalse(supports_openai_chat_temperature('gpt-6.2-astra'))
+        self.assertEqual([openai_reasoning_effort('gpt-6.3-astra', level) for level in ('off', 'minimal', 'low', 'max')],
+                         [None, 'low', 'low', 'max'])
+        self.assertFalse(supports_openai_chat_temperature('gpt-6.3-astra'))
         self.assertTrue(supports_openai_chat_temperature('gpt-5.2', 'none'))
         self.assertFalse(supports_openai_chat_temperature('gpt-5.2', 'high'))
         self.assertTrue(supports_openai_chat_temperature('gpt-4.1'))

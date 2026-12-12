@@ -232,6 +232,7 @@ test('picker helpers: connections, chips and the remembered model',()=>{
   assert.equal(m.pickModel('gemini','oauth',rows,{'gemini:oauth':'gemini-3.7-flash'}),'gemini-3.7-flash');
   assert.equal(m.pickModel('gemini','oauth',rows,{'gemini:oauth':'retired'}),'gemini-3.8-flash');
   assert.equal(m.pickModel('openai','oauth',[{id:'gpt-6.2-astra'},{id:'gpt-6.2-sol'}],{openai:'gpt-6.2-sol'}),'gpt-6.2-sol');
+  assert.equal(m.pickModel('openai','oauth',[{id:'gpt-6.3-astra'},{id:'gpt-6.2-astra'}],{openai:'gpt-6.2-astra'}),'gpt-6.2-astra');
   assert.equal(m.pickModel('xai','oauth',[],{}),'');
   assert.deepEqual(m.CONNECT_PROVIDERS,['gemini','openai','xai','anthropic']);
   assert.deepEqual(Object.values(m.BRANDS).map(b=>b.letter),['G','O','X','C']);
@@ -242,6 +243,7 @@ test('the reasoning label says none where off sends the none effort',()=>{
   assert.equal(m.reasoningLabel('gpt-5.6-terra','off'),'none');
   assert.equal(m.reasoningLabel('gpt-6.1-terra','off'),'none');
   assert.equal(m.reasoningLabel('gpt-6-luna','off'),'none');
+  assert.equal(m.reasoningLabel('gpt-6.3-astra','off'),'off');
   assert.equal(m.reasoningLabel('gpt-6.2-astra','off'),'off');
   assert.equal(m.reasoningLabel('claude-sonnet-5','off'),'off');
   assert.equal(m.reasoningLabel('gpt-5.6-terra','high'),'high');
