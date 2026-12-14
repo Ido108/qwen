@@ -486,7 +486,7 @@ class AppTests(unittest.TestCase):
                     return 1
 
             with patch.multiple(server, JOBS_DIR=Path(folder) / 'jobs', active_job=job_id, active_process=None, active_remote=None,
-                                cancelled_jobs=set(), recent_jobs=deque(), image_idle_since=0.0, prepare_job_models=Mock(),
+                                cancelled_jobs=set(), recent_jobs=deque(), image_idle_since=0.0, prepare_job_models=Mock(), gpu_slot=unittest.mock.MagicMock(),
                                 save_queue_locked=Mock(), start_next_locked=Mock()),                  patch.object(server.image_worker, 'close'), patch.object(server.subprocess, 'Popen', return_value=Worker()):
                 server.run_job(job_id)
             self.assertEqual(read_json(directory / 'status.json')['status'], 'cancelled')

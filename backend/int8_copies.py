@@ -35,6 +35,7 @@ LABEL_OFFICIAL = 'INT8 (official file)'
 _lock = threading.RLock()
 _plans = {}
 _running = {}  # model id -> {'process', 'target', 'status', 'flag', 'source', 'started'}
+_requested = set()  # explicit requests in this session, never preload on restart
 SCAN_SECONDS = 60
 _scanned = [0.0]
 
@@ -49,6 +50,12 @@ def read():
 
 def save(data):
     write_json(REGISTRY, data)
+
+
+def _enabled(model_id=None):
+    with _lock:
+        return os.getenv('QWEN_AUTO_INT8') == '1' or (
+            bool(_requested) if model_id is None else model_id in _requested)
 
 
 def source_paths(item):
@@ -173,7 +180,7 @@ def info(item):
         result.update(status='converting', done=progress.get('done', 0), total=progress.get('total', 0), path=str(running['target']))
     elif model_id in data['failed']:
         result.update(status='failed', message=data['failed'][model_id].get('message', 'The conversion failed.'))
-    elif model_id in data['original']:
+    elif model_id in data['original'] or not _enabled(model_id):
         result.update(status='original')
     else:
         target, reason = target_path(item, found[0], found[1])
@@ -202,7 +209,10 @@ def set_choice(model_id, use):
         data['original'] = [m for m in data['original'] if m != model_id] + ([model_id] if use == 'original' else [])
         if use == 'int8':
             data['failed'].pop(model_id, None)
+            _requested.add(model_id)
             _scanned[0] = 0.0  # look for work at the next idle tick
+        else:
+            _requested.discard(model_id)
         save(data)
     return info(item)
 
@@ -232,6 +242,7 @@ def remove(model_id):
     """The source model was removed: delete the copy the app made for it (never an official or user file)."""
     with _lock:
         run = _running.pop(model_id, None)
+        _requested.discard(model_id)
         if run and run['process'].poll() is None:
             run['process'].terminate()
             run['process'].wait(timeout=30)
@@ -246,11 +257,15 @@ def remove(model_id):
 
 def pending():
     """Installed models that still need a copy, in catalog order."""
+    if not _enabled():
+        return []
     from .models import catalog, is_installed
     data = read()
     found = []
     for item in catalog():
         model_id = item['id']
+        if not _enabled(model_id):
+            continue
         if model_id in OFFICIAL and _official_path(model_id):
             continue
         if model_id in data['failed'] or model_id in data['original'] or model_id in _running:
@@ -292,6 +307,7 @@ def _finish(model_id, run):
     code = run['process'].returncode
     target = Path(run['target'])
     with _lock:
+        _requested.discard(model_id)
         data = read()
         ok = code == 0 and target.is_file() and target.stat().st_size == run['bytes']
         if ok:

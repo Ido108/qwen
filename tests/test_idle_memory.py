@@ -35,12 +35,12 @@ class IdleMemoryTests(unittest.TestCase):
     def close(self):
         self.loaded = False
 
-    def test_exact_ten_minute_boundary_and_release_once(self):
-        self.assertEqual(server.IDLE_MODEL_RELEASE_SECONDS, 600)
-        self.clock.monotonic.return_value = 699.999
+    def test_five_second_fallback_and_release_once(self):
+        self.assertEqual(server.IDLE_MODEL_RELEASE_SECONDS, 5)
+        self.clock.monotonic.return_value = 104.999
         self.assertFalse(server.release_idle_image_worker())
         self.worker.close.assert_not_called()
-        self.clock.monotonic.return_value = 700.0
+        self.clock.monotonic.return_value = 105.0
         self.assertTrue(server.release_idle_image_worker())
         self.assertFalse(server.release_idle_image_worker())
         self.worker.close.assert_called_once()
@@ -61,7 +61,7 @@ class IdleMemoryTests(unittest.TestCase):
     def test_polling_empty_queue_controls_and_downloads_do_not_extend_timer(self):
         with patch.object(server, 'save_queue_locked'), \
                 patch.object(server.models, 'transfer', {'status': 'running'}):
-            for instant in (200, 400, 699):
+            for instant in (101, 102, 104):
                 self.clock.monotonic.return_value = instant
                 self.worker.status()
                 with server.active_lock:
@@ -82,12 +82,12 @@ class IdleMemoryTests(unittest.TestCase):
         self.worker.warm.assert_not_called()
         self.worker.close.assert_not_called()
 
-    def test_warmup_cannot_restart_after_deadline_before_timer_tick(self):
+    def test_empty_queue_cannot_rewarm_a_model_before_timer_tick(self):
         self.loaded = False
-        self.clock.monotonic.return_value = 700
+        self.clock.monotonic.return_value = 101
         with patch.object(server, 'all_jobs') as history:
             with server.active_lock:
-                server.warm_image_worker_locked()
+                server.start_next_locked()
             history.assert_not_called()
             self.worker.warm.assert_not_called()
 

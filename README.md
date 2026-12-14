@@ -59,7 +59,9 @@ When the installation is done, Qwen opens in a normal Chrome tab. To open it lat
 
 The first image also downloads the model (about 18 GB). A small download indicator at the bottom left shows the progress, speed and time left on every page, and the download continues when you switch pages. After that, a 1K image takes about 20 seconds with a standard model and about 6 seconds with Turbo (RTX 5090, model already loaded).
 
-Qwen keeps the image model loaded between jobs for up to 10 minutes. When no job runs or waits for 10 minutes, Qwen closes the image worker to release its system RAM and GPU memory. The next image job loads the model again from its existing files. Starting the server does not load an old model. After an image job, a video job can still restore that recent image model for reuse within the same idle limit.
+Qwen loads models on demand. It shares a local GPU queue with Sepros, Moise and Separation. Each image worker exits after its job to release system RAM and GPU memory before the next application starts. Cloud jobs and downloads can continue while the GPU is busy.
+
+Existing INT8 copies still work. Choose **Use the INT8 copy** in model settings to request a conversion during the current session. To enable unattended conversions of all installed compatible models, set `QWEN_AUTO_INT8=1` before launching Qwen.
 
 To **edit** an image, add it to **Input images** and describe the change, for example `Make it a rainy night with neon reflections`. Ways to add an image:
 
@@ -218,7 +220,7 @@ These are in the `scripts` folder:
 | `Show Qwen Logs.bat` | Shows what Qwen is doing. Use it when something goes wrong. |
 | `Download Models.bat` | Downloads the recommended image models without opening the app. |
 
-Close either **Qwen - Activity** or **Qwen - Server**, or their terminal window, to stop Qwen. This also stops active generation and downloads. Saved results and waiting jobs remain on disk. Closing the browser or optional desktop window leaves Qwen running. While the terminal stays open, model memory releases after 10 minutes without jobs.
+Close either **Qwen - Activity** or **Qwen - Server**, or their terminal window, to stop Qwen. This also stops active generation and downloads. Saved results and waiting jobs remain on disk. Closing the browser or optional desktop window leaves Qwen running. Model memory is released after each job.
 
 ## Swap (head or body)
 

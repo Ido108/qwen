@@ -337,7 +337,13 @@ def main(argv=None):
         if status and (time.time() - last[0] > 1 or done == total):
             last[0] = time.time()
             status.write_text(json.dumps({'done': done, 'total': total, 'name': name}), encoding='utf-8')
-    print(json.dumps(convert(args.sources, args.target, turbo=args.turbo, device=args.device, cpu_flag=args.cpu_flag, progress=progress)), flush=True)
+    from contextlib import nullcontext
+    if __package__:
+        from .gpu_guard import gpu_slot
+    else:
+        from gpu_guard import gpu_slot
+    with nullcontext() if args.device == 'cpu' else gpu_slot('qwen-int8'):
+        print(json.dumps(convert(args.sources, args.target, turbo=args.turbo, device=args.device, cpu_flag=args.cpu_flag, progress=progress)), flush=True)
     return 0
 
 

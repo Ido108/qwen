@@ -21,6 +21,7 @@ class CopyTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.library, self.data_models = self.root / 'library', self.root / 'data' / 'models'
         self.library.mkdir()
+        self.data_models.parent.mkdir()
         self.source = self.root / 'civitai' / 'finalcut_fp32.safetensors'
         self.source.parent.mkdir()
         save_file(tiny_qwen(dtype=torch.float32), str(self.source), metadata={'format': 'pt'})
@@ -29,7 +30,9 @@ class CopyTests(unittest.TestCase):
         self.patches = [patch.object(int8_copies, 'REGISTRY', self.root / 'data' / 'int8-copies.json'),
                         patch.object(int8_copies, 'LIBRARY_DIR', self.library), patch.object(int8_copies, 'MODELS_DIR', self.data_models),
                         patch.object(models, 'local_path', lambda item, file: self.source if file['path'] == self.source.name else Path(file['path'])),
-                        patch.object(int8_copies, '_running', {}), patch.object(int8_copies, '_plans', {})]
+                        patch.object(int8_copies, '_running', {}), patch.object(int8_copies, '_plans', {}),
+                        patch.object(int8_copies, '_requested', set()),
+                        patch.dict(int8_copies.os.environ, QWEN_AUTO_INT8='0')]
         for item in self.patches:
             item.start()
 
@@ -59,7 +62,10 @@ class CopyTests(unittest.TestCase):
 
     def test_the_copy_is_used_automatically_until_the_user_chooses_the_original(self):
         self.assertIsNone(int8_copies.active(self.item))
-        self.assertEqual(int8_copies.info(self.item)['status'], 'waiting')
+        self.assertEqual(int8_copies.info(self.item)['status'], 'original')
+        self.assertEqual(int8_copies.pending(), [])
+        with patch.object(models, 'entry', lambda model_id: self.item):
+            self.assertEqual(int8_copies.set_choice(self.item['id'], 'int8')['status'], 'waiting')
         target = self.make_copy()
         self.assertEqual(int8_copies.active(self.item), target)
         state = int8_copies.info(self.item)

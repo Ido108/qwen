@@ -1,6 +1,6 @@
 from __future__ import annotations
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from collections import deque
 import hashlib
 import httpx
@@ -30,6 +30,7 @@ from .common import APP_DIR, DATA_DIR, EXAMPLES_DIR, JOBS_DIR, MODELS_DIR, OUTPU
 from .reference_timing import probe_video_duration, resolve_reference_clip
 from . import models, cloud, civitai, people, training, moise_remote, parts_video
 from .resident_worker import ImageWorker
+from .gpu_guard import gpu_slot
 
 from .common import AUDIO_UPLOADS_DIR, resolve_audio, resolve_audio_guide
 from .portrait_settings import (AUDIO_KINDS, PORTRAIT_KINDS, AnimateRequest, ExtractAudioRequest, FaceRestoreRequest,
@@ -54,7 +55,7 @@ shutting_down = False
 # Do not reload yesterday's model just because Windows starts the server.
 # A new local image job enables reuse and the existing post-video warm-up.
 image_warmup_suspended = True
-IDLE_MODEL_RELEASE_SECONDS = 10 * 60
+IDLE_MODEL_RELEASE_SECONDS = 5  # fallback if a worker survived normal job cleanup
 image_idle_since = time.monotonic()
 image_worker = ImageWorker()
 VIDEO_KINDS={'video','reference-video','multi-reference','upscale','animate','lipsync','face-restore','kie-video'}
@@ -78,27 +79,6 @@ def start_next_locked():
         active_job = job_id
         threading.Thread(target=run_job, args=(job_id,), daemon=True).start()
         return
-    warm_image_worker_locked()
-
-
-def warm_image_worker_locked():
-    """Caller holds active_lock. Restore the recent image model after a video job."""
-    if image_warmup_suspended or active_job or pending_jobs or queue_paused or shutting_down or cloud.settings()['mode'] != 'local':
-        return
-    if time.monotonic() >= image_idle_since + IDLE_MODEL_RELEASE_SECONDS:
-        return
-    if os.environ.get('QWEN_NO_WARMUP') or image_worker.status()['loaded']:
-        return
-    last = next((job for job in sorted(all_jobs(), key=lambda j: j['created_at'], reverse=True)
-                 if job.get('kind', 'image') == 'image' and job.get('status') == 'succeeded' and job.get('request', {}).get('execution') != 'runpod'), None)
-    if not last:
-        return
-    try:
-        request = json.loads((JOBS_DIR / last['id'] / 'request.json').read_text(encoding='utf-8'))
-        if all(models.is_installed(model_id) for model_id in models.required_image(request)[:3]):
-            image_worker.warm(request, DATA_DIR / 'temp')
-    except (OSError, ValueError, KeyError):
-        pass  # the next job loads normally
 
 
 def release_idle_image_worker():
@@ -121,7 +101,7 @@ def release_idle_image_worker():
         if not loaded:
             return False
         image_worker.close()
-        print('[Memory] Image model released after 10 minutes without jobs. '
+        print('[Memory] Idle image model released. '
               'The next image job will load it again.', flush=True)
         return True
 
@@ -440,6 +420,26 @@ def run_cloud_job(job_id: str, request: dict, kind: str) -> None:
                        work.get('prompt') if work.get('prompt') != request.get('prompt') else ''))
     write_json(directory / 'status.json', current)
 
+@contextmanager
+def local_gpu_job(job_id, *, image=False):
+    """Leave cancellation and cloud requests responsive while another app uses the GPU."""
+    global image_warmup_suspended
+    with active_lock:
+        if job_id not in cancelled_jobs:
+            job = read_job(job_id)
+            job.update(stage='waiting', message='Waiting for the GPU on this computer.')
+            write_json(JOBS_DIR / job_id / 'status.json', job)
+    with gpu_slot('qwen', cancelled=lambda: job_id in cancelled_jobs or shutting_down):
+        try:
+            yield
+        finally:
+            # Release the CUDA context before the next application gets its turn.
+            if image:
+                with active_lock:
+                    image_warmup_suspended = True
+                    image_worker.close()
+
+
 def run_job(job_id):
     global active_job, active_process, active_remote, image_warmup_suspended, image_idle_since
     directory = JOBS_DIR / job_id
@@ -448,13 +448,14 @@ def run_job(job_id):
         is_video = request.get('kind') in VIDEO_KINDS
         separate = is_video or request.get('kind') in ('image-upscale', *AUDIO_KINDS)
         if request.get('kind') in ('training', 'captioning'):
-            run_training(job_id, request, directory)
+            with local_gpu_job(job_id):
+                run_training(job_id, request, directory)
             return
         if request.get('execution') == 'runpod':
             run_cloud_job(job_id, request, 'video' if is_video else 'image')
             return
         prepare_job_models(job_id,request)
-        with (directory / 'worker.log').open('a', encoding='utf-8') as log:
+        with local_gpu_job(job_id, image=not separate), (directory / 'worker.log').open('a', encoding='utf-8') as log:
             with active_lock:
                 if job_id in cancelled_jobs:
                     job = read_job(job_id)
@@ -484,7 +485,7 @@ def run_job(job_id):
                 write_json(directory / 'status.json', job)
     except Exception as exc:
         job = read_job(job_id)
-        if isinstance(exc,models.DownloadCancelled) or job_id in cancelled_jobs:
+        if isinstance(exc,models.DownloadCancelled) or job_id in cancelled_jobs or shutting_down:
             job.update(status='cancelled',stage='cancelled',message=str(exc) or 'Generation cancelled.',finished_at=time.time())
             write_json(directory/'status.json',job)
         elif job.get('status') != 'cancelled':

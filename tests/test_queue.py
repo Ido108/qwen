@@ -85,6 +85,7 @@ class QueueTests(unittest.TestCase):
                            cancelled_jobs=set(), queue_paused=False, shutting_down=False,
                            image_warmup_suspended=False),
             patch.object(server.subprocess, 'Popen', Process),
+            patch.object(server, 'gpu_slot'),
             patch.object(server, 'image_worker', ImageWorker()),
             patch.object(server, 'stop_worker', lambda process: process.gate.set()),
             patch.object(server.models, 'is_installed', return_value=True),
@@ -219,8 +220,8 @@ class QueueTests(unittest.TestCase):
             first = self.add('Previously loaded image')
             self.finish(first['id'])
             eventually(lambda: server.active_job is None)
-            eventually(lambda: warm.called)
-            warm.reset_mock()
+            warm.assert_not_called()
+            self.assertTrue(server.image_warmup_suspended)
             saved_request = (self.jobs / first['id'] / 'request.json').read_bytes()
 
             with patch.object(server.image_worker, 'close') as close:
@@ -244,7 +245,25 @@ class QueueTests(unittest.TestCase):
             eventually(lambda: not server.image_warmup_suspended)
             self.finish(next_image['id'])
             eventually(lambda: server.active_job is None)
-            eventually(lambda: warm.called)
+            warm.assert_not_called()
+            self.assertTrue(server.image_warmup_suspended)
+
+    def test_cancel_while_waiting_for_another_app_never_starts_the_model(self):
+        waiting = threading.Event()
+
+        def busy(service, cancelled):
+            self.assertEqual(service, 'qwen')
+            waiting.set()
+            eventually(cancelled)
+            raise InterruptedError('Cancelled while waiting for GPU')
+
+        with patch.object(server, 'gpu_slot', side_effect=busy):
+            job = self.add('Waiting')
+            self.assertTrue(waiting.wait(3))
+            self.post(f'/api/jobs/{job["id"]}/cancel')
+            eventually(lambda: server.active_job is None)
+        self.assertEqual(self.started, [])
+        self.assertEqual(server.read_job(job['id'])['status'], 'cancelled')
 
     def test_idle_deadline_resets_after_real_scheduler_completion(self):
         first = self.add('First image')
@@ -260,7 +279,7 @@ class QueueTests(unittest.TestCase):
             eventually(lambda: server.active_job is None)
             self.assertGreaterEqual(server.image_idle_since, began)
             self.assertFalse(server.release_idle_image_worker())
-            close.assert_not_called()
+            close.assert_called_once_with()
 
     def test_restart_restores_waiting_order_and_pause(self):
         self.post('/api/queue/control', {'paused': True})
